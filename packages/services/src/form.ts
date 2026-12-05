@@ -142,7 +142,9 @@ export function detectAreas(page: PageIndex, objects: PageObject[], layer: TextL
     if (leader && start < 0) start = i;
     if (!leader && start >= 0) {
       const run = layer.chars.slice(start, i);
-      if (run.reduce((n, c) => n + weight(c.text), 0) >= 6 && !(run[0]?.text === '_' && i - start < 4)) {
+      // Blanks inside a word ("propri___", "__l__") are short: two or more underscores touching a letter count.
+      const inWord = run.every((c) => c.text === '_') && run.length >= 2 && (/\p{L}/u.test(layer.chars[start - 1]?.text ?? '') || /\p{L}/u.test(layer.chars[i]?.text ?? ''));
+      if (inWord || (run.reduce((n, c) => n + weight(c.text), 0) >= 6 && !(run[0]?.text === '_' && i - start < 4))) {
         const rects = run.map((c) => c.rect).filter((r) => r.width > 0);
         if (rects.length) {
           const u = unionAll(rects);
