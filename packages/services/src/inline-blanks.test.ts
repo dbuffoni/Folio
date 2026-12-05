@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { fixture } from '@folio/testkit';
 import { FieldDetectionService } from './index.ts';
@@ -23,5 +24,18 @@ describe('Blanks inside words of a school form @FR-FRM-15 @FR-FRM-07', () => {
     const doc = await engine.open(await fixture('dotted-form'));
     const out = await new FieldDetectionService({}).detect(doc, [0], { useAi: false });
     expect(out.proposals).toHaveLength(3);
+  });
+});
+
+describe('Camp-school form "Modello A" (cleaned real-world PDF) @FR-FRM-15 @FR-FRM-07', () => {
+  it('finds every blank of the form, including the four inside "AUTORIZZANO … propri___ figli___"', async () => {
+    const { engine } = await openFixture('text');
+    const bytes = new Uint8Array(await readFile(new URL('../../../tests/corpus/policoro-modello-a.pdf', import.meta.url)));
+    const doc = await engine.open(bytes);
+    const out = await new FieldDetectionService({}).detect(doc, [0], { useAi: false });
+    const sentence = out.proposals.filter((p) => p.rect.y > 465 && p.rect.y < 480).sort((a, b) => a.rect.x - b.rect.x);
+    expect(sentence).toHaveLength(4);
+    expect(sentence.map((p) => p.label)).toEqual(['l propri', 'l propri', 'propri', 'figli']);
+    expect(out.proposals.map((p) => p.label)).toEqual(expect.arrayContaining(['I sottoscritti', '-Genitori dell’alunno', '-Tutori dell’alunno', 'della classe', 'sez', 'Data']));
   });
 });

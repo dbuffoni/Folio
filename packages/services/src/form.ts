@@ -152,7 +152,7 @@ export function detectAreas(page: PageIndex, objects: PageObject[], layer: TextL
           let from = start;
           while (from > 0 && start - from < 60 && !/[\n\r]/.test(layer.chars[from - 1]!.text) && weight(layer.chars[from - 1]!.text) === 0) from--;
           const before = layer.chars.slice(from, start).map((c) => c.text).join('').replace(/[:\s]+$/g, '').trim();
-          found.push({ page, rect: { x: u.x, y: u.y, width: u.width, height: Math.max(14, u.height) }, kind: 'text', leader: true, lineY: u.y + u.height * 0.2, ...(/\p{L}{2}/u.test(before) ? { preLabel: before } : {}) });
+          found.push({ page, rect: { x: u.x, y: u.y, width: u.width, height: Math.max(14, u.height) }, kind: 'text', leader: true, lineY: u.y + u.height * 0.2, ...(/\p{L}{2}/u.test(before) ? { preLabel: before } : inWord ? wordsAround(layer.chars, start, i) : {}) });
         }
       }
       start = -1;
@@ -178,6 +178,22 @@ export function detectAreas(page: PageIndex, objects: PageObject[], layer: TextL
     return best?.text;
   };
   return found.sort((a, b) => topOf(b.rect) - topOf(a.rect) || a.rect.x - b.rect.x).map(({ preLabel: _pre, ...a }) => ({ ...a, label: labelFor({ ...a, preLabel: _pre }) }));
+}
+
+/** Label of a blank that sits inside a word with nothing readable before it ("__l__ propri___"): the words it belongs to, blanks removed. */
+function wordsAround(chars: Array<{ text: string }>, start: number, end: number): { preLabel?: string } {
+  const isSpace = (k: number): boolean => /^\s*$/.test(chars[k]?.text ?? ' ');
+  let a = start;
+  while (a > 0 && !isSpace(a - 1)) a--;
+  let b = end;
+  // The word that holds the blank, then the next one.
+  for (let words = 0; b < chars.length && words < 2; ) {
+    while (b < chars.length && !isSpace(b)) b++;
+    words++;
+    while (b < chars.length && isSpace(b) && !/[\n\r]/.test(chars[b]!.text)) b++;
+  }
+  const text = chars.slice(a, b).map((c) => c.text).join('').replace(/_+/g, '').replace(/\s+/g, ' ').trim();
+  return /\p{L}/u.test(text) ? { preLabel: text } : {};
 }
 
 /** Forms: fill, reset, import/export, Cover & type and area detection (FR-FRM-01…03, 05…07, 09). */
