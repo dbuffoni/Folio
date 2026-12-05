@@ -3,11 +3,11 @@
   import { describePageSize, formatBytes, parsePdfDate, ptToIn, ptToMm } from '@folio/core';
   import type { Annotation, Color, PageObject } from '@folio/ports';
   import { t } from '#lib/i18n/index.ts';
-  import { dep, app, models, run, services, track, trackPage, ui } from '#lib/state.svelte.ts';
+  import { dep, app, models, run, services, sign, track, trackPage, ui } from '#lib/state.svelte.ts';
   import Icon from './Icon.svelte';
   import FieldAuthorPanel from './FieldAuthorPanel.svelte';
   import SmartFillPanel from './SmartFillPanel.svelte';
-  import { colorToHex, hexToColor, rgb } from './raster.ts';
+  import { colorToHex, hexToColor, png, rgb } from './raster.ts';
 
   let { session }: { session: DocumentSession } = $props();
   const m = $derived(models(session));
@@ -15,6 +15,8 @@
   const mode = $derived(dep(v, session.mode));
   const sel = $derived(dep(v, session.selection));
   const smartOn = $derived(dep(v, m.smart.stage !== 'idle'));
+  /** Saved signatures and initials, listed in the Fill & Sign panel to place from there. */
+  const library = $derived((void v, [...sign.of('signature'), ...sign.of('initials')]));
   const authoring = $derived(dep(v, mode === 'fill' && m.author.active));
   let annot = $state<Annotation | null>(null);
   let image = $state<PageObject | null>(null);
@@ -218,7 +220,29 @@
       {/if}
     </div>
     <div class="ins-s"><p class="note">{t('ui.profileHint')}</p><button class="btn sm" onclick={() => ui.openDialog('profiles')}><Icon name="contact" />{t('cmd.profiles')}</button></div>
-    <div class="ins-s"><h4>{t('sign.library')}</h4><p class="note">{t('ui.signHint')}</p></div>
+    <div class="ins-s" role="group" aria-label={t('sign.library')}>
+      <h4>{t('sign.library')}</h4>
+      {#if library.length}
+        <ul class="siglib">
+          {#each library as sig (sig.id)}
+            <li>
+              <button class="sigprev" onclick={() => void sign.place(m.tools, sig)} aria-label="{t('sign.placeNamed')} {sig.name}" title={t('sign.placeNamed') + ' ' + sig.name}>
+                <img use:png={sig.png} alt="" />
+                <span class="sname">{sig.name}</span>
+              </button>
+              <button class="ib" onclick={async () => (await app.prompts.confirm({ key: 'confirm.removeSignature' }, { danger: true, confirmLabel: { key: 'action.delete' } })) && sign.remove(sig.id)} aria-label="{t('action.delete')} {sig.name}"><Icon name="trash-2" /></button>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="note">{t('sign.libraryEmpty')}</p>
+      {/if}
+      <div class="row" style="flex-wrap:wrap">
+        <button class="btn sm" onclick={() => (sign.openCreate('signature'), ui.openDialog('signature'))}><Icon name="plus" />{library.length ? t('sign.createNew') : t('sign.createFirst')}</button>
+        <button class="btn sm" onclick={() => (sign.openCreate('initials'), ui.openDialog('signature'))}><Icon name="pen-line" />{t('sign.createInitials')}</button>
+      </div>
+      <p class="note">{t('sign.autoFillNote')}</p>
+    </div>
   {:else}
     {@render head(t('ui.document'), 'file-text')}
     <div class="ins-s">

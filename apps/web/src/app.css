@@ -125,6 +125,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--color-accent)}
 .tool:hover{background:var(--color-surface-2);color:var(--color-fg)}
 .tool.on{background:var(--color-accent-soft);color:var(--color-accent-text)}
 .tool .chev{display:inline-flex;margin-left:-3px}.tool .chev svg{width:12px;height:12px;stroke:currentColor}
+.tgrp{display:flex;align-items:center;gap:2px;flex-wrap:nowrap}
+.glbl{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--color-fg-3);margin:0 4px 0 2px;white-space:nowrap}
+.split{display:inline-flex}.split .tool:first-child{border-radius:var(--radius-md) 0 0 var(--radius-md)}
+.split .tool.chevbtn{padding:0 3px;border-radius:0 var(--radius-md) var(--radius-md) 0}.tool.chevbtn svg{width:12px;height:12px;stroke:currentColor}
 .tool.accent{background:var(--color-accent);color:var(--color-accent-fg);font-weight:500;margin-left:4px}
 .tool.accent:hover{background:color-mix(in srgb,var(--color-accent),#fff 7%);color:var(--color-accent-fg)}
 .swatch{width:18px;height:18px;border-radius:50%;border:2px solid var(--color-surface);box-shadow:0 0 0 1px var(--color-border);cursor:pointer;flex:none;padding:0}
@@ -132,6 +136,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--color-accent)}
 .tbhint{color:var(--color-fg-3);font-size:12px;display:flex;align-items:center;gap:6px;white-space:nowrap;margin-right:6px}
 /* Labels collapse to icons but stay in the accessibility tree (WCAG 2.5.3). */
 @media (max-width:1400px){#toolbar.crowded .tool:not(.accent) .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+@media (max-width:1180px){.glbl{display:none}}
 @media (max-width:1180px){.tool .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.tool.accent .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto}}
 
 /* main */
@@ -561,3 +566,11 @@ body.edit #canvas .run:hover{outline:1px dashed #2563eb;outline-offset:1px;curso
 
 /* Checkbox rows in dialogs keep the checkbox its natural size (it would otherwise stretch with the field styles). */
 .row input[type=checkbox]{width:auto;flex:none}
+
+/* Signature library in the Fill & Sign panel. */
+.siglib{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:4px}
+.siglib li{display:flex;align-items:center;gap:4px}
+.siglib .sigprev{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:4px 6px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);color:var(--color-fg-2);cursor:pointer;text-align:left}
+.siglib .sigprev:hover{background:var(--color-surface-2);color:var(--color-fg)}
+.siglib .sigprev img{height:28px;max-width:96px;object-fit:contain;flex:none;background:#fff;border-radius:3px}
+.siglib .sname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}

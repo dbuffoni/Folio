@@ -56,10 +56,10 @@ test('Skip and Esc close the tutorial; Help > Tutorial opens it again; links ope
   await expect(dialog).toBeHidden();
 });
 
-test('Smart Fill with no profile shows a popover next to the button, not a toast @FR-AIF-03', async ({ app }) => {
+test('Auto-fill with no profile shows a popover next to the button, not a toast @FR-AIF-03', async ({ app }) => {
   await openPdf(app, 'acroform.pdf');
   await mode(app, 'Fill & Sign');
-  const button = app.getByRole('button', { name: /Smart Fill/ }).first();
+  const button = app.getByRole('button', { name: /Auto-fill/ }).first();
   await button.click();
   const pop = app.getByRole('dialog', { name: 'Create a profile first' });
   await expect(pop).toBeVisible();

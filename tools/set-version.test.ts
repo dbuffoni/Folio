@@ -36,6 +36,16 @@ describe('set-version (release file names follow the tag) @FR-APP-15', () => {
     expect(replaceVersion('cargo-lock', lock, '0.2.0')).toBe(lock.replace('"0.1.0"', '"0.2.0"'));
   });
 
+  it('writes X-AppImage-Version so AppImage managers show the version @FR-APP-15', () => {
+    const desktop = '[Desktop Entry]\nName={{name}}\nX-AppImage-Version=0.1.0\n';
+    expect(replaceVersion('desktop', desktop, '0.2.0')).toBe(desktop.replace('0.1.0', '0.2.0'));
+    expect(readVersion('desktop', desktop)).toBe('0.1.0');
+    const template = readFileSync(join(repo, 'apps/desktop/src-tauri/folio.desktop'), 'utf8');
+    expect(template).toMatch(/^X-AppImage-Version=\d+\.\d+\.\d+/m);
+    const conf = JSON.parse(readFileSync(join(repo, 'apps/desktop/src-tauri/tauri.conf.json'), 'utf8'));
+    expect(conf.bundle.linux.deb.desktopTemplate).toBe('folio.desktop');
+  });
+
   it('reads and writes files with Windows line ends @FR-APP-15', () => {
     const lock = '[[package]]\r\nname = "folio"\r\nversion = "0.1.0"\r\n';
     expect(readVersion('cargo-lock', lock)).toBe('0.1.0');

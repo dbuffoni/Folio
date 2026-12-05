@@ -498,6 +498,27 @@ export async function flatFormDoc(
   return { pdf: await finish(doc), areas };
 }
 
+/**
+ * A sentence of an Italian school form whose blanks sit inside the words: "__l__ propri___ figli___ a partecipare".
+ * Returns the PDF and the blanks in reading order (rect = where the underscores are printed).
+ */
+export async function inlineBlanksDoc(): Promise<{ pdf: Uint8Array; blanks: Array<{ x: number; width: number; y: number }> }> {
+  const doc = await newDoc('Campo scuola');
+  const font = await doc.embedFont(StandardFonts.TimesRoman);
+  const page = doc.addPage([612, 792]);
+  const size = 14;
+  page.drawText('AUTORIZZANO', { x: 230, y: 700, size, font });
+  const sentence = '__l__ propri___ figli___ a partecipare al Campo Scuola';
+  const y = 640;
+  page.drawText(sentence, { x: 43, y, size, font });
+  const blanks: Array<{ x: number; width: number; y: number }> = [];
+  for (const m of sentence.matchAll(/_+/g)) {
+    const before = font.widthOfTextAtSize(sentence.slice(0, m.index), size);
+    blanks.push({ x: 43 + before, width: font.widthOfTextAtSize(m[0], size), y });
+  }
+  return { pdf: await finish(doc), blanks };
+}
+
 // ---- images ----------------------------------------------------------------------------------
 
 /** Deterministic RGBA test pattern: colour gradient with a dark diagonal band. */

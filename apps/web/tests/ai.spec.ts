@@ -100,7 +100,7 @@ test('Ollama preset: no key, Test connection, capabilities, and Smart Fill throu
 
   await openPdf(app, 'flat-form.pdf');
   await mode(app, 'Fill & Sign');
-  await tool(app, 'Smart Fill').click();
+  await tool(app, 'Auto-fill').click();
   const preflight = app.getByRole('dialog', { name: 'Before anything is sent' });
   await expect(
     preflight.getByText(

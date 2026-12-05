@@ -19,6 +19,8 @@
   const sv = $derived(dep(v, session.structureVersion));
   const hint = $derived(dep(v, m.tools.hint));
   const snapshot = $derived(['snapshot', 'table'].includes(dep(v, m.tools.tool)));
+  const sessionMode = $derived(dep(v, session.mode));
+  const fillable = $derived(dep(v, m.form.fillableCount) > 0);
   let scroller: HTMLDivElement | undefined = $state();
   let viewport = $state({ width: 800, height: 600 });
   // Scrolling stays out of the reactive graph: the position is a plain variable and the window below
@@ -142,6 +144,22 @@
         if (top < FIND_BAR || a.bottom - b.top > b.height - 16) host.scrollTop += top - b.height / 3;
       }),
     );
+  });
+  // Entering Fill & Sign on a form hands the keyboard to the document, so the first Tab goes to the first
+  // field and not to the next control of the toolbar (FR-FRM-02). Done once per entry and only when the focus
+  // is still on the mode switch or nowhere: it never takes the focus from a field, a dialog or a menu.
+  let pendingFill = false;
+  let wasFill = false;
+  $effect(() => {
+    const fill = sessionMode === 'fill';
+    if (fill !== wasFill) {
+      wasFill = fill;
+      pendingFill = fill;
+    }
+    if (!pendingFill || !fillable || !scroller) return;
+    pendingFill = false;
+    const active = document.activeElement;
+    if (!active || active === document.body || active.closest('#modes')) scroller.focus({ preventScroll: true });
   });
   function onwheel(e: WheelEvent): void {
     if (!(e.ctrlKey || e.metaKey)) return;

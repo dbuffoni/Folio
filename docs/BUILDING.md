@@ -36,6 +36,8 @@ pnpm appimage           # builds the web UI, then the Tauri bundle
 ```
 
 The AppImage is written to `apps/desktop/src-tauri/target/release/bundle/appimage/`.
+Its desktop entry comes from `apps/desktop/src-tauri/folio.desktop`, which carries `X-AppImage-Version` so that AppImage managers
+(GearLever, AppImageLauncher) can show the version; `pnpm exec tsx tools/set-version.ts <version>` keeps it in step with the release.
 `pnpm tauri dev` starts the shell against the development server.
 
 ### Windows (NSIS installer)

@@ -52,6 +52,9 @@
       }
     ],
     "linux": {
+      "deb": {
+        "desktopTemplate": "folio.desktop"
+      },
       "appimage": {
         "bundleMediaFramework": false
       }

@@ -163,7 +163,7 @@ test('E5 Smart Fill without a key maps a flat form on the device @FR-AIF-07 @FR-
 
   await openPdf(app, 'flat-form.pdf');
   await mode(app, 'Fill & Sign');
-  await tool(app, 'Smart Fill').click();
+  await tool(app, 'Auto-fill').click();
   const panel = app.getByRole('complementary', { name: 'Inspector' });
   const apply = panel.getByRole('button', { name: /^Apply selected/ });
   await expect(apply).toBeEnabled();

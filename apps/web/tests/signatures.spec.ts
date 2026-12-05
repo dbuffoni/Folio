@@ -93,14 +93,20 @@ test('an unsigned document says so in the signatures dialog @FR-SIG-04', async (
   await expect(app.getByRole('dialog', { name: 'Digital signatures' }).getByTestId('sig-none')).toBeVisible();
 });
 
-test('the Sign tool menu also offers the certificate commands @FR-SIG-01 @FR-SIG-04', async ({ app }) => {
+test('certificate signing has its own Digital signature menu, apart from placing a signature image @FR-SIG-01 @FR-SIG-04', async ({ app }) => {
   await openPdf(app, 'text.pdf');
   await mode(app, 'Fill & Sign');
+  // The Sign menu is for signature images only.
   await tool(app, 'Sign').click();
+  await expect(app.getByRole('menuitem', { name: 'Sign with a certificate…' })).toHaveCount(0);
+  await expect(app.getByRole('menuitem', { name: 'Check digital signatures…' })).toHaveCount(0);
+  await app.keyboard.press('Escape');
+  await tool(app, 'Digital signature').click();
+  await expect(app.getByText('Legally binding, needs a certificate')).toBeVisible();
   await app.getByRole('menuitem', { name: 'Sign with a certificate…' }).click();
   await expect(app.getByRole('dialog', { name: 'Sign with a certificate' })).toBeVisible();
   await app.keyboard.press('Escape');
-  await tool(app, 'Sign').click();
+  await tool(app, 'Digital signature').click();
   await app.getByRole('menuitem', { name: 'Check digital signatures…' }).click();
   await expect(app.getByRole('dialog', { name: 'Digital signatures' })).toBeVisible();
 });
