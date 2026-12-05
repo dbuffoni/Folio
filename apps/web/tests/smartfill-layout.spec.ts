@@ -100,7 +100,7 @@ test('the Smart Fill review list keeps every control inside the panel with long 
 
   await openPdf(app, 'dotted-form-long.pdf');
   await mode(app, 'Fill & Sign');
-  await tool(app, 'Smart Fill').click();
+  await tool(app, 'Auto-fill').click();
   const preflight = app.getByRole('dialog', { name: 'Before anything is sent' });
   await expect(
     preflight.getByText(

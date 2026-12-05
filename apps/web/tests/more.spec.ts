@@ -105,10 +105,14 @@ test('fill & sign: built-in stamp @FR-STM-06 @FR-STM-08', async ({ app }) => {
   expect(qdf(await save(app))).toMatch(/\/Subtype \/Stamp/);
 });
 
-test('fill & sign: date stamp in a format picked in the Stamp menu @FR-STM-05', async ({ app }) => {
+test('fill & sign: date in a format picked from the Date button arrow @FR-STM-05', async ({ app }) => {
   await openPdf(app, 'text.pdf');
   await mode(app, 'Fill & Sign');
+  // One place for the date: the Stamp menu no longer repeats the formats.
   await tool(app, 'Stamp').click();
+  await expect(app.getByRole('menuitem', { name: /Date stamp/ })).toHaveCount(0);
+  await app.keyboard.press('Escape');
+  await tool(app, 'Date formats').click();
   const now = new Date();
   const p = (n: number): string => String(n).padStart(2, '0');
   await app.getByRole('menuitem', { name: `${p(now.getDate())}/${p(now.getMonth() + 1)}/${now.getFullYear()}` }).click();

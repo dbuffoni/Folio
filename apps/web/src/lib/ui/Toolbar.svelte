@@ -74,18 +74,23 @@
       { kind: 'sep' },
       { icon: 'plus', label: t('sign.createNew'), run: () => (sign.openCreate('signature'), ui.openDialog('signature')) },
       { icon: 'pen-line', label: t('sign.createInitials'), run: () => (sign.openCreate('initials'), ui.openDialog('signature')) },
-      { icon: 'calendar', label: t('cmd.insertDate'), shortcut: k('Mod+Shift+D'), run: () => void run('sign.date') },
-      { kind: 'sep' },
-      { icon: 'badge-check', label: t('cmd.digitalSign'), run: () => void run('sign.digital') },
-      { icon: 'shield-check', label: t('cmd.verifySignatures'), run: () => void run('sign.verify') },
     ];
   };
+  /** Certificate signing and its check, kept apart from placing a signature image (they are a different task). */
+  const digitalMenu = (): MenuItem[] => [
+    { kind: 'head', label: t('sign.digitalHint') },
+    { icon: 'badge-check', label: t('cmd.digitalSign'), run: () => void run('sign.digital') },
+    { icon: 'shield-check', label: t('cmd.verifySignatures'), run: () => void run('sign.verify') },
+  ];
+  /** The one place for the date: the button inserts today's date in the default format, this lists the formats. */
+  const dateMenu = (): MenuItem[] => [
+    { kind: 'head', label: t('stamp.dateHead') },
+    ...sign.dateChoices().map((d): MenuItem => ({ icon: 'calendar', label: d.text, checked: d.isDefault, run: () => sign.placeDate(m.tools, d.format) })),
+  ];
   const stampMenu = (): MenuItem[] => [
     { kind: 'head', label: t('stamp.builtin') },
     ...sign.builtinStamps.map((s): MenuItem => ({ kind: 'custom', id: s.id })),
     ...(sign.customStamps.length ? ([{ kind: 'head', label: t('stamp.custom') }, ...sign.customStamps.map((s): MenuItem => ({ kind: 'custom', id: s.id }))] as MenuItem[]) : []),
-    { kind: 'head', label: t('stamp.dateHead') },
-    ...sign.dateChoices().map((d): MenuItem => ({ icon: 'calendar', label: d.text, checked: d.isDefault, run: () => sign.placeDate(m.tools, d.format) })),
     { kind: 'sep' },
     { icon: 'settings-2', label: t('stamp.manage'), run: () => ui.openDialog('stampEditor') },
   ];
@@ -125,6 +130,16 @@
   <button class="tool" class:on onclick={(e) => open(e, items())} use:tip={[label, shortcut]} aria-label={label} aria-haspopup="menu">
     <Icon name={icon} /><span class="lbl">{label}</span><span class="chev"><Icon name="chevron-down" /></span>
   </button>
+{/snippet}
+
+{#snippet splitBtn(icon: string, label: string, onmain: () => void, items: () => MenuItem[], menuLabel: string, shortcut?: string)}
+  <span class="split">
+    <button class="tool" onclick={onmain} use:tip={[label, shortcut]} aria-label={label}><Icon name={icon} /><span class="lbl">{t('tool.date')}</span></button>
+    <button class="tool chevbtn" onclick={(e) => open(e, items())} use:tip={menuLabel} aria-label={menuLabel} aria-haspopup="menu"><Icon name="chevron-down" /></button>
+  </span>
+{/snippet}
+{#snippet group(label: string)}
+  <span class="glbl" aria-hidden="true">{label}</span>
 {/snippet}
 
 <div id="modebar">
@@ -230,22 +245,35 @@
       <button class="tool" disabled={m.author.detecting} onclick={() => m.author.detect([session.view.page], true)} use:tip={t('author.detectAi')}><Icon name="sparkles" /><span class="lbl">{t('author.detectAi')}</span></button>
     {/if}
   {:else if mode === 'fill'}
-    <button class="tool" onclick={() => m.author.toggle()} use:tip={t('author.editForm')}><Icon name="pencil-ruler" /><span class="lbl">{t('author.editForm')}</span></button>
+    <div class="tgrp" role="group" aria-label={t('fill.group.fill')}>
+      {@render group(t('fill.group.fill'))}
+      {@render toolBtn('select', 'text-cursor-input', t('tool.fillForm'), 'Tab')}
+      <button class="tool" class:on={m.form.highlight} aria-pressed={m.form.highlight} onclick={() => m.form.toggleHighlight()} use:tip={t('tool.highlightFields')}><Icon name="scan-line" /><span class="lbl">{t('tool.highlightFields')}</span></button>
+      <button class="tool accent" onclick={() => (!ui.inspectorOpen && ui.toggleInspector(), void m.smart.start('toolbar'))} data-smartfill-origin="toolbar" use:tip={`${t('tool.smartFill')} · ${t('tool.autoFillHint')}`} aria-label={t('tool.smartFill')}><Icon name="sparkles" /><span class="lbl">{t('tool.smartFill')}</span></button>
+    </div>
     <span class="vsep"></span>
-    {@render toolBtn('select', 'text-cursor-input', t('tool.fillForm'), 'Tab')}
-    {@render toolBtn('cover-type', 'type', t('tool.coverType'), undefined, t('tool.coverHint'))}
-    {@render toolBtn('check', 'check', t('tool.check'))}
-    {@render toolBtn('cross', 'x', t('tool.cross'))}
-    <button class="tool" class:on={m.form.highlight} aria-pressed={m.form.highlight} onclick={() => m.form.toggleHighlight()} use:tip={t('tool.highlightFields')}><Icon name="scan-line" /><span class="lbl">{t('tool.highlightFields')}</span></button>
+    <div class="tgrp" role="group" aria-label={t('fill.group.mark')}>
+      {@render group(t('fill.group.mark'))}
+      {@render toolBtn('cover-type', 'type', t('tool.coverType'), undefined, t('tool.coverHint'))}
+      {@render toolBtn('check', 'check', t('tool.check'))}
+      {@render toolBtn('cross', 'x', t('tool.cross'))}
+    </div>
     <span class="vsep"></span>
-    {@render menuBtn('signature', t('cmd.sign'), signMenu, k('Alt+G'))}
-    {@render cmdBtn('sign.date', 'calendar', t('tool.date'))}
-    {@render menuBtn('stamp', t('tool.stamp'), stampMenu)}
-    <button class="tool" onclick={addImage} use:tip={t('tool.image')}><Icon name="image" /><span class="lbl">{t('tool.image')}</span></button>
+    <div class="tgrp" role="group" aria-label={t('fill.group.sign')}>
+      {@render group(t('fill.group.sign'))}
+      {@render menuBtn('signature', t('cmd.sign'), signMenu, k('Alt+G'))}
+      {@render splitBtn('calendar', t('cmd.insertDate'), () => void run('sign.date'), dateMenu, t('tool.dateFormats'), k('Mod+Shift+D'))}
+      {@render menuBtn('stamp', t('tool.stamp'), stampMenu)}
+      <button class="tool" onclick={addImage} use:tip={t('tool.image')}><Icon name="image" /><span class="lbl">{t('tool.image')}</span></button>
+    </div>
     <span class="vsep"></span>
-    <button class="tool" disabled={m.form.fillableCount === 0} onclick={() => m.form.flatten()} use:tip={t('tool.flattenForm')}><Icon name="layers" /><span class="lbl">{t('tool.flattenForm')}</span></button>
+    <div class="tgrp" role="group" aria-label={t('fill.group.finish')}>
+      {@render group(t('fill.group.finish'))}
+      <button class="tool" disabled={m.form.fillableCount === 0} onclick={() => m.form.flatten()} use:tip={t('tool.flattenForm')}><Icon name="layers" /><span class="lbl">{t('tool.flattenForm')}</span></button>
+      {@render menuBtn('badge-check', t('tool.digitalSignature'), digitalMenu)}
+    </div>
     <span class="grow"></span>
-    <button class="tool accent" onclick={() => (!ui.inspectorOpen && ui.toggleInspector(), void m.smart.start('toolbar'))} data-smartfill-origin="toolbar" use:tip={t('banner.autoFill')}><Icon name="sparkles" /><span class="lbl">{t('tool.smartFill')}</span></button>
+    <button class="tool" onclick={() => m.author.toggle()} use:tip={t('author.editForm')}><Icon name="pencil-ruler" /><span class="lbl">{t('author.editForm')}</span></button>
   {:else}
     {@render toolBtn('select', 'mouse-pointer-2', t('tool.select'), k('Alt+V'))}
     {@render toolBtn('edit-text', 'text-cursor', t('tool.editText'), k('Alt+E'))}

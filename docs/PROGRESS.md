@@ -35,6 +35,24 @@ Verification: `pnpm test` 711, `test:conformance` 175, `test:interop` 32, `cargo
 `files.rs`, `scope.rs` and `http.rs`, and `apps/web/tests/release-0-1-5.spec.ts`. Screenshots (two themes, four window sizes)
 in `docs/screenshots/0.1.5`: tutorial slides, popover, shortcuts list.
 
+### Release 0.1.5, Fill & Sign follow-up (cards #174 to #180)
+
+| Card | Requirements | Where |
+|---|---|---|
+| #174 Tab does not move between fields | FR-FRM-02 | `Canvas.svelte` hands the keyboard to the document when Fill & Sign is entered on a form, so the first Tab reaches the first field |
+| #175 One name for auto-fill | FR-AIF-03 | one label, "Auto-fill", for the toolbar button, the banner, the panel and its title; the tooltip says it also fills signature and date; "Smart Fill" stays only as the Settings section |
+| #178 Names for Fill and Edit form | FR-FRM-01, FR-FRM-08 | "Fill fields", "Create or edit fields" (last control of the toolbar) and "Done editing fields" |
+| #179 Toolbar grouped by task | NFR-11 | groups Fill, On flat PDFs, Sign, Finish with captions down to 1180 px, icons only below it (the toolbar still wraps instead of hiding controls) |
+| #176 Certificate signing apart | FR-SIG-01, FR-SIG-04 | Sign menu holds image signatures only; "Digital signature" menu in Finish (also in the command palette and File) |
+| #177 One place for the date | FR-STM-05 | Date button with a formats arrow; the Sign and Stamp menus no longer repeat it |
+| #180 Signatures in the side panel | FR-STM-01, FR-STM-05 | signature library in the Fill & Sign Inspector: place, delete, create, with the note on how it relates to Auto-fill |
+
+GearLever and other AppImage managers read `X-AppImage-Version` from the desktop entry, which Tauri does not write. The entry now
+comes from `apps/desktop/src-tauri/folio.desktop` (`bundle.linux.deb.desktopTemplate`, which the AppImage bundler uses too) and
+`tools/set-version.ts` keeps the key equal to the release tag. Checked in the built AppImage (`usr/share/applications/Folio.desktop`).
+Tests: `apps/web/tests/fill-sign-toolbar.spec.ts` and the set-version unit tests. Screenshots (two themes, four window sizes) in
+`docs/screenshots/0.1.5-fill-sign`. The overflow "More" menu of card #179 is not built: the toolbar wraps onto a second row.
+
 Assumptions: *Check now* works even while the automatic check is off (an explicit click is consent); a manual check ignores the
 daily limit and the skipped version; a failing backup (also the one beside the file) no longer fails the save and shows a
 warning; the backup folder must have been chosen with the folder picker in this or an earlier session, else the backup is

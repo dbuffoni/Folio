@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
-type Kind = 'json' | 'cargo-toml' | 'cargo-lock';
+type Kind = 'json' | 'cargo-toml' | 'cargo-lock' | 'desktop';
 
 export const VERSION_FILES: { path: string; kind: Kind }[] = [
   { path: 'package.json', kind: 'json' },
@@ -20,6 +20,8 @@ export const VERSION_FILES: { path: string; kind: Kind }[] = [
   { path: 'apps/desktop/src-tauri/tauri.conf.json', kind: 'json' },
   { path: 'apps/desktop/src-tauri/Cargo.toml', kind: 'cargo-toml' },
   { path: 'apps/desktop/src-tauri/Cargo.lock', kind: 'cargo-lock' },
+  // Read by AppImage managers (GearLever, AppImageLauncher) to show the installed version.
+  { path: 'apps/desktop/src-tauri/folio.desktop', kind: 'desktop' },
 ];
 
 /** Accepts "0.1.4", "v0.1.4" or "refs/tags/v0.1.4-rc1"; returns the bare version or throws. */
@@ -38,7 +40,10 @@ const CARGO_TOML_VERSION = /(\[package\][^[]*?\r?\nversion\s*=\s*")([^"]*)(")/;
 // Cargo.lock: the entry of the package named "folio" (files checked out on Windows may have CRLF line ends).
 const CARGO_LOCK_VERSION = /(\[\[package\]\]\r?\nname = "folio"\r?\nversion = ")([^"]*)(")/;
 
-const PATTERN: Record<Kind, RegExp> = { json: JSON_VERSION, 'cargo-toml': CARGO_TOML_VERSION, 'cargo-lock': CARGO_LOCK_VERSION };
+// Desktop entry template: the X-AppImage-Version key (the template is not generated, so the tag must write it).
+const DESKTOP_VERSION = /^(X-AppImage-Version=)([^\r\n]*)()$/m;
+
+const PATTERN: Record<Kind, RegExp> = { json: JSON_VERSION, 'cargo-toml': CARGO_TOML_VERSION, 'cargo-lock': CARGO_LOCK_VERSION, desktop: DESKTOP_VERSION };
 
 export function readVersion(kind: Kind, text: string): string | null {
   const m = PATTERN[kind].exec(text);
