@@ -68,8 +68,8 @@
   {#snippet footer()}
     <button class="btn" disabled={m.busy || !aiOk} onclick={() => m.useAi()} title={aiOk ? '' : t('ai.gate.noVision')}><Icon name="sparkles" />{t('tables.useAi')}</button>
     <span class="grow"></span>
+    <button class="btn" onclick={close}>{t('action.close')}</button>
     <button class="btn" disabled={!rows.length} onclick={() => m.copy()}>{t('tables.copy')}</button>
     <button class="btn primary" disabled={!rows.length} onclick={() => m.saveCsv()}>{t('tables.saveCsv')}</button>
-    <button class="btn" onclick={close}>{t('action.close')}</button>
   {/snippet}
 </Dialog>

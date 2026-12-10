@@ -152,14 +152,17 @@
           {#if ui.sidebarOpen && session.mode !== 'organise'}<Sidebar {session} />{/if}
           <div id="canvaswrap">
             <UpdateBanner />
-            {#if banner && banner.kind !== 'none' && bannerOff !== session.id}
+            <!-- One Auto-fill button at a time: in Fill & Sign the toolbar has it, and the open side panel already lists the fields. -->
+            {#if banner && banner.kind !== 'none' && bannerOff !== session.id && !(session.mode === 'fill' && ui.inspectorOpen)}
               <div id="banner" role="status">
                 <Icon name="text-cursor-input" />
                 <b>{banner.kind === 'xfa' && banner.count === 0 ? t('banner.xfaOnly') : t('banner.form', { count: banner.count })}</b>
                 <span class="grow note">{banner.kind === 'xfa' ? t('banner.xfa') : t('banner.formHint')}</span>
                 {#if banner.count > 0}
                   <button class="btn sm" aria-pressed={m.form.highlight} onclick={() => m.form.toggleHighlight()}><Icon name="scan-line" />{t('tool.highlightFields')}</button>
-                  <button class="btn sm primary" onclick={() => (!ui.inspectorOpen && ui.toggleInspector(), void m.smart.start('banner'))} data-smartfill-origin="banner"><Icon name="sparkles" />{t('banner.autoFill')}</button>
+                  {#if session.mode !== 'fill'}
+                    <button class="btn sm primary" onclick={() => (!ui.inspectorOpen && ui.toggleInspector(), void m.smart.start('banner'))} data-smartfill-origin="banner"><Icon name="sparkles" />{t('banner.autoFill')}</button>
+                  {/if}
                 {/if}
                 <button class="ib" onclick={() => (bannerOff = session.id)} aria-label={t('action.dismiss')}><Icon name="x" /></button>
               </div>

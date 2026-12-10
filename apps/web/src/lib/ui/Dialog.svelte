@@ -43,6 +43,19 @@
         first.focus();
       }
     }
+    // Enter runs the primary action, except where it has its own meaning: a multi-line field, a button, a link,
+    // a list or a menu. The primary action is the last enabled primary or danger button of the footer.
+    else if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.defaultPrevented && dialog) {
+      const target = e.target as HTMLElement;
+      if (!target.closest('textarea, button, a, select, [contenteditable="true"], [role="combobox"], [role="listbox"], [role="menu"]')) {
+        const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('footer .btn.primary, footer .btn.danger')].filter((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true');
+        const primary = buttons[buttons.length - 1];
+        if (primary) {
+          e.preventDefault();
+          primary.click();
+        }
+      }
+    }
     // Keys typed in a dialog never reach the document shortcuts.
     e.stopPropagation();
   }

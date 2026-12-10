@@ -48,6 +48,7 @@ describe('theme contrast @NFR-11', () => {
         ['secondary text on surface', t.surface!, t['fg-2']!],
         ['tertiary text on surface', t.surface!, t['fg-3']!],
         ['tertiary text on bg', t.bg!, t['fg-3']!],
+        ['filled danger button', t.danger!, t['danger-fg']!],
         ['danger on surface', t.surface!, t.danger!],
         ['ok on surface', t.surface!, t.ok!],
         ['warn on surface', t.surface!, t.warn!],

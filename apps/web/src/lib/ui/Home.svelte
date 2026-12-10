@@ -99,7 +99,7 @@
       <h2>{t('home.tasks')}</h2>
       <div class="tiles">
         {#each HOME_TILES as id (id)}
-          <button class="tile" onclick={() => tile(id)}>
+          <button class="tile" title={t(`home.tile.${id}.d`)} onclick={() => tile(id)}>
             <span class="ti"><Icon name={ICON[id]} /></span>
             <span>{t(`home.tile.${id}`)}<small>{t(`home.tile.${id}.d`)}</small></span>
           </button>

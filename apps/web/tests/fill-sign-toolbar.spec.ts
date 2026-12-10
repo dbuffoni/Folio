@@ -48,13 +48,15 @@ test('Fill & Sign toolbar is grouped by task in the order fill, flat PDFs, sign,
   await expect(bar.getByRole('button', { name: 'Edit form' })).toHaveCount(0);
 });
 
-test('one name for auto-fill in the toolbar, the form banner and the panel @FR-AIF-03', async ({ app }) => {
+test('one name for auto-fill in the toolbar and the panel; the form banner steps aside @FR-AIF-03', async ({ app }) => {
   await openPdf(app, 'acroform.pdf');
   await mode(app, 'Fill & Sign');
   await expect(tool(app, 'Auto-fill')).toBeVisible();
   await tool(app, 'Auto-fill').hover();
   await expect(app.getByText('Fills fields, signature and date from your profile')).toBeVisible();
-  await expect(app.getByRole('button', { name: 'Auto-fill', exact: true })).toHaveCount(3);
+  // Toolbar (the one primary button) and the open panel; the banner would repeat both, so it is not shown.
+  await expect(app.getByRole('button', { name: 'Auto-fill', exact: true })).toHaveCount(2);
+  await expect(app.locator('#banner')).toHaveCount(0);
   await expect(app.getByRole('button', { name: /Smart Fill|Auto-fill with my data/ })).toHaveCount(0);
 });
 
