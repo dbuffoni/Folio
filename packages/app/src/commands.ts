@@ -4,7 +4,19 @@ import { chordOfEvent, parseChord, sameChord, type KeyEventLike } from './keymap
 /** Keys of the usage permissions a command can require. */
 export type PermissionKey = 'print' | 'copy' | 'modify' | 'annotate' | 'fillForms' | 'assemble';
 
-export type CommandGroup = 'file' | 'edit' | 'view' | 'mode' | 'tool' | 'pages' | 'annotate' | 'sign' | 'forms' | 'export' | 'settings' | 'help';
+export type CommandGroup =
+  | 'file'
+  | 'edit'
+  | 'view'
+  | 'mode'
+  | 'tool'
+  | 'pages'
+  | 'annotate'
+  | 'sign'
+  | 'forms'
+  | 'export'
+  | 'settings'
+  | 'help';
 
 /** An action reachable from menus, toolbars, shortcuts and the command palette (FR-APP-09). */
 export interface AppCommand<Ctx> {
@@ -40,7 +52,8 @@ export function fuzzyScore(query: string, text: string): number {
   const q = query.toLowerCase().replace(/\s+/g, '');
   if (q === '') return 1;
   const t = text.toLowerCase();
-  if (t.includes(query.toLowerCase().trim())) return 1000 - t.indexOf(query.toLowerCase().trim()) - t.length * 0.01;
+  if (t.includes(query.toLowerCase().trim()))
+    return 1000 - t.indexOf(query.toLowerCase().trim()) - t.length * 0.01;
   let score = 0;
   let ti = 0;
   let streak = 0;
@@ -62,7 +75,9 @@ export class CommandRegistry<Ctx> {
   private commands = new Map<string, AppCommand<Ctx>>();
 
   /** The one place that decides permission-based disabling: returns the i18n key of the reason. */
-  constructor(private readonly denyReason: (needs: PermissionKey, ctx: Ctx) => string | undefined = () => undefined) {}
+  constructor(
+    private readonly denyReason: (needs: PermissionKey, ctx: Ctx) => string | undefined = () => undefined,
+  ) {}
 
   /** Why an available command is disabled, if it is. */
   denial(id: string, ctx: Ctx): string | undefined {
@@ -115,7 +130,11 @@ export class CommandRegistry<Ctx> {
     const items: PaletteItem<Ctx>[] = [];
     for (const command of this.available(ctx)) {
       const title = translate(command.title);
-      const score = Math.max(fuzzyScore(query, title), fuzzyScore(query, command.keywords ?? '') * 0.8, fuzzyScore(query, command.id.replace(/[.:]/g, ' ')) * 0.5);
+      const score = Math.max(
+        fuzzyScore(query, title),
+        fuzzyScore(query, command.keywords ?? '') * 0.8,
+        fuzzyScore(query, command.id.replace(/[.:]/g, ' ')) * 0.5,
+      );
       if (score > 0) items.push({ command, title, score, denied: this.denial(command.id, ctx) });
     }
     if (query.trim() === '') return items.slice(0, limit);

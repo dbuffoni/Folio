@@ -13,7 +13,12 @@ describe('Bookmark editor @FR-EDT-11', () => {
     om.select([0]);
     expect(await om.add('Third page')).toBe(true);
     // The new entry is a sibling right after the selection, at the page being looked at, and selected.
-    expect(om.tree.map((n) => n.title)).toEqual(['Chapter 1', 'Third page', 'Chapter 2', 'Appendix – Ünïcode']);
+    expect(om.tree.map((n) => n.title)).toEqual([
+      'Chapter 1',
+      'Third page',
+      'Chapter 2',
+      'Appendix – Ünïcode',
+    ]);
     expect(om.tree[1]!.target).toMatchObject({ kind: 'page', page: 2 });
     expect(om.selected).toEqual([1]);
     expect(s.dirty).toBe(true);
@@ -24,7 +29,12 @@ describe('Bookmark editor @FR-EDT-11', () => {
     await om.move('up');
     expect(om.tree[0]!.children.map((c) => c.title)).toEqual(['Third page', 'Section 1.1']);
     await om.move('outdent');
-    expect(om.tree.map((n) => n.title)).toEqual(['Chapter 1', 'Third page', 'Chapter 2', 'Appendix – Ünïcode']);
+    expect(om.tree.map((n) => n.title)).toEqual([
+      'Chapter 1',
+      'Third page',
+      'Chapter 2',
+      'Appendix – Ünïcode',
+    ]);
     expect(await om.move('up', [0])).toBe(false);
 
     expect(await om.rename([1], '  Renamed  ')).toBe(true);

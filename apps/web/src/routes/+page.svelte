@@ -123,7 +123,7 @@
     dropping = false;
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
-    const files = services.platform.files as unknown as { adopt?(f: Iterable<File>): import('@folio/ports').FileRef[] };
+    const files = services.platform.files;
     if (files.adopt) void app.openRefs(files.adopt(e.dataTransfer.files));
   }
 </script>

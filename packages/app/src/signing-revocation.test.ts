@@ -29,14 +29,26 @@ describe('Revocation that could not be checked (R18) @FR-SIG-06', () => {
   it('a valid signature whose revocation is unknown is not shown as plain Valid @FR-SIG-06 @FR-SIG-04', async () => {
     const { p } = await signedPanel();
     const base = p.reports[0]!;
-    p.reports = [{ ...base, status: 'valid', trust: 'trusted', changedAfterSigning: false, revocation: 'unknown', index: 0 }];
+    p.reports = [
+      {
+        ...base,
+        status: 'valid',
+        trust: 'trusted',
+        changedAfterSigning: false,
+        revocation: 'unknown',
+        index: 0,
+      },
+    ];
     expect(p.statusKey(p.reports[0]!)).toBe('sigpanel.status.valid-revocation-unknown');
     expect(p.noteKey(p.reports[0]!)).toBe('sigpanel.note.revocationUnknown');
     expect(p.summary).toBe('warning');
-    for (const key of ['sigpanel.status.valid-revocation-unknown', 'sigpanel.note.revocationUnknown']) expect(en[key]).toBeTruthy();
+    for (const key of ['sigpanel.status.valid-revocation-unknown', 'sigpanel.note.revocationUnknown'])
+      expect(en[key]).toBeTruthy();
     // Checked and good, or not checked at all: plain Valid as before.
     for (const revocation of ['good', 'not-checked'] as const) {
-      p.reports = [{ ...base, status: 'valid', trust: 'trusted', changedAfterSigning: false, revocation, index: 0 }];
+      p.reports = [
+        { ...base, status: 'valid', trust: 'trusted', changedAfterSigning: false, revocation, index: 0 },
+      ];
       expect(p.statusKey(p.reports[0]!)).toBe('sigpanel.status.valid');
       expect(p.noteKey(p.reports[0]!)).toBeUndefined();
       expect(p.summary).toBe('valid');

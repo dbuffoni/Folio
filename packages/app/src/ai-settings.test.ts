@@ -108,7 +108,11 @@ describe('Local AI server presets @FR-AIF-12', () => {
     await new AiSettingsModel(t.app).selectProvider('ollama');
     t.http.fallback = fakeServer();
     await t.services.profiles.create('Me', ['identity']);
-    await t.app.setSetting('ai', { ...t.app.settings.ai, enabled: true, preflightAcknowledged: ['mapping_only'] });
+    await t.app.setSetting('ai', {
+      ...t.app.settings.ai,
+      enabled: true,
+      preflightAcknowledged: ['mapping_only'],
+    });
     t.files.put('/form.pdf', (await flatFormDoc()).pdf);
     const s = (await t.app.openRef(t.files.ref('/form.pdf')))!;
     const dbg = new AiDebugModel(t.app);

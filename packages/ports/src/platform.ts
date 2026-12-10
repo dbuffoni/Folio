@@ -33,6 +33,12 @@ export interface FileService {
   reveal?(ref: FileRef): Promise<void>;
   onExternalOpen(cb: (refs: FileRef[]) => void): Unsubscribe; // CLI args, file association, drag and drop
   watch?(ref: FileRef, cb: () => void): Unsubscribe;
+  /** Desktop only: true when a path granted in an earlier session still exists (recent files). */
+  pathExists?(path: string): Promise<boolean>;
+  /** Web only: wraps bytes already in memory (sample file, drop of `File`s) as an openable reference. */
+  adoptBytes?(name: string, bytes: Uint8Array): FileRef;
+  /** Web only: wraps dropped `File`s as openable references. */
+  adopt?(files: Iterable<File>): FileRef[];
 }
 
 /** Private per-app storage for recovery snapshots and history spill files. */
@@ -54,6 +60,12 @@ export interface SecretStore {
   set(key: string, value: string): Promise<void>;
   remove(key: string): Promise<void>;
   readonly kind: 'os-keychain' | 'passphrase-encrypted' | 'memory-only';
+  /** Web only: true while an encrypted store is locked. */
+  readonly locked?: boolean;
+  /** Web only: opens the passphrase-encrypted store. */
+  unlock?(passphrase: string): Promise<boolean>;
+  /** Web only: deletes the device-bound encrypted store. */
+  forgetDevice?(): void;
 }
 
 /** Reference to a secret that the HTTP adapter resolves itself, so the value never reaches feature code. */
@@ -78,6 +90,8 @@ export interface HttpResponse {
 }
 export interface HttpClient {
   request(req: HttpRequest): Promise<HttpResponse>;
+  /** Desktop only: asks the user to approve a new host before the first request to it. */
+  allowOrigin?(url: string): Promise<boolean>;
 }
 
 /**

@@ -5,7 +5,6 @@ import {
   type CommandContext, type DocumentSession, type Prompts,
 } from '@folio/app';
 import type { Emitter, Msg } from '@folio/core';
-import type { FileRef } from '@folio/ports';
 import type { HandwritingFont } from '@folio/services';
 import { createWorkerEngine, loadHandwritingFont } from './engine/index.ts';
 import { setLocale } from './i18n/index.ts';
@@ -127,7 +126,7 @@ export const wizards = {
   aiDebug: (): AiDebugModel => observe(new AiDebugModel(raw(app))),
   /** Settings ▸ Smart Fill. On desktop a new AI host is approved in a native dialog first. */
   aiSettings: (): AiSettingsModel => {
-    const http = raw(services).platform.http as unknown as { allowOrigin?(u: string): Promise<boolean> };
+    const http = raw(services).platform.http;
     return observe(new AiSettingsModel(raw(app), http.allowOrigin ? (u) => http.allowOrigin!(u) : undefined));
   },
 };
@@ -185,7 +184,7 @@ export async function start(): Promise<void> {
       installPerfPanel();
       installPerf({
         open: async (url) => {
-          const files = rawServices.platform.files as unknown as { adoptBytes?(name: string, bytes: Uint8Array): FileRef };
+          const files = rawServices.platform.files;
           const res = await fetch(url);
           if (!res.ok || !files.adoptBytes) throw new Error(`perf: cannot open ${url}`);
           await rawApp.openRef(files.adoptBytes(url.split('/').pop() ?? 'perf.pdf', new Uint8Array(await res.arrayBuffer())));

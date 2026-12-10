@@ -609,7 +609,9 @@ describe('E4 Fill a form', () => {
     const kind = form.fields.find((f) => f.name === 'kind')!;
     expect(form.advance(kind.id, 1, 1)!.field.name).toBe('p2.last');
     await settle();
-    expect(Object.fromEntries(form.fields.filter((f) => f.type === 'text').map((f) => [f.name, f.value]))).toEqual({
+    expect(
+      Object.fromEntries(form.fields.filter((f) => f.type === 'text').map((f) => [f.name, f.value])),
+    ).toEqual({
       'p1.first': 'v-p1.first',
       'p1.second': 'v-p1.second',
       'p2.first': 'v-p2.first',

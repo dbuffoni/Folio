@@ -1,6 +1,17 @@
 import { AiExchangeLog, OpenAiProvider } from '@folio/ai';
 import { DEFAULT_SETTINGS, aiCapabilities, uuid, type Settings } from '@folio/core';
-import { AiRunsRepo, CertificateRepo, DataCipher, FormMappingRepo, ProfileRepo, RecentFilesRepo, SettingsRepo, SignatureRepo, StampRepo, migrate } from '@folio/db';
+import {
+  AiRunsRepo,
+  CertificateRepo,
+  DataCipher,
+  FormMappingRepo,
+  ProfileRepo,
+  RecentFilesRepo,
+  SettingsRepo,
+  SignatureRepo,
+  StampRepo,
+  migrate,
+} from '@folio/db';
 import type { AiProvider, OcrEngine, PdfEngine, Platform } from '@folio/ports';
 import {
   AnnotationService,
@@ -94,7 +105,11 @@ export class Services {
     this.mappings = new FormMappingRepo(platform.db, clock, newId);
     this.aiRuns = new AiRunsRepo(platform.db, clock, newId);
     this.certificatesRepo = new CertificateRepo(platform.db, clock);
-    this.certificates = new CertificateService({ repo: this.certificatesRepo, secrets: platform.secrets, clock });
+    this.certificates = new CertificateService({
+      repo: this.certificatesRepo,
+      secrets: platform.secrets,
+      clock,
+    });
     this.documents = new DocumentService({ engine, files: platform.files, crypto: platform.crypto });
     this.pages = new PageService(engine);
     this.merge = new MergeService({ engine, images: platform.images });
@@ -103,7 +118,11 @@ export class Services {
     this.exporter = new ExportService(platform.images);
     this.compress = new CompressService({ engine, images: platform.images });
     // The author name setting wins; the OS user name is the default (FR-ANN-08).
-    this.annotations = new AnnotationService({ author: () => this.settings.authorName || platform.app.userName || '', now: () => clock.now(), newId });
+    this.annotations = new AnnotationService({
+      author: () => this.settings.authorName || platform.app.userName || '',
+      now: () => clock.now(),
+      newId,
+    });
     this.signatures = new SignatureService({ engine, images: platform.images, font: opts.loadFont });
     this.stamps = new StampService({ now: () => clock.now(), locale: () => platform.app.locale });
     this.forms = new FormService({ newId });
@@ -115,18 +134,41 @@ export class Services {
     if (opts.ai) {
       this.ai = opts.ai;
     } else {
-      this.openAi = new OpenAiProvider({ log: this.aiLog, http: platform.http, secrets: platform.secrets, config: () => ({ baseUrl: this.settings.ai.baseUrl, model: this.settings.ai.model, structured: aiCapabilities(this.settings.ai).structured }) });
+      this.openAi = new OpenAiProvider({
+        log: this.aiLog,
+        http: platform.http,
+        secrets: platform.secrets,
+        config: () => ({
+          baseUrl: this.settings.ai.baseUrl,
+          model: this.settings.ai.model,
+          structured: aiCapabilities(this.settings.ai).structured,
+        }),
+      });
       this.ai = this.openAi;
     }
     this.detection = new FieldDetectionService({ ai: this.ai, images: platform.images, ocr: opts.ocr });
-    this.smartFill = new SmartFillService({ crypto: platform.crypto, forms: this.forms, annotations: this.annotations, stamps: this.stamps, signatures: this.signatures, mappings: this.mappings, ai: this.ai, runs: this.aiRuns, images: platform.images, authoring: this.authoring, detection: this.detection });
+    this.smartFill = new SmartFillService({
+      crypto: platform.crypto,
+      forms: this.forms,
+      annotations: this.annotations,
+      stamps: this.stamps,
+      signatures: this.signatures,
+      mappings: this.mappings,
+      ai: this.ai,
+      runs: this.aiRuns,
+      images: platform.images,
+      authoring: this.authoring,
+      detection: this.detection,
+    });
     this.tables = new TableService({ ai: this.ai, images: platform.images });
     this.ocr = new OcrService({ engine: opts.ocr, ai: this.ai, images: platform.images });
     this.ocrLanguages = new OcrLanguageRepo({
       storage: platform.storage,
       crypto: platform.crypto,
       downloader: platform.downloader,
-      bundled: opts.loadOcrLanguage ?? (async (code) => Promise.reject(new Error(`No bundled OCR data for ${code}`))),
+      bundled:
+        opts.loadOcrLanguage ??
+        (async (code) => Promise.reject(new Error(`No bundled OCR data for ${code}`))),
     });
   }
 

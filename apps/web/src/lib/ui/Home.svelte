@@ -16,7 +16,8 @@
   $effect(() => {
     void v;
     const q = query;
-    const exists = desktop ? (path: string) => (services.platform.files as unknown as { pathExists(p: string): Promise<boolean> }).pathExists(path) : undefined;
+    const files = services.platform.files;
+    const exists = desktop && files.pathExists ? (path: string) => files.pathExists!(path) : undefined;
     void app.recentFiles(q, exists).then((list) => (cards = list));
   });
   async function tile(id: Tile): Promise<void> {
@@ -34,7 +35,7 @@
     // The bundled sample is a static file of the app, never downloaded from elsewhere.
     const res = await fetch(new URL('sample.pdf', document.baseURI));
     if (!res.ok) return;
-    const files = services.platform.files as unknown as { adoptBytes?(name: string, bytes: Uint8Array): { id: string; name: string } };
+    const files = services.platform.files;
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (files.adoptBytes) await app.openRef(files.adoptBytes('Sample form.pdf', bytes));
     else await app.adopt(await services.engine.open(bytes), 'Sample form.pdf');

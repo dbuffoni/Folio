@@ -42,7 +42,7 @@
   let baseUrl = $state('');
   let passphrase = $state('');
   const secrets = services.platform.secrets;
-  const webSecrets = secrets as unknown as { locked?: boolean; unlock?(p: string): Promise<boolean>; forgetDevice?(): void };
+  const webSecrets = secrets;
   let secretKind = $state(secrets.kind);
   async function refreshKey(): Promise<void> {
     hasKey = (await secrets.get(OPENAI_KEY_SECRET)) !== null;
