@@ -4,6 +4,7 @@
   import type { Annotation, Color, PageObject } from '@folio/ports';
   import { t } from '#lib/i18n/index.ts';
   import { dep, app, models, run, services, sign, track, trackPage, ui } from '#lib/state.svelte.ts';
+  import EmptyState from './EmptyState.svelte';
   import Icon from './Icon.svelte';
   import FieldAuthorPanel from './FieldAuthorPanel.svelte';
   import SmartFillPanel from './SmartFillPanel.svelte';
@@ -89,6 +90,43 @@
     if (ref) await app.guard(async () => services.platform.files.write(ref, await services.objects.extract(session.doc, sel.page, sel.id), { atomic: true }));
   }
   const col = (c?: Color): string => (c ? colorToHex(c) : '');
+
+  // Sliders preview while dragging: each `input` restyles the annotation, and the history merges consecutive
+  // updates of one annotation, so a drag is one undo step. Updates never queue up: the latest wins.
+  let live = $state<Record<string, number>>({});
+  let busy = false;
+  let queued: Partial<Annotation> | null = null;
+  async function preview(patch: Partial<Annotation>): Promise<void> {
+    if (busy) {
+      queued = { ...queued, ...patch };
+      return;
+    }
+    busy = true;
+    try {
+      await restyle(patch);
+      while (queued) {
+        const next = queued;
+        queued = null;
+        await restyle(next);
+      }
+    } finally {
+      busy = false;
+    }
+  }
+  function slide(key: string, shown: number, patch: Partial<Annotation>): void {
+    live[key] = shown;
+    void preview(patch);
+  }
+  const shown = (key: string, stored: number): number => live[key] ?? stored;
+  const FONT_MIN = 6;
+  const FONT_MAX = 96;
+  let fontError = $state(false);
+  /** Typed font sizes apply as soon as they are valid; an out-of-range value says so next to the field. */
+  function fontInput(value: string): void {
+    const n = Number(value);
+    fontError = !(value !== '' && Number.isFinite(n) && n >= FONT_MIN && n <= FONT_MAX);
+    if (!fontError) void preview({ fontSize: Math.round(n) } as Partial<Annotation>);
+  }
 </script>
 
 {#snippet head(title: string, icon: string)}
@@ -140,7 +178,7 @@
       <div class="ins-s">
         <h4>{t('ui.appearance')}</h4>
         <div class="row"><span class="lab">{t('ui.colour')}</span>{@render swatches(col(annot.color), (c) => void pick(c))}</div>
-        <div class="row"><label for="op">{t('ui.opacity')}</label><input id="op" type="range" min="10" max="100" value={Math.round((annot.opacity ?? 1) * 100)} onchange={(e) => restyle({ opacity: Number(e.currentTarget.value) / 100 })} /></div>
+        <div class="row"><label for="op">{t('ui.opacity')}</label><input id="op" type="range" min="10" max="100" value={Math.round((annot.opacity ?? 1) * 100)} aria-valuetext="{shown('op', Math.round((annot.opacity ?? 1) * 100))} %" oninput={(e) => slide('op', Number(e.currentTarget.value), { opacity: Number(e.currentTarget.value) / 100 })} onchange={() => delete live.op} /><output for="op" class="val">{shown('op', Math.round((annot.opacity ?? 1) * 100))} %</output></div>
       </div>
       <div class="ins-s"><h4>{t('ui.comment')}</h4>{@render commentBox(annot, 3)}</div>
     {:else if annot.type === 'text'}
@@ -150,7 +188,7 @@
       <div class="ins-s">
         <h4>{t('ui.stroke')}</h4>
         <div class="row"><span class="lab">{t('ui.colour')}</span>{@render swatches(col(a.color), (c) => void pick(c), SWATCH.slice(4))}</div>
-        <div class="row"><label for="sw">{t('ui.width')}</label><input id="sw" type="range" min="0.5" max="12" step="0.5" value={a.strokeWidth} onchange={(e) => restyle({ strokeWidth: Number(e.currentTarget.value) } as Partial<Annotation>)} /></div>
+        <div class="row"><label for="sw">{t('ui.width')}</label><input id="sw" type="range" min="0.5" max="12" step="0.5" value={a.strokeWidth} aria-valuetext="{shown('sw', a.strokeWidth)} pt" oninput={(e) => slide('sw', Number(e.currentTarget.value), { strokeWidth: Number(e.currentTarget.value) } as Partial<Annotation>)} onchange={() => delete live.sw} /><output for="sw" class="val">{shown('sw', a.strokeWidth)} pt</output></div>
         <div class="row"><label for="ss">{t('ui.style')}</label><select id="ss" value={a.strokeStyle} onchange={(e) => restyle({ strokeStyle: e.currentTarget.value } as Partial<Annotation>)}><option value="solid">{t('ui.style.solid')}</option><option value="dashed">{t('ui.style.dashed')}</option></select></div>
         {#if a.type !== 'line' && a.type !== 'polyline'}
           <div class="row"><span class="lab">{t('ui.fill')}</span>
@@ -159,7 +197,7 @@
             {#each ['#fff3d6', '#e6eeff', '#ffe4e6', '#dcfce7'] as c (c)}<button class="swatch" class:on={col(a.fillColor) === c} style="background:{c};width:22px;height:22px;flex:none" aria-label={c} onclick={() => pick(c, 'fillColor')}></button>{/each}</div>
           </div>
         {/if}
-        <div class="row"><label for="op2">{t('ui.opacity')}</label><input id="op2" type="range" min="10" max="100" value={Math.round((a.opacity ?? 1) * 100)} onchange={(e) => restyle({ opacity: Number(e.currentTarget.value) / 100 })} /></div>
+        <div class="row"><label for="op2">{t('ui.opacity')}</label><input id="op2" type="range" min="10" max="100" value={Math.round((a.opacity ?? 1) * 100)} aria-valuetext="{shown('op2', Math.round((a.opacity ?? 1) * 100))} %" oninput={(e) => slide('op2', Number(e.currentTarget.value), { opacity: Number(e.currentTarget.value) / 100 })} onchange={() => delete live.op2} /><output for="op2" class="val">{shown('op2', Math.round((a.opacity ?? 1) * 100))} %</output></div>
       </div>
       <div class="ins-s"><h4>{t('ui.comment')}</h4>{@render commentBox(annot, 2)}</div>
     {:else if annot.type === 'freetext'}
@@ -168,7 +206,8 @@
         <h4>{t('ui.text')}</h4>
         <textarea rows="3" aria-label={t('ui.text')} value={a.contents ?? ''} onchange={(e) => restyle({ contents: e.currentTarget.value })}></textarea>
         <div class="row"><label for="ff">{t('ui.font')}</label><select id="ff" value={a.fontFamily} onchange={(e) => restyle({ fontFamily: e.currentTarget.value } as Partial<Annotation>)}><option value="sans">{t('ui.font.sans')}</option><option value="serif">{t('ui.font.serif')}</option><option value="mono">{t('ui.font.mono')}</option></select></div>
-        <div class="row"><label for="fs">{t('ui.size')}</label><input id="fs" type="number" min="6" max="96" value={Math.round(a.fontSize)} onchange={(e) => restyle({ fontSize: Number(e.currentTarget.value) } as Partial<Annotation>)} /></div>
+        <div class="row"><label for="fs">{t('ui.size')}</label><input id="fs" class="ctl" type="number" min={FONT_MIN} max={FONT_MAX} value={Math.round(a.fontSize)} aria-invalid={fontError || undefined} aria-describedby={fontError ? 'fs-err' : undefined} oninput={(e) => fontInput(e.currentTarget.value)} onchange={(e) => ((fontError = false), (e.currentTarget.value = String(Math.round(a.fontSize))))} /></div>
+        {#if fontError}<p id="fs-err" class="field-err" role="alert">{t('ui.sizeRange', { min: FONT_MIN, max: FONT_MAX })}</p>{/if}
         <div class="row"><span class="lab">{t('ui.colour')}</span>{@render swatches(col(a.textColor), (c) => void pick(c, 'textColor'), SWATCH.slice(4))}</div>
         <div class="row" role="group" aria-label={t('ui.align')}>
           {#each [['left', 'align-left', 'ui.alignLeft'], ['center', 'align-center', 'ui.alignCenter'], ['right', 'align-right', 'ui.alignRight']] as [al, ic, lb] (al)}
@@ -259,6 +298,9 @@
       <button class="btn" onclick={() => run('file.properties')}><Icon name="info" />{t('ui.editProperties')}</button>
       <button class="btn" onclick={() => run('export.images')}><Icon name="file-image" />{t('ui.exportImages')}</button>
     </div>
+    {#if mode === 'view'}
+      <div class="ins-s"><EmptyState icon="mouse-pointer-2" title={t('empty.inspector.title')} text={t('empty.inspector.text')} /></div>
+    {/if}
     {#if mode === 'annotate' || mode === 'edit'}
       <div class="ins-s"><p class="note">{mode === 'annotate' ? t('ui.annotateHint') : t('ui.editHint')}</p>{#if mode === 'edit'}<p class="note">{t('edit.hint')}</p>{/if}</div>
     {/if}

@@ -27,6 +27,7 @@
     ...(sigStatus === 'will-break' ? [{ icon: 'undo-2', label: t('signed.undoChanges'), run: () => void raw(session).undo() } as MenuItem] : []),
     { icon: 'shield-x', label: t('signed.removeShort'), danger: true, run: () => void raw(app).removeSignatures(raw(session)) },
   ]);
+  const saveText = $derived(`${dirty ? t('ui.unsaved') : t('ui.saved')}${session.byteSize ? ` · ${formatBytes(session.byteSize)}` : ''}`);
   const k = (s: string): string => formatChord(s, isMac);
   const zoomItems = $derived.by((): MenuItem[] => [
     { icon: 'move-horizontal', label: t('cmd.fitWidth'), shortcut: k('Mod+0'), checked: view.zoomMode === 'fit-width', run: () => session.setZoom('fit-width') },
@@ -64,7 +65,7 @@
       <Icon name={sigStatus === 'valid' || sigStatus === 'keeps' ? 'shield-check' : 'shield-alert'} /><span class="siglabel">{sigText}</span>
     </button>
   {/if}
-  <span class="st" role="status"><i class="dotok" class:dotun={dirty} style="display:inline-block"></i><span>{dirty ? t('ui.unsaved') : t('ui.saved')}{session.byteSize ? ` · ${formatBytes(session.byteSize)}` : ''}</span></span>
+  <span class="st" role="status" title={saveText}><i class="dotok" class:dotun={dirty} style="display:inline-block"></i><span class="stx">{saveText}</span></span>
   <button class="ib" class:on={ui.inspectorOpen} onclick={() => ui.toggleInspector()} use:tip={[t('cmd.toggleInspector'), 'F5']} aria-label={t('cmd.toggleInspector')} aria-pressed={ui.inspectorOpen}><Icon name="panel-right" /></button>
 </footer>
 {#if menu}<Menu items={zoomItems} anchor={menu} onclose={() => (menu = null)} />{/if}

@@ -5,7 +5,9 @@
   import { formatBytes, parsePdfDate } from '@folio/core';
   import { t } from '#lib/i18n/index.ts';
   import { dep, app, models, raw, services, track, trackPage } from '#lib/state.svelte.ts';
+  import EmptyState from './EmptyState.svelte';
   import Icon from './Icon.svelte';
+  import Menu, { type MenuItem } from './Menu.svelte';
   import Thumb from './Thumb.svelte';
   import { rgb } from './raster.ts';
   import { tip } from './tip.ts';
@@ -35,6 +37,12 @@
   function onTreeKey(e: KeyboardEvent, path: number[], target: OutlineNode['target']): void {
     if (e.target instanceof HTMLInputElement) return;
     if (!editing) return void (e.key === 'Enter' && app.followLink(target, session));
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      om.select(path);
+      openBookmarkMenu(r.left + 24, r.bottom, false);
+      return void e.preventDefault();
+    }
     const mod = (k: string): boolean => (e.key === k) && !e.ctrlKey && !e.metaKey;
     if (mod('F2')) om.startRename(path);
     else if (mod('Delete')) void om.remove(path);
@@ -45,6 +53,31 @@
     else return;
     e.preventDefault();
   }
+  /** Everything beyond Add, Rename and Delete: nesting, order and target. Also on right-click, Menu key and Shift+F10. */
+  let bmMenu = $state<{ x: number; y: number; full: boolean } | null>(null);
+  function openBookmarkMenu(x: number, y: number, more: boolean): void {
+    bmMenu = { x, y, full: !more };
+  }
+  const bookmarkItems = $derived.by((): MenuItem[] => {
+    const why = selPath ? undefined : t('bookmarks.selectFirst');
+    const item = (icon: string, key: string, run: () => void, shortcut?: string): MenuItem => ({ icon, label: t(key), shortcut, disabled: !selPath, reason: why, run });
+    const more: MenuItem[] = [
+      item('corner-down-right', 'bookmarks.addChild', () => void om.add(t('bookmarks.newTitle', { page: page + 1 }), true)),
+      item('indent', 'bookmarks.indent', () => void om.move('indent'), 'Tab'),
+      item('outdent', 'bookmarks.outdent', () => void om.move('outdent'), 'Shift+Tab'),
+      item('arrow-up', 'bookmarks.up', () => void om.move('up'), 'Alt+↑'),
+      item('arrow-down', 'bookmarks.down', () => void om.move('down'), 'Alt+↓'),
+      item('locate-fixed', 'bookmarks.target', () => void om.setTargetHere()),
+    ];
+    if (!bmMenu?.full) return more;
+    return [
+      { icon: 'plus', label: t('bookmarks.addSibling'), run: () => void om.add(t('bookmarks.newTitle', { page: page + 1 })) },
+      item('text-cursor-input', 'bookmarks.rename', () => void om.startRename(), 'F2'),
+      ...more,
+      { kind: 'sep' },
+      { icon: 'trash-2', label: t('action.delete'), shortcut: 'Del', disabled: !selPath, reason: why, danger: true, run: () => void om.remove() },
+    ];
+  });
   let annots = $state<ListedAnnotation[]>([]);
   let attachments = $state<AttachmentInfo[]>([]);
   let filter = $state<string>('all');
@@ -119,18 +152,13 @@
         <button class="btn sm" aria-pressed={editing} onclick={() => om.setEditing(!editing)}><Icon name="pencil" />{t('bookmarks.edit')}</button>
         {#if editing}
           <button class="ib" aria-label={t('bookmarks.addSibling')} use:tip={t('bookmarks.addSibling')} onclick={() => om.add(t('bookmarks.newTitle', { page: page + 1 }))}><Icon name="plus" /></button>
-          <button class="ib" aria-label={t('bookmarks.addChild')} use:tip={t('bookmarks.addChild')} disabled={!selPath} onclick={() => om.add(t('bookmarks.newTitle', { page: page + 1 }), true)}><Icon name="corner-down-right" /></button>
-          <button class="ib" aria-label={t('bookmarks.rename')} use:tip={t('bookmarks.rename')} disabled={!selPath} onclick={() => om.startRename()}><Icon name="text-cursor-input" /></button>
-          <button class="ib" aria-label={t('bookmarks.indent')} use:tip={t('bookmarks.indent')} disabled={!selPath} onclick={() => om.move('indent')}><Icon name="indent" /></button>
-          <button class="ib" aria-label={t('bookmarks.outdent')} use:tip={t('bookmarks.outdent')} disabled={!selPath} onclick={() => om.move('outdent')}><Icon name="outdent" /></button>
-          <button class="ib" aria-label={t('bookmarks.up')} use:tip={t('bookmarks.up')} disabled={!selPath} onclick={() => om.move('up')}><Icon name="arrow-up" /></button>
-          <button class="ib" aria-label={t('bookmarks.down')} use:tip={t('bookmarks.down')} disabled={!selPath} onclick={() => om.move('down')}><Icon name="arrow-down" /></button>
-          <button class="ib" aria-label={t('bookmarks.target')} use:tip={t('bookmarks.target')} disabled={!selPath} onclick={() => om.setTargetHere()}><Icon name="locate-fixed" /></button>
-          <button class="ib" aria-label={t('action.delete')} use:tip={t('action.delete')} disabled={!selPath} onclick={() => om.remove()}><Icon name="trash-2" /></button>
+          <button class="ib" aria-label={t('bookmarks.rename')} use:tip={[t('bookmarks.rename'), 'F2']} disabled={!selPath} onclick={() => om.startRename()}><Icon name="text-cursor-input" /></button>
+          <button class="ib" aria-label={t('action.delete')} use:tip={[t('action.delete'), 'Del']} disabled={!selPath} onclick={() => om.remove()}><Icon name="trash-2" /></button>
+          <button class="btn sm" aria-haspopup="menu" onclick={(e) => openBookmarkMenu(e.currentTarget.getBoundingClientRect().left, e.currentTarget.getBoundingClientRect().bottom + 4, true)}><Icon name="ellipsis" />{t('bookmarks.more')}</button>
         {/if}
       </div>
       {#if flat.length === 0}
-        <p class="note">{t('ui.noOutline')}</p>
+        <EmptyState icon="list-tree" title={t('ui.noOutline')} text={t('empty.outline.text')} action={t('empty.outline.action')} onaction={() => (om.setEditing(true), om.add(t('bookmarks.newTitle', { page: page + 1 })))} />
       {:else}
         <ul class="tree" role="tree" aria-label={t('ui.outline')}>
           {#each flat as item (item.path.join('.'))}
@@ -138,6 +166,7 @@
             <li role="treeitem" aria-level={item.depth + 1} aria-selected={same(selPath, item.path)} class:on={same(selPath, item.path)} class:drop={dropOn === key}
               style="padding-left:{8 + item.depth * 14}px" tabindex="0" draggable={editing}
               onclick={() => (editing ? om.select(item.path) : app.followLink(item.target, session))}
+              oncontextmenu={(e) => editing && (e.preventDefault(), om.select(item.path), openBookmarkMenu(e.clientX, e.clientY, false))}
               ondblclick={() => editing && om.startRename(item.path)}
               onfocus={() => editing && !same(selPath, item.path) && om.select(item.path)}
               onkeydown={(e) => onTreeKey(e, item.path, item.target)}
@@ -170,7 +199,7 @@
       {/if}
     {:else if tab === 'annotations'}
       {#if annots.length === 0}
-        <p class="note">{t('ui.noAnnotations')}</p>
+        <EmptyState icon="messages-square" title={t('ui.noAnnotations')} text={t('empty.annotations.text')} action={t('empty.annotations.action')} onaction={() => (session.setMode('annotate'), m.tools.setTool('note'))} />
       {:else}
         <div class="fchips">
           <button class="chip" class:on={filter === 'all'} onclick={() => (filter = 'all')}>{t('ui.all')} {annots.length}</button>
@@ -195,7 +224,7 @@
       {/if}
     {:else if tab === 'attachments'}
       {#if attachments.length === 0}
-        <p class="note">{t('ui.noAttachments')}</p>
+        <EmptyState icon="paperclip" title={t('ui.noAttachments')} text={t('empty.attachments.text')} />
       {:else}
         {#each attachments as a (a.index)}
           <div class="ann">
@@ -211,9 +240,9 @@
         {#if find.query !== ''}<span class="note" style="flex:none">{find.hits.length}</span>{/if}
       </div>
       {#if find.query === ''}
-        <p class="note">{t('ui.typeToSearch')}</p>
+        <EmptyState icon="search" title={t('ui.typeToSearch')} text={t('empty.search.text')} />
       {:else if find.hits.length === 0 && !find.searching}
-        <p class="note">{t('ui.noResults')}</p>
+        <EmptyState icon="search-x" title={t('ui.noResults')} text={t('empty.search.none')} action={t('ui.clearSearch')} onaction={() => void find.setQuery('')} />
       {/if}
       {#each find.hits.slice(0, 300) as h, i (i)}
         <!-- svelte-ignore a11y_no_static_element_interactions (role=button with tabindex and Enter, written out because the row holds nested content) -->
@@ -224,3 +253,4 @@
     {/if}
   </div>
 </aside>
+{#if bmMenu}<Menu items={bookmarkItems} anchor={bmMenu} onclose={() => (bmMenu = null)} />{/if}
