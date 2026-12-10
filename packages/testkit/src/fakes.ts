@@ -10,6 +10,7 @@ import type {
   Clipboard,
   FileKind,
   FileRef,
+  OpenIntent,
   WriteResult,
   FileService,
   HttpClient,
@@ -44,7 +45,7 @@ export class FakeFileService implements FileService {
   /** Folder last given to `setBackupFolder` (the persistent grant); null when cleared. */
   backupFolderGrant: string | null = null;
   failWrites = false;
-  private external = new Set<(refs: FileRef[]) => void>();
+  private external = new Set<(refs: FileRef[], intent?: OpenIntent) => void>();
 
   ref(path: string): FileRef {
     return { id: path, name: path.split('/').pop() ?? path, path };
@@ -112,13 +113,13 @@ export class FakeFileService implements FileService {
   async reveal(ref: FileRef): Promise<void> {
     this.revealed.push(ref.path ?? ref.id);
   }
-  onExternalOpen(cb: (refs: FileRef[]) => void): Unsubscribe {
+  onExternalOpen(cb: (refs: FileRef[], intent?: OpenIntent) => void): Unsubscribe {
     this.external.add(cb);
     return () => this.external.delete(cb);
   }
   /** Simulates "Open with", a CLI argument or a file drop. */
-  emitExternalOpen(paths: string[]): void {
-    for (const cb of this.external) cb(paths.map((p) => this.ref(p)));
+  emitExternalOpen(paths: string[], intent?: OpenIntent): void {
+    for (const cb of this.external) cb(paths.map((p) => this.ref(p)), intent);
   }
 }
 
