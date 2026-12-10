@@ -65,6 +65,7 @@
     if (s.theme === 'system') root.removeAttribute('data-theme');
     else root.dataset.theme = s.theme;
     root.style.setProperty('--ui-scale', String(s.uiScale));
+    // fixed: the default accent is the theme's own value, so no override is needed.
     root.style.setProperty('--color-accent', s.accentColor === '#2563eb' ? '' : s.accentColor);
     if (s.accentColor === '#2563eb') root.style.removeProperty('--color-accent');
     root.classList.toggle('reduce-motion', s.reduceMotion);

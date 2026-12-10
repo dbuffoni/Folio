@@ -98,10 +98,10 @@
   <button class="btn sm" style="flex:none" onclick={() => org.selectEven()}>{t('cmd.selectEven')}</button>
   <button class="btn sm" style="flex:none" onclick={() => org.selectNone()}>{t('cmd.selectNone')}</button>
 </div>
-<!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- svelte-ignore a11y_no_static_element_interactions (rubber-band selection is a pointer extra; every card is selectable by keyboard) -->
 <div id="orggrid" bind:this={grid} style="grid-template-columns:repeat(auto-fill,minmax({size + 18}px,1fr));position:relative" onpointerdown={bandStart} onpointermove={bandMove} onpointerup={() => (band = null)} ondragover={(e) => dragging !== null && e.preventDefault()} {ondrop}>
   {#each { length: count } as _, i (`${sv}-${i}`)}
-    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions (page card: pointer select and drag are extras, keys are handled on the card) -->
     <div
       class="ocard"
       class:sel={selected.includes(i)}

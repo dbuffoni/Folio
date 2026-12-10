@@ -48,7 +48,7 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- svelte-ignore a11y_no_static_element_interactions (backdrop closes on pointer press; Escape is the keyboard path) -->
 <div class="overlay" class:top onpointerdown={(e) => e.target === e.currentTarget && closable && onclose()} {onkeydown}>
   <div class="dialog" role="dialog" aria-modal="true" aria-label={title} style="width:{width}px" tabindex="-1" bind:this={dialog}>
     <header>

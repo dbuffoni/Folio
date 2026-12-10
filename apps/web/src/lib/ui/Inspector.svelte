@@ -33,6 +33,7 @@
     freetext: ['ui.textbox', 'type'], square: ['ui.rectangle', 'square'], circle: ['ui.ellipse', 'circle'], line: ['ui.line', 'minus'], polyline: ['ui.polyline', 'waypoints'], polygon: ['ui.polyline', 'waypoints'],
     ink: ['ui.line', 'pen-line'], stamp: ['ui.stamp', 'stamp'], link: ['ui.link', 'file-text'], other: ['ui.other', 'paperclip'],
   };
+  // fixed: user-chosen colours written into the PDF; they must not change with the app theme.
   const SWATCH = ['#ffd54a', '#7cde84', '#78beff', '#ff8fc4', '#d32f2f', '#2563eb', '#16803c', '#171a20'];
   const restyle = (patch: Partial<Annotation>): Promise<void> => m.tools.restyleSelection(patch);
   const pick = (c: string, key: 'color' | 'textColor' | 'fillColor' | 'backgroundColor' = 'color'): Promise<void> => restyle({ [key]: hexToColor(c) } as Partial<Annotation>);
@@ -154,6 +155,7 @@
         {#if a.type !== 'line' && a.type !== 'polyline'}
           <div class="row"><span class="lab">{t('ui.fill')}</span>
             <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" class:primary={!a.fillColor} onclick={() => restyle({ fillColor: undefined } as Partial<Annotation>)}>{t('ui.fill.none')}</button>
+            <!-- fixed: fill colours written into the PDF; not theme colours. -->
             {#each ['#fff3d6', '#e6eeff', '#ffe4e6', '#dcfce7'] as c (c)}<button class="swatch" class:on={col(a.fillColor) === c} style="background:{c};width:22px;height:22px;flex:none" aria-label={c} onclick={() => pick(c, 'fillColor')}></button>{/each}</div>
           </div>
         {/if}
@@ -175,6 +177,7 @@
         </div>
         <div class="row"><span class="lab">{t('ui.fill')}</span>
           <div class="row" style="gap:8px"><button class="btn sm" class:primary={!a.backgroundColor} onclick={() => restyle({ backgroundColor: undefined } as Partial<Annotation>)}>{t('ui.fill.none')}</button>
+          <!-- fixed: background colours written into the PDF; not theme colours. -->
           {#each ['#ffffff', '#fff3d6', '#e6eeff'] as c (c)}<button class="swatch" class:on={col(a.backgroundColor) === c} style="background:{c};width:22px;height:22px;flex:none" aria-label={c} onclick={() => pick(c, 'backgroundColor')}></button>{/each}</div>
         </div>
       </div>

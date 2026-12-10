@@ -36,7 +36,7 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- svelte-ignore a11y_no_static_element_interactions (backdrop closes on pointer press; Escape and arrow keys are handled in the menu) -->
 <div class="menuwrap" onpointerdown={(e) => e.target === e.currentTarget && onclose()} oncontextmenu={(e) => (e.preventDefault(), onclose())}>
   <div id="menu" role="menu" tabindex="-1" bind:this={el} style="left:{pos.left}px;top:{pos.top}px" {onkeydown}>
     {#each items as item, i (i)}

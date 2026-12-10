@@ -58,6 +58,8 @@
       : /Courier|Mono/i.test(name)
         ? '"Liberation Mono","Courier New",monospace'
         : '"Liberation Sans",Arial,Helvetica,sans-serif';
+  // fixed: text typed over a white cover is dark in both themes, like the page under it.
+  const COVER_INK = '#111';
 </script>
 
 {#if tool === 'edit-text' && !edit}
@@ -156,7 +158,7 @@
       120,
     )}px;min-height:{r.height}px;font-size:{typing.fontSize * zoom}px;font-family:{fontCss(
       tools.options.fontFamily === 'serif' ? 'Serif' : tools.options.fontFamily === 'mono' ? 'Mono' : '',
-    )};color:{typing.kind === 'cover' ? '#111' : colorToHex(tools.options.textColor)}"
+    )};color:{typing.kind === 'cover' ? COVER_INK : colorToHex(tools.options.textColor)}"
     rows={typing.kind === 'cover' ? 1 : 2}
     bind:value={typed}
     use:autofocus

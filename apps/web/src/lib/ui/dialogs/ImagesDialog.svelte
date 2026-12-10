@@ -21,10 +21,10 @@
 </script>
 
 <Dialog title={t('images.title')} width={620} onclose={() => (w.cancel(), ui.closeDialog())}>
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <!-- svelte-ignore a11y_no_static_element_interactions (drop zone and drag-to-reorder are extras; the Add and move buttons are the keyboard path) -->
   <div class="dz small" ondragover={(e) => e.preventDefault()} {ondrop}><Icon name="plus" />{t('images.drop')} <button class="link" onclick={() => w.addFiles()}>{t('images.add')}</button></div>
   {#each items as item, i (item.id)}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <!-- svelte-ignore a11y_no_static_element_interactions (drop zone and drag-to-reorder are extras; the Add and move buttons are the keyboard path) -->
     <div class="fcard" draggable="true" ondragstart={() => (drag = item.id)} ondragover={(e) => drag && e.preventDefault()} ondrop={(e) => (e.stopPropagation(), drag && w.move(drag, i), (drag = null))}>
       <span class="grip"><Icon name="grip-vertical" /></span>
       <div class="ft"><Icon name="image" /></div>

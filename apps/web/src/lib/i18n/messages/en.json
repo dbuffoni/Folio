@@ -1209,6 +1209,8 @@
  "tool.highlight": "Highlight",
  "tool.highlightFields": "Highlight fields",
  "tool.image": "Image",
+ "tool.more": "More",
+ "tool.moreHint": "More Fill & Sign tools: marks on flat PDFs, image, flatten, digital signature, edit form",
  "tool.insert": "Insert",
  "tool.layout": "Layout",
  "tool.line": "Line",

@@ -5,4 +5,4 @@
 </script>
 
 <img class="lg lg-light" src="{asset('brand/folio-symbol.svg')}" width={size} height={size} alt="" aria-hidden="true" draggable="false" />
-<img class="lg lg-dark" src="{asset('brand/folio-symbol-dark.svg')}" width={size} height={size} alt="" draggable="false" />
+<img class="lg lg-dark" src="{asset('brand/folio-symbol-dark.svg')}" width={size} height={size} alt="" aria-hidden="true" draggable="false" />

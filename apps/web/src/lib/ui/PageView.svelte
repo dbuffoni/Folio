@@ -477,7 +477,7 @@
         : 'display:none'}"
     ></canvas>
   {/if}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <!-- svelte-ignore a11y_no_static_element_interactions (overlay forwards pointer events to the tool controller; keyboard input goes through the canvas shortcuts) -->
   <div
     class="ov"
     bind:this={overlay}
@@ -503,7 +503,7 @@
 
     {#if mode === 'view' && tool === 'select'}
       {#each links as link, i (i)}
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <!-- svelte-ignore a11y_click_events_have_key_events (pointer-only hit area over a PDF link; links have no keyboard path in this release) -->
         <div
           class="linkhit"
           style={css(link.rect)}
@@ -808,7 +808,7 @@
           ><polyline
             points={pts.map((p) => `${p.x},${p.y}`).join(' ')}
             fill="none"
-            stroke="#d32f2f"
+            stroke="var(--color-danger)"
             stroke-width="2"
             stroke-dasharray="5 4"
           /></svg

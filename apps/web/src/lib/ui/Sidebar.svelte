@@ -149,7 +149,7 @@
                   <button class="link" style="color:inherit;display:inline-flex" aria-label={collapsed.has(key) ? t('action.show') : t('action.hide')} onclick={(e) => (e.stopPropagation(), toggle(key))}><Icon name={collapsed.has(key) ? 'chevron-right' : 'chevron-down'} size={14} /></button>
                 {/if}
                 {#if renaming && same(renaming, item.path)}
-                  <!-- svelte-ignore a11y_autofocus -->
+                  <!-- svelte-ignore a11y_autofocus (the field appears on demand after Rename, so moving focus to it is wanted) -->
                   <input type="text" value={item.title} maxlength="512" aria-label={t('bookmarks.rename')} autofocus style="flex:1;min-width:0"
                     onclick={(e) => e.stopPropagation()}
                     onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') void om.rename(item.path, e.currentTarget.value); else if (e.key === 'Escape') om.select(item.path), (om.renaming = null); }}
@@ -180,8 +180,9 @@
         </div>
         {#each shown as a (`${a.page}-${a.annotation.id}`)}
           {@const sel = session.selection.kind === 'annotations' && session.selection.ids.includes(a.annotation.id ?? '')}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <!-- svelte-ignore a11y_no_static_element_interactions (role=button with tabindex and Enter, written out because the row holds nested content) -->
           <div class="ann" class:on={sel} role="button" tabindex="0" onclick={() => selectAnnot(a)} onkeydown={(e) => e.key === 'Enter' && selectAnnot(a)}>
+            <!-- fixed: the tint is the annotation's own colour, with dark text for contrast. -->
             <span class="ai sm-ic" style="background:{rgb(a.annotation.color) === 'transparent' ? '#dbeafe' : rgb(a.annotation.color)};color:#1b1f27"><Icon name={ICON[a.annotation.type] ?? 'paperclip'} /></span>
             <div style="min-width:0">
               <b>{t(LABEL[a.annotation.type] ?? 'ui.other')}</b>
@@ -215,7 +216,7 @@
         <p class="note">{t('ui.noResults')}</p>
       {/if}
       {#each find.hits.slice(0, 300) as h, i (i)}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <!-- svelte-ignore a11y_no_static_element_interactions (role=button with tabindex and Enter, written out because the row holds nested content) -->
         <div class="res" class:on={i === find.current} role="button" tabindex="0" onclick={() => find.select(i)} onkeydown={(e) => e.key === 'Enter' && find.select(i)}>
           <small>{t('ui.page')} {h.page + 1}</small>…{h.snippet.before}<mark>{h.snippet.match}</mark>{h.snippet.after}…
         </div>

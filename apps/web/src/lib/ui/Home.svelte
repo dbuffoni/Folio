@@ -86,7 +86,7 @@
       {/if}
       <div class="rgrid">
         {#each cards as card (card.id)}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <!-- svelte-ignore a11y_no_static_element_interactions (card is a role=button with tabindex and Enter; the wrapper only adds the context menu) -->
           <div class="rcard" class:missing={card.missing} role="button" tabindex="0" onclick={() => app.openRecent(card)} onkeydown={(e) => e.key === 'Enter' && app.openRecent(card)} oncontextmenu={(e) => (e.preventDefault(), (menu = { x: e.clientX, y: e.clientY, card }))}>
             <div class="rt">{#if card.thumbnail}<img use:png={card.thumbnail} alt="" />{:else}<Icon name="file-text" />{/if}</div>
             <b>{card.displayName}</b>

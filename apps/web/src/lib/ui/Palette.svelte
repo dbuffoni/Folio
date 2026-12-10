@@ -35,7 +35,7 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- svelte-ignore a11y_no_static_element_interactions (backdrop closes on pointer press; Escape inside the dialog is the keyboard path) -->
 <div class="overlay top" onpointerdown={(e) => e.target === e.currentTarget && ui.togglePalette(false)}>
   <div class="dialog palette" role="dialog" aria-modal="true" aria-label={t('cmd.palette')}>
     <input type="text" bind:value={query} use:focus {onkeydown} placeholder={t('ui.palettePlaceholder')} aria-label={t('ui.palettePlaceholder')} role="combobox" aria-expanded="true" aria-controls="plist" aria-activedescendant={items[index] ? `pi-${index}` : undefined} />
