@@ -279,9 +279,86 @@ fn exit_app(app: AppHandle, code: i32) {
     app.exit(code);
 }
 
+/// Creates and registers the app's state: grants, storage, database, keyring, AI origin and pending files.
+fn init_state(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let data = app.path().app_data_dir()?;
+    let config = app.path().app_config_dir()?;
+    std::fs::create_dir_all(&data)?;
+    app.manage(Scope::new(Some(data.join("grants.json"))));
+    app.manage(storage::Storage(data.join("storage")));
+    app.manage(db::Db::open(&data.join("folio.sqlite3"))?);
+    app.manage(secrets::Secrets::detect());
+    app.manage(http::AllowedOrigin::new(Some(config.join("ai-origin"))));
+    app.manage(http::ApprovedNetworkHosts::default());
+    let args: Vec<String> = std::env::args().collect();
+    let cwd = std::env::current_dir()
+        .ok()
+        .map(|p| p.to_string_lossy().to_string());
+    let refs = accept_paths(app.handle(), paths_from_args(&args, cwd.as_deref()));
+    app.manage(PendingOpen(Mutex::new(refs), Default::default()));
+    Ok(())
+}
+
+/// Where fatal start-up problems are written, next to the log: `crash.log` in the app data directory.
+fn crash_log_path() -> Option<PathBuf> {
+    let base = if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support"))
+    } else if cfg!(target_os = "windows") {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+    }?;
+    Some(base.join("io.github.folio.Folio").join("crash.log"))
+}
+
+/// Appends a line to `crash.log` (best effort) and to stderr.
+fn record_crash(line: &str) {
+    eprintln!("folio: {line}");
+    if let Some(path) = crash_log_path() {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            use std::io::Write;
+            let _ = writeln!(f, "{line}");
+        }
+    }
+}
+
+/// Release builds abort on panic; without a hook the reason would be lost (the macOS crash report has no
+/// symbols). The hook writes the message and location before the abort.
+fn install_panic_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        record_crash(&format!("panic: {info}"));
+        previous(info);
+    }));
+}
+
+/// Tells the person why Folio cannot start, then quits cleanly.
+fn report_startup_failure(app: &AppHandle, reason: &str) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+    record_crash(&format!("startup failed: {reason}"));
+    let handle = app.clone();
+    app.dialog()
+        .message(format!(
+            "Folio could not start.\n\n{reason}\n\nDetails are in crash.log in the Folio data folder."
+        ))
+        .title("Folio")
+        .kind(MessageDialogKind::Error)
+        .show(move |_| handle.exit(1));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    install_panic_hook();
+    let built = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             // A second launch forwards its files to the running window.
             let refs = accept_paths(app, paths_from_args(&args, Some(&cwd)));
@@ -307,20 +384,11 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let data = app.path().app_data_dir()?;
-            let config = app.path().app_config_dir()?;
-            app.manage(Scope::new(Some(data.join("grants.json"))));
-            app.manage(storage::Storage(data.join("storage")));
-            app.manage(db::Db::open(&data.join("folio.sqlite3"))?);
-            app.manage(secrets::Secrets::detect());
-            app.manage(http::AllowedOrigin::new(Some(config.join("ai-origin"))));
-            app.manage(http::ApprovedNetworkHosts::default());
-            let args: Vec<String> = std::env::args().collect();
-            let cwd = std::env::current_dir()
-                .ok()
-                .map(|p| p.to_string_lossy().to_string());
-            let refs = accept_paths(app.handle(), paths_from_args(&args, cwd.as_deref()));
-            app.manage(PendingOpen(Mutex::new(refs), Default::default()));
+            // A failed start-up step must end in a message the person can read, not in an abort.
+            if let Err(e) = init_state(app) {
+                report_startup_failure(app.handle(), &e.to_string());
+                return Ok(());
+            }
             place_window(app.handle());
             Ok(())
         })
@@ -370,27 +438,38 @@ pub fn run() {
             storage::storage_remove,
             storage::storage_list,
         ])
-        .build(tauri::generate_context!())
-        .expect("error while building Folio")
-        .run(|app, event| {
-            // macOS delivers "Open with" and Finder double-clicks as an event, not as arguments.
-            #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Opened { urls } = event {
-                let refs = accept_paths(app, paths_from_urls(&urls));
-                if refs.is_empty() {
-                    return;
-                }
-                // Before the frontend asked for its pending files they are queued; afterwards, emitted.
-                let pending = app.state::<PendingOpen>();
-                if pending.1.load(std::sync::atomic::Ordering::SeqCst) {
-                    let _ = app.emit("folio://open", refs);
-                } else {
-                    pending.0.lock().unwrap().extend(refs);
-                }
+        .build(tauri::generate_context!());
+    let app = match built {
+        Ok(app) => app,
+        Err(e) => {
+            record_crash(&format!("build failed: {e}"));
+            std::process::exit(1);
+        }
+    };
+    app.run(|app, event| {
+        // macOS delivers "Open with" and Finder double-clicks as an event, not as arguments.
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Opened { urls } = event {
+            // The OS can deliver files before the state is registered (or after a failed start).
+            let (Some(_), Some(pending)) =
+                (app.try_state::<Scope>(), app.try_state::<PendingOpen>())
+            else {
+                return;
+            };
+            let refs = accept_paths(app, paths_from_urls(&urls));
+            if refs.is_empty() {
+                return;
             }
-            #[cfg(not(target_os = "macos"))]
-            let _ = (app, event);
-        });
+            // Before the frontend asked for its pending files they are queued; afterwards, emitted.
+            if pending.1.load(std::sync::atomic::Ordering::SeqCst) {
+                let _ = app.emit("folio://open", refs);
+            } else {
+                pending.0.lock().unwrap().extend(refs);
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (app, event);
+    });
 }
 
 #[cfg(test)]
@@ -592,6 +671,15 @@ mod tests {
             url::Url::parse("https://example.com/a.pdf").unwrap(),
         ];
         assert_eq!(paths_from_urls(&urls), vec![a]);
+    }
+
+    #[test]
+    fn startup_failures_are_recorded_next_to_the_app_data() {
+        let path = crash_log_path().expect("a home directory");
+        assert!(
+            path.ends_with("io.github.folio.Folio/crash.log"),
+            "{path:?}"
+        );
     }
 
     #[test]
