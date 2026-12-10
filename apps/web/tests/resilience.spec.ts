@@ -277,7 +277,8 @@ test('a search with no match says so and keeps the keyboard usable @FR-VIEW-04',
   await find.getByRole('textbox').press('Shift+Enter');
   await find.getByRole('textbox').fill('Page');
   await expect(find.getByText(/1 of 3/)).toBeVisible();
-  await find.getByRole('button', { name: 'Match case' }).click();
+  await find.getByRole('button', { name: 'Search options' }).click();
+  await app.getByRole('menuitem', { name: 'Match case' }).click();
   await find.getByRole('textbox').fill('page');
   await expect(find.getByText('No matches')).toBeVisible();
   await app.keyboard.press('Escape');
