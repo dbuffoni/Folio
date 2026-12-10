@@ -96,7 +96,9 @@
   }
   const tabItems = $derived.by((): MenuItem[] => {
     if (!tabMenu) return [];
-    const at = sessions.findIndex((s) => s.id === tabMenu!.id);
+    // The menu closes before an item runs, so the items keep their own copy of the tab id.
+    const id = tabMenu.id;
+    const at = sessions.findIndex((s) => s.id === id);
     return [
       {
         icon: 'arrow-left',
@@ -104,7 +106,7 @@
         shortcut: shortcutOf('tab.moveLeft'),
         disabled: at <= 0,
         reason: at <= 0 ? t('menu.firstTab') : undefined,
-        run: () => void app.moveTabBy(tabMenu!.id, -1),
+        run: () => void app.moveTabBy(id, -1),
       },
       {
         icon: 'arrow-right',
@@ -112,14 +114,14 @@
         shortcut: shortcutOf('tab.moveRight'),
         disabled: at >= sessions.length - 1,
         reason: at >= sessions.length - 1 ? t('menu.lastTab') : undefined,
-        run: () => void app.moveTabBy(tabMenu!.id, 1),
+        run: () => void app.moveTabBy(id, 1),
       },
       { kind: 'sep' },
       {
         icon: 'x',
         label: t('cmd.closeTab'),
         shortcut: shortcutOf('file.close'),
-        run: () => void app.closeTab(tabMenu!.id),
+        run: () => void app.closeTab(id),
       },
     ];
   });

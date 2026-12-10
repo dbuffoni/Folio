@@ -4,7 +4,11 @@ import { describe, expect, it } from 'vitest';
 
 // Card 197: every dialog footer reads Cancel, then the primary action on the right; a destructive primary is `danger`.
 const ui = new URL('../apps/web/src/lib/ui/', import.meta.url).pathname;
-const files = [...readdirSync(join(ui, 'dialogs')).map((f) => join(ui, 'dialogs', f)), join(ui, 'PromptHost.svelte'), join(ui, 'Tutorial.svelte')].filter((f) => f.endsWith('.svelte'));
+const files = [
+  ...readdirSync(join(ui, 'dialogs')).map((f) => join(ui, 'dialogs', f)),
+  join(ui, 'PromptHost.svelte'),
+  join(ui, 'Tutorial.svelte'),
+].filter((f) => f.endsWith('.svelte'));
 
 interface Btn {
   cls: string;
@@ -41,9 +45,11 @@ describe('dialog footers @NFR-11', () => {
         const row = group.filter((b) => !b.aside && !/\bdot\b/.test(b.cls));
         if (row.length < 2) continue;
         const last = row[row.length - 1]!;
-        if (!/\b(primary|danger)\b/.test(last.cls) && !/p\.danger/.test(last.cls)) bad.push(`${f.replace(ui, '')}: last button is "${last.cls}"`);
+        if (!/\b(primary|danger)\b/.test(last.cls) && !/p\.danger/.test(last.cls))
+          bad.push(`${f.replace(ui, '')}: last button is "${last.cls}"`);
         const cancel = row.findIndex((b) => /action\.(cancel|close)/.test(b.text));
-        if (cancel > row.length - 2 && cancel >= 0) bad.push(`${f.replace(ui, '')}: Cancel after the primary action`);
+        if (cancel > row.length - 2 && cancel >= 0)
+          bad.push(`${f.replace(ui, '')}: Cancel after the primary action`);
       }
     }
     expect(bad).toEqual([]);

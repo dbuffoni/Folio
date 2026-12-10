@@ -10,9 +10,16 @@ function tokens(block: string): Record<string, string> {
   return out;
 }
 /** Token blocks, in source order: light root, dark by system preference, dark by the explicit setting. */
-function themes(): { light: Record<string, string>; dark: Record<string, string>; darkExplicit: Record<string, string> } {
+function themes(): {
+  light: Record<string, string>;
+  dark: Record<string, string>;
+  darkExplicit: Record<string, string>;
+} {
   const light = css.slice(css.indexOf(':root{'), css.indexOf('@media (prefers-color-scheme:dark)'));
-  const dark = css.slice(css.indexOf('@media (prefers-color-scheme:dark)'), css.indexOf(':root[data-theme="dark"]'));
+  const dark = css.slice(
+    css.indexOf('@media (prefers-color-scheme:dark)'),
+    css.indexOf(':root[data-theme="dark"]'),
+  );
   const explicit = css.slice(css.indexOf(':root[data-theme="dark"]'), css.indexOf('*{box-sizing'));
   return { light: tokens(light), dark: tokens(dark), darkExplicit: tokens(explicit) };
 }
@@ -37,7 +44,11 @@ function lighten(hex: string, pct: number): string {
 
 describe('theme contrast @NFR-11', () => {
   const { light, dark, darkExplicit } = themes();
-  for (const [name, t] of [['light', light], ['dark', dark], ['dark (explicit setting)', darkExplicit]] as const) {
+  for (const [name, t] of [
+    ['light', light],
+    ['dark', dark],
+    ['dark (explicit setting)', darkExplicit],
+  ] as const) {
     it(`${name}: text, accent buttons and status colours reach 4.5:1`, () => {
       const pairs: Array<[string, string, string]> = [
         ['accent button', t.accent!, t['accent-fg']!],
@@ -54,7 +65,9 @@ describe('theme contrast @NFR-11', () => {
         ['warn on surface', t.surface!, t.warn!],
         ['warn on warn-soft', t['warn-soft']!, t.warn!],
       ];
-      const low = pairs.filter(([, a, b]) => ratio(a, b) < 4.5).map(([n, a, b]) => `${n}: ${ratio(a, b).toFixed(2)}`);
+      const low = pairs
+        .filter(([, a, b]) => ratio(a, b) < 4.5)
+        .map(([n, a, b]) => `${n}: ${ratio(a, b).toFixed(2)}`);
       expect(low).toEqual([]);
     });
   }

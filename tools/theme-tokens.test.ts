@@ -7,7 +7,9 @@ const ui = new URL('../apps/web/src/lib/ui/', import.meta.url).pathname;
 const routes = new URL('../apps/web/src/routes/', import.meta.url).pathname;
 
 function files(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.svelte$/.test(e.name) ? [join(dir, e.name)] : []));
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? files(join(dir, e.name)) : /\.svelte$/.test(e.name) ? [join(dir, e.name)] : [],
+  );
 }
 
 describe('colours in components @NFR-11', () => {
