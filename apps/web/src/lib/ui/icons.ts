@@ -11,6 +11,7 @@ import BookOpen from '@lucide/svelte/icons/book-open';
 import Briefcase from '@lucide/svelte/icons/briefcase';
 import Calendar from '@lucide/svelte/icons/calendar';
 import Ellipsis from '@lucide/svelte/icons/ellipsis';
+import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import Camera from '@lucide/svelte/icons/camera';
 import CaseSensitive from '@lucide/svelte/icons/case-sensitive';
 import Check from '@lucide/svelte/icons/check';
@@ -156,6 +157,7 @@ export const ICONS: Record<string, Component<{ size?: number | string; class?: s
   'briefcase': Briefcase,
   'calendar': Calendar,
   'ellipsis': Ellipsis,
+  'sliders-horizontal': SlidersHorizontal,
   'camera': Camera,
   'case-sensitive': CaseSensitive,
   'check': Check,

@@ -312,6 +312,7 @@ body.edit #canvas .run:hover{outline:1px dashed #2563eb;outline-offset:1px;curso
 .mi{display:flex;align-items:center;gap:10px;width:100%;height:30px;padding:0 10px;border:0;background:none;border-radius:6px;cursor:pointer;text-align:left}
 .mi:hover{background:var(--color-accent-soft)}
 .mi .grow{flex:1}
+.mi[aria-disabled=true]{opacity:.5;cursor:not-allowed}.mi[aria-disabled=true]:hover{background:none}
 .mi svg{width:16px;height:16px;color:var(--color-fg-2)}
 .mi.on svg:last-child{color:var(--color-accent)}
 .msep{height:1px;background:var(--color-border);margin:4px 2px}

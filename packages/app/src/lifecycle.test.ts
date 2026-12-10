@@ -288,3 +288,27 @@ describe('print @FR-VIEW-09', () => {
     await expect(t.printing.jobs[2]!.pdf).toHavePageCount(3 * 99);
   });
 });
+
+describe('moving tabs with the keyboard @FR-APP-02 @NFR-11', () => {
+  it('Alt+Shift+Left/Right move the active tab one place, stop at the ends and announce the new place', async () => {
+    const t = await createTestApp();
+    await t.open('text', '/a.pdf');
+    await t.open('invoice', '/b.pdf');
+    const c = await t.open('bookmarks', '/c.pdf');
+    const order = () => t.app.sessions.map((s) => s.name);
+    const chord = t.registry.all().find((x) => x.id === 'tab.moveLeft')!.shortcut;
+    expect(chord).toBe('Alt+Shift+ArrowLeft');
+    expect(await t.registry.run('tab.moveLeft', t.ctx())).toBe(true);
+    expect(order()).toEqual(['a.pdf', 'c.pdf', 'b.pdf']);
+    expect(t.app.tabMoved).toEqual({ name: 'c.pdf', position: 2, total: 3 });
+    await t.registry.run('tab.moveLeft', t.ctx());
+    await t.registry.run('tab.moveLeft', t.ctx()); // already first: stays
+    expect(order()).toEqual(['c.pdf', 'a.pdf', 'b.pdf']);
+    expect(t.app.tabMoved).toEqual({ name: 'c.pdf', position: 1, total: 3 });
+    await t.registry.run('tab.moveRight', t.ctx());
+    expect(order()).toEqual(['a.pdf', 'c.pdf', 'b.pdf']);
+    expect(t.app.moveTabBy('ghost', 1)).toBeNull();
+    t.app.activate(c.id);
+    expect(t.app.tabMoved).toBeNull();
+  });
+});

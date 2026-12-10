@@ -1,6 +1,7 @@
 // Every default command executed through the registry: menus, the palette and shortcuts all call
 // `run`, so a command whose closure was never executed is a command nobody has seen work (FR-APP-09).
 import { describe, expect, it } from 'vitest';
+import { inCurrentMode } from './registry.ts';
 import { createTestApp, settle, waitFor } from './testing.ts';
 
 describe('registry hygiene @FR-APP-09', () => {
@@ -427,5 +428,43 @@ describe('export commands @FR-OPT-04', () => {
     await t.registry.run('export.flattenedCopy', t.ctx());
     await settle();
     expect(t.files.writes.length).toBe(writes);
+  });
+});
+
+describe('palette recents and mode section @FR-APP-09', () => {
+  it('lists the last five used commands first, then the mode tools, and remembers each only once', async () => {
+    const t = await createTestApp();
+    await t.open('text', '/a.pdf');
+    const ctx = () => t.ctx();
+    expect(t.registry.recent()).toEqual([]);
+    for (const id of [
+      'view.zoomIn',
+      'view.zoomOut',
+      'view.fitWidth',
+      'view.zoomIn',
+      'file.properties',
+      'view.fitPage',
+      'edit.history',
+    ])
+      await t.registry.run(id, ctx());
+    expect(t.registry.recent().length).toBe(5);
+    expect(new Set(t.registry.recent()).size).toBe(5);
+    expect(t.registry.recent()[0]).toBe('edit.history');
+    const inMode = inCurrentMode(ctx());
+    const items = t.registry.search('', ctx(), (k) => k, 100, inMode);
+    const sections = items.map((i) => i.section);
+    expect(sections.slice(0, 5)).toEqual(Array(5).fill('recent'));
+    expect(items.slice(0, 5).map((i) => i.command.id)).toEqual(t.registry.recent());
+    expect(sections.indexOf('mode')).toBe(5); // view mode: the select, snapshot and table tools
+    expect(items.filter((i) => i.section === 'mode').map((i) => i.command.id)).toContain('tool.snapshot');
+    expect(items.filter((i) => i.section === 'all').length).toBeGreaterThan(10);
+    // a typed query ranks by match and carries no sections
+    expect(t.registry.search('zoom', ctx(), (k) => k, 10, inMode).every((i) => i.section === undefined)).toBe(
+      true,
+    );
+    // the palette itself and the unavailable are not remembered
+    await t.registry.run('view.palette', ctx());
+    t.registry.markUsed('nope.nothing');
+    expect(t.registry.recent()).not.toContain('view.palette');
   });
 });

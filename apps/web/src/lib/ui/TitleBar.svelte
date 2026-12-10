@@ -1,7 +1,7 @@
 <script lang="ts">
   import { formatChord } from '@folio/app';
   import { t } from '#lib/i18n/index.ts';
-  import { dep, app, isMac, run, track, ui } from '#lib/state.svelte.ts';
+  import { dep, app, isMac, run, shortcutOf, track, ui } from '#lib/state.svelte.ts';
   import Icon from './Icon.svelte';
   import Logo from './Logo.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
@@ -22,7 +22,9 @@
     const host = strip;
     if (!host) return;
     requestAnimationFrame(() =>
-      host.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }),
+      host
+        .querySelector<HTMLElement>('[aria-current="page"]')
+        ?.scrollIntoView({ inline: 'nearest', block: 'nearest' }),
     );
   });
 
@@ -33,40 +35,113 @@
   }
   const items = $derived.by((): MenuItem[] => {
     const has = !!activeId;
+    const why = has ? undefined : t('menu.needsDocument');
+    /** A menu entry for a registry command: its shortcut is looked up, never typed twice. */
+    const c = (icon: string, key: string, id: string, needsDoc = false): MenuItem => ({
+      icon,
+      label: t(key),
+      shortcut: shortcutOf(id),
+      disabled: needsDoc && !has,
+      reason: needsDoc ? why : undefined,
+      run: () => void run(id),
+    });
     return [
-      { icon: 'folder-open', label: t('cmd.open'), shortcut: k('Mod+O'), run: () => void run('file.open') },
-      ...(recents.length ? ([{ kind: 'head', label: t('home.recent') }, ...recents.map((r): MenuItem => ({ icon: 'file-text', label: r.displayName, run: () => void app.openRecent(r) }))] as MenuItem[]) : []),
+      c('folder-open', 'cmd.open', 'file.open'),
+      ...(recents.length
+        ? ([
+            { kind: 'head', label: t('home.recent') },
+            ...recents.map((r): MenuItem => ({
+              icon: 'file-text',
+              label: r.displayName,
+              run: () => void app.openRecent(r),
+            })),
+          ] as MenuItem[])
+        : []),
       { kind: 'sep' },
-      { icon: 'save', label: t('cmd.save'), shortcut: k('Mod+S'), disabled: !has, run: () => void run('file.save') },
-      { icon: 'save-all', label: t('cmd.saveAs'), shortcut: k('Mod+Shift+S'), disabled: !has, run: () => void run('file.saveAs') },
-      { icon: 'copy', label: t('cmd.exportCopy'), disabled: !has, run: () => void run('file.exportCopy') },
+      c('save', 'cmd.save', 'file.save', true),
+      c('save-all', 'cmd.saveAs', 'file.saveAs', true),
+      c('copy', 'cmd.exportCopy', 'file.exportCopy', true),
       { kind: 'sep' },
-      { icon: 'files', label: t('cmd.merge'), run: () => void run('task.merge') },
-      { icon: 'scissors', label: t('cmd.split'), disabled: !has, run: () => void run('task.split') },
-      { icon: 'images', label: t('cmd.imagesToPdf'), run: () => void run('task.images') },
-      { icon: 'file-image', label: t('cmd.exportImages'), disabled: !has, run: () => void run('export.images') },
-      { icon: 'scan-text', label: t('cmd.ocr.open'), disabled: !has, run: () => void run('task.ocr') },
-      { icon: 'table', label: t('cmd.tableWholePage'), disabled: !has, run: () => void run('task.tableWhole') },
-      { icon: 'file-down', label: t('cmd.compress'), disabled: !has, run: () => void run('export.compress') },
-      { icon: 'badge-check', label: t('cmd.digitalSign'), disabled: !has, run: () => void run('sign.digital') },
-      { icon: 'shield-check', label: t('cmd.verifySignatures'), disabled: !has, run: () => void run('sign.verify') },
+      c('files', 'cmd.merge', 'task.merge'),
+      c('scissors', 'cmd.split', 'task.split', true),
+      c('images', 'cmd.imagesToPdf', 'task.images'),
+      c('file-image', 'cmd.exportImages', 'export.images', true),
+      c('scan-text', 'cmd.ocr.open', 'task.ocr', true),
+      c('table', 'cmd.tableWholePage', 'task.tableWhole', true),
+      c('file-down', 'cmd.compress', 'export.compress', true),
+      c('badge-check', 'cmd.digitalSign', 'sign.digital', true),
+      c('shield-check', 'cmd.verifySignatures', 'sign.verify', true),
       { kind: 'sep' },
-      { icon: 'info', label: t('cmd.properties'), disabled: !has, run: () => void run('file.properties') },
-      { icon: 'history', label: t('cmd.history'), disabled: !has, run: () => void run('edit.history') },
-      { icon: 'printer', label: t('cmd.print'), shortcut: k('Mod+P'), disabled: !has, run: () => void run('file.print') },
+      c('info', 'cmd.properties', 'file.properties', true),
+      c('history', 'cmd.history', 'edit.history', true),
+      c('printer', 'cmd.print', 'file.print', true),
       { kind: 'sep' },
-      { icon: 'book-open', label: t('cmd.tutorial'), run: () => void run('help.tutorial') },
-      { icon: 'keyboard', label: t('cmd.shortcuts'), run: () => void run('help.shortcuts') },
-      { icon: 'settings', label: t('cmd.settings'), run: () => void run('settings.open') },
-      { icon: 'x', label: t('cmd.closeTab'), shortcut: k('Mod+W'), disabled: !has, run: () => void run('file.close') },
+      c('book-open', 'cmd.tutorial', 'help.tutorial'),
+      c('keyboard', 'cmd.shortcuts', 'help.shortcuts'),
+      c('settings', 'cmd.settings', 'settings.open'),
+      c('x', 'cmd.closeTab', 'file.close', true),
     ];
   });
-  const dark = $derived(theme === 'dark' || (theme === 'system' && typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches));
+  /** Right-click, Menu key or Shift+F10 on a tab: close and move it (the chords are listed beside the items). */
+  let tabMenu = $state<{ x: number; y: number; id: string } | null>(null);
+  function openTabMenu(x: number, y: number, id: string): void {
+    app.activate(id);
+    tabMenu = { x, y, id };
+  }
+  function tabKeys(e: KeyboardEvent, id: string): void {
+    if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+    e.preventDefault();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    openTabMenu(r.left, r.bottom + 4, id);
+  }
+  const tabItems = $derived.by((): MenuItem[] => {
+    if (!tabMenu) return [];
+    const at = sessions.findIndex((s) => s.id === tabMenu!.id);
+    return [
+      {
+        icon: 'arrow-left',
+        label: t('cmd.tabMoveLeft'),
+        shortcut: shortcutOf('tab.moveLeft'),
+        disabled: at <= 0,
+        reason: at <= 0 ? t('menu.firstTab') : undefined,
+        run: () => void app.moveTabBy(tabMenu!.id, -1),
+      },
+      {
+        icon: 'arrow-right',
+        label: t('cmd.tabMoveRight'),
+        shortcut: shortcutOf('tab.moveRight'),
+        disabled: at >= sessions.length - 1,
+        reason: at >= sessions.length - 1 ? t('menu.lastTab') : undefined,
+        run: () => void app.moveTabBy(tabMenu!.id, 1),
+      },
+      { kind: 'sep' },
+      {
+        icon: 'x',
+        label: t('cmd.closeTab'),
+        shortcut: shortcutOf('file.close'),
+        run: () => void app.closeTab(tabMenu!.id),
+      },
+    ];
+  });
+  const dark = $derived(
+    theme === 'dark' ||
+      (theme === 'system' &&
+        typeof matchMedia !== 'undefined' &&
+        matchMedia('(prefers-color-scheme: dark)').matches),
+  );
 </script>
 
 <header id="titlebar">
-  <button class="ib" onclick={openMenu} use:tip={t('ui.mainMenu')} aria-label={t('ui.mainMenu')} aria-haspopup="menu"><Icon name="menu" /></button>
-  <button class="brand" onclick={() => app.showHome()} use:tip={t('ui.home')}><Logo size={20} /><span>Folio</span></button>
+  <button
+    class="ib"
+    onclick={openMenu}
+    use:tip={t('ui.mainMenu')}
+    aria-label={t('ui.mainMenu')}
+    aria-haspopup="menu"><Icon name="menu" /></button
+  >
+  <button class="brand" onclick={() => app.showHome()} use:tip={t('ui.home')}
+    ><Logo size={20} /><span>Folio</span></button
+  >
   <nav id="tabs" bind:this={strip} aria-label={t('ui.openDocuments')}>
     {#each sessions as s, i (s.id)}
       <!-- Document tabs are navigation buttons with a sibling close button: a control nested in a tab cannot be reached by assistive technology. -->
@@ -76,23 +151,57 @@
         role="presentation"
         draggable="true"
         onauxclick={(e) => e.button === 1 && (e.preventDefault(), void app.closeTab(s.id))}
+        oncontextmenu={(e) => (e.preventDefault(), openTabMenu(e.clientX, e.clientY, s.id))}
         ondragstart={() => (dragId = s.id)}
         ondragover={(e) => dragId && e.preventDefault()}
         ondrop={() => (dragId && app.moveTab(dragId, i), (dragId = null))}
       >
-        <button class="tabb" aria-current={s.id === activeId ? 'page' : undefined} title={s.name} onclick={() => app.activate(s.id)}>
+        <button
+          class="tabb"
+          aria-current={s.id === activeId ? 'page' : undefined}
+          title={s.name}
+          onclick={() => app.activate(s.id)}
+          onkeydown={(e) => tabKeys(e, s.id)}
+        >
           <Icon name="file-text" />
           <span class="nm">{s.title}</span>
-          {#if s.meta.isEncrypted}<span class="lock" title={s.meta.permissions ? t('perm.lockRestricted') : s.meta.ownerUnlocked ? t('perm.unlocked') : t('perm.lock')}><Icon name={s.meta.ownerUnlocked ? 'lock-open' : 'lock'} /></span>{/if}
+          {#if s.meta.isEncrypted}<span
+              class="lock"
+              title={s.meta.permissions
+                ? t('perm.lockRestricted')
+                : s.meta.ownerUnlocked
+                  ? t('perm.unlocked')
+                  : t('perm.lock')}><Icon name={s.meta.ownerUnlocked ? 'lock-open' : 'lock'} /></span
+            >{/if}
           {#if s.dirty}<i class="dot" title={t('ui.unsaved')}></i>{/if}
         </button>
-        <button class="x" style="border:0;background:none;color:inherit;cursor:pointer;padding:0" onclick={() => void app.closeTab(s.id)} aria-label={t('ui.closeTab', { name: s.name })}><Icon name="x" /></button>
+        <button
+          class="x"
+          style="border:0;background:none;color:inherit;cursor:pointer;padding:0"
+          onclick={() => void app.closeTab(s.id)}
+          aria-label={t('ui.closeTab', { name: s.name })}><Icon name="x" /></button
+        >
       </div>
     {/each}
   </nav>
-  <button class="ib" onclick={() => app.showHome()} use:tip={t('ui.newTab')} aria-label={t('ui.newTab')}><Icon name="plus" /></button>
-  <button class="btn ghost sm" onclick={() => ui.togglePalette(true)} use:tip={t('cmd.palette')}><Icon name="command" /><kbd>{k('Mod+K')}</kbd></button>
-  <button class="ib" onclick={() => run('view.theme')} use:tip={t('ui.theme')} aria-label={t('ui.theme')}><Icon name={dark ? 'sun' : 'moon'} /></button>
-  <button class="ib" onclick={() => run('settings.open')} use:tip={t('cmd.settings')} aria-label={t('cmd.settings')}><Icon name="settings" /></button>
+  <span class="sr-only" role="status" aria-live="polite"
+    >{app.tabMoved ? t('ui.tabMoved', app.tabMoved) : ''}</span
+  >
+  <button class="ib" onclick={() => app.showHome()} use:tip={t('ui.newTab')} aria-label={t('ui.newTab')}
+    ><Icon name="plus" /></button
+  >
+  <button class="btn ghost sm" onclick={() => ui.togglePalette(true)} use:tip={t('cmd.palette')}
+    ><Icon name="command" /><kbd>{k('Mod+K')}</kbd></button
+  >
+  <button class="ib" onclick={() => run('view.theme')} use:tip={t('ui.theme')} aria-label={t('ui.theme')}
+    ><Icon name={dark ? 'sun' : 'moon'} /></button
+  >
+  <button
+    class="ib"
+    onclick={() => run('settings.open')}
+    use:tip={t('cmd.settings')}
+    aria-label={t('cmd.settings')}><Icon name="settings" /></button
+  >
 </header>
 {#if menu}<Menu {items} anchor={menu} onclose={() => (menu = null)} />{/if}
+{#if tabMenu}<Menu items={tabItems} anchor={tabMenu} onclose={() => (tabMenu = null)} />{/if}

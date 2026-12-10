@@ -7,7 +7,14 @@
   import Menu, { type MenuItem } from './Menu.svelte';
   import { png } from './raster.ts';
 
-  const ICON: Record<Tile, string> = { merge: 'files', split: 'scissors', organise: 'layout-grid', fill: 'text-cursor-input', sign: 'signature', images: 'images' };
+  const ICON: Record<Tile, string> = {
+    merge: 'files',
+    split: 'scissors',
+    organise: 'layout-grid',
+    fill: 'text-cursor-input',
+    sign: 'signature',
+    images: 'images',
+  };
   let query = $state('');
   let cards = $state<RecentCard[]>([]);
   let menu = $state<{ x: number; y: number; card: RecentCard } | null>(null);
@@ -45,12 +52,27 @@
     if (!menu) return [];
     const card = menu.card;
     return [
-      { icon: 'file-text', label: t('action.open'), disabled: card.missing, run: () => void app.openRecent(card) },
-      ...(services.platform.files.capabilities.reveal ? ([{ icon: 'folder', label: t('home.reveal'), disabled: card.missing, run: () => void app.revealRecent(card) }] as MenuItem[]) : []),
+      {
+        icon: 'file-text',
+        label: t('action.open'),
+        disabled: card.missing,
+        run: () => void app.openRecent(card),
+      },
+      ...(services.platform.files.capabilities.reveal
+        ? ([
+            {
+              icon: 'folder',
+              label: t('home.reveal'),
+              disabled: card.missing,
+              run: () => void app.revealRecent(card),
+            },
+          ] as MenuItem[])
+        : []),
       { icon: 'x', label: t('home.removeFromList'), run: () => void app.removeRecent(card.id) },
     ];
   });
-  const when = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const when = (iso: string): string =>
+    new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 </script>
 
 <div id="home">
@@ -62,8 +84,16 @@
     </div>
     <div class="dz">
       <div class="big"><Icon name="file-up" /></div>
-      <div style="font-size:15px;color:var(--color-fg);font-weight:500">{t('home.drop')} <button class="link" style="font-size:15px" onclick={() => app.openDialog()}>{t('home.openLink')}</button></div>
-      <div class="note">{formatChord('Mod+O', isMac)} · {t('home.hint')} · <button class="link" onclick={sample}>{t('home.sample')}</button></div>
+      <div style="font-size:15px;color:var(--color-fg);font-weight:500">
+        {t('home.drop')}
+        <button class="link" style="font-size:15px" onclick={() => app.openDialog()}
+          >{t('home.openLink')}</button
+        >
+      </div>
+      <div class="note">
+        {formatChord('Mod+O', isMac)} · {t('home.hint')} ·
+        <button class="link" onclick={sample}>{t('home.sample')}</button>
+      </div>
     </div>
     <section style="display:flex;flex-direction:column;gap:12px">
       <h2>{t('home.tasks')}</h2>
@@ -79,7 +109,12 @@
     <section style="display:flex;flex-direction:column;gap:12px">
       <div class="rhead">
         <h2>{t('home.recent')}</h2>
-        <input type="text" bind:value={query} placeholder={t('home.searchRecent')} aria-label={t('home.searchRecent')} />
+        <input
+          type="text"
+          bind:value={query}
+          placeholder={t('home.searchRecent')}
+          aria-label={t('home.searchRecent')}
+        />
       </div>
       {#if cards.length === 0}
         <p class="note">{query ? t('home.noMatch', { query }) : t('home.noRecent')}</p>
@@ -87,12 +122,42 @@
       <div class="rgrid">
         {#each cards as card (card.id)}
           <!-- svelte-ignore a11y_no_static_element_interactions (card is a role=button with tabindex and Enter; the wrapper only adds the context menu) -->
-          <div class="rcard" class:missing={card.missing} role="button" tabindex="0" onclick={() => app.openRecent(card)} onkeydown={(e) => e.key === 'Enter' && app.openRecent(card)} oncontextmenu={(e) => (e.preventDefault(), (menu = { x: e.clientX, y: e.clientY, card }))}>
-            <div class="rt">{#if card.thumbnail}<img use:png={card.thumbnail} alt="" />{:else}<Icon name="file-text" />{/if}</div>
+          <div
+            class="rcard"
+            class:missing={card.missing}
+            role="button"
+            tabindex="0"
+            onclick={() => app.openRecent(card)}
+            onkeydown={(e) =>
+              e.key === 'Enter'
+                ? app.openRecent(card)
+                : e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)
+                  ? (e.preventDefault(),
+                    (menu = {
+                      x: e.currentTarget.getBoundingClientRect().left + 24,
+                      y: e.currentTarget.getBoundingClientRect().top + 24,
+                      card,
+                    }))
+                  : undefined}
+            oncontextmenu={(e) => (e.preventDefault(), (menu = { x: e.clientX, y: e.clientY, card }))}
+          >
+            <div class="rt">
+              {#if card.thumbnail}<img use:png={card.thumbnail} alt="" />{:else}<Icon name="file-text" />{/if}
+            </div>
             <b>{card.displayName}</b>
-            {#if card.missing || card.folder}<small>{card.missing ? t('home.missing') : card.folder}</small>{/if}
-            <small>{when(card.lastOpenedAt)}{card.pageCount ? ` · ${t('home.pages', { count: card.pageCount })}` : ''}</small>
-            <button class="ib more" aria-label={t('action.more')} onclick={(e) => (e.stopPropagation(), (menu = { x: e.clientX, y: e.clientY, card }))}><Icon name="menu" /></button>
+            {#if card.missing || card.folder}<small>{card.missing ? t('home.missing') : card.folder}</small
+              >{/if}
+            <small
+              >{when(card.lastOpenedAt)}{card.pageCount
+                ? ` · ${t('home.pages', { count: card.pageCount })}`
+                : ''}</small
+            >
+            <button
+              class="ib more"
+              aria-label={t('action.more')}
+              onclick={(e) => (e.stopPropagation(), (menu = { x: e.clientX, y: e.clientY, card }))}
+              ><Icon name="menu" /></button
+            >
           </div>
         {/each}
       </div>

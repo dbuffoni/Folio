@@ -66,7 +66,9 @@ export function formatChord(text: string, isMac: boolean): string {
           ? 'Esc'
           : c.key.length === 1
             ? c.key.toUpperCase()
-            : c.key;
+            : c.key.startsWith('Arrow')
+              ? ({ ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' }[c.key] ?? c.key)
+              : c.key;
   if (isMac) return `${c.mod ? '⌘' : ''}${c.alt ? '⌥' : ''}${c.shift ? '⇧' : ''}${key}`;
   return [c.mod ? 'Ctrl' : '', c.alt ? 'Alt' : '', c.shift ? 'Shift' : '', key].filter(Boolean).join('+');
 }

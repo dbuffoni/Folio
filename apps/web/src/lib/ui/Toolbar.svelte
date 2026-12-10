@@ -30,6 +30,7 @@
     commandContext,
     run,
     services,
+    shortcutOf,
     sign,
     track,
     ui,
@@ -93,6 +94,7 @@
   const host: FillMoreHost = {
     t: (key) => t(key),
     chord: k,
+    commandChord: shortcutOf,
     view: () => session.view,
     setLayout: (l) => session.setLayout(l),
     setTheme: (th) => session.setTheme(th),

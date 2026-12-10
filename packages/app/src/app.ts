@@ -254,6 +254,7 @@ export class AppModel {
   activate(id: string | null): void {
     if (id !== null && !this.sessions.some((s) => s.id === id)) return;
     this.activeId = id;
+    this.tabMoved = null;
     this.syncWindow();
     this.emit();
   }
@@ -269,6 +270,18 @@ export class AppModel {
     next.splice(Math.max(0, Math.min(next.length, toIndex)), 0, tab!);
     this.sessions = next;
     this.emit();
+  }
+  /** The last keyboard tab move, for the screen-reader announcement (cleared when the active tab changes). */
+  tabMoved: { name: string; position: number; total: number } | null = null;
+  /** Moves a tab one place left (-1) or right (+1) from the keyboard; stays put at either end. Returns the new place. */
+  moveTabBy(id: string, delta: -1 | 1): number | null {
+    const from = this.sessions.findIndex((s) => s.id === id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= this.sessions.length) return null;
+    this.moveTab(id, to);
+    this.tabMoved = { name: this.sessions[to]!.name, position: to + 1, total: this.sessions.length };
+    this.emit();
+    return to;
   }
   cycleTab(direction: 1 | -1): void {
     if (this.sessions.length === 0) return;

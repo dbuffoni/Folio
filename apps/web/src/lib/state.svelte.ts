@@ -1,7 +1,7 @@
 // Wires the UI-less application layer to Svelte. Models stay plain classes; any `changed` event bumps
 // one reactive counter, and components read it through `track()` to re-evaluate.
 import {
-  AiDebugModel, AiSettingsModel, AppModel, CertificatesModel, CompressModel, DigitalSignModel, SignaturePanelModel, ExportImagesModel, FindModel, FormAuthoringModel, FormModel, ImagesWizard, MergeWizard, OcrModel, OrganiseModel, TablesModel, OutlineModel, ProfilesModel, Services, SignModel, SmartFillModel, SplitWizard, ToolController, UiState, createRegistry,
+  AiDebugModel, formatChord, AiSettingsModel, AppModel, CertificatesModel, CompressModel, DigitalSignModel, SignaturePanelModel, ExportImagesModel, FindModel, FormAuthoringModel, FormModel, ImagesWizard, MergeWizard, OcrModel, OrganiseModel, TablesModel, OutlineModel, ProfilesModel, Services, SignModel, SmartFillModel, SplitWizard, ToolController, UiState, createRegistry,
   type CommandContext, type DocumentSession, type Prompts,
 } from '@folio/app';
 import type { Emitter, Msg } from '@folio/core';
@@ -64,6 +64,11 @@ export let sign: SignModel;
 export const registry = createRegistry();
 export const desktop = isTauri();
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+/** The shortcut of a registry command, written for this platform, for menu hints (card 198). */
+export function shortcutOf(id: string): string | undefined {
+  const chord = registry.get(id)?.shortcut;
+  return chord ? formatChord(chord, isMac) : undefined;
+}
 
 interface PerSession {
   tools: ToolController;

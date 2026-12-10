@@ -3,6 +3,7 @@
   import { t } from '#lib/i18n/index.ts';
   import { dep, models, track, ui } from '#lib/state.svelte.ts';
   import Icon from './Icon.svelte';
+  import Menu, { type MenuItem } from './Menu.svelte';
   import { tip } from './tip.ts';
 
   let { session }: { session: DocumentSession } = $props();
@@ -13,6 +14,36 @@
   $effect(() => {
     if (open) input?.select();
   });
+  let menu = $state<{ x: number; y: number } | null>(null);
+  function openOptions(e: MouseEvent): void {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu = { x: r.right, y: r.bottom + 4 };
+  }
+  const options = $derived<MenuItem[]>([
+    {
+      icon: 'case-sensitive',
+      label: t('ui.matchCase'),
+      checked: find.matchCase,
+      run: () => find.setOptions({ matchCase: !find.matchCase }),
+    },
+    {
+      icon: 'whole-word',
+      label: t('ui.wholeWord'),
+      checked: find.wholeWord,
+      run: () => find.setOptions({ wholeWord: !find.wholeWord }),
+    },
+    { kind: 'sep' },
+    {
+      icon: 'layout-list',
+      label: t('ui.searchResults'),
+      run: () => (session.setSidebarTab('search'), !ui.sidebarOpen && ui.toggleSidebar()),
+    },
+  ]);
+  /** Esc leaves the bar and returns focus to the document, so the keyboard carries on where the user was reading. */
+  function close(): void {
+    find.toggle(false);
+    document.getElementById('canvas')?.focus();
+  }
 </script>
 
 {#if find.open}
@@ -28,15 +59,41 @@
       onkeydown={(e) => {
         e.stopPropagation();
         if (e.key === 'Enter') find.step(e.shiftKey ? -1 : 1);
-        else if (e.key === 'Escape') find.toggle(false);
+        else if (e.key === 'Escape') close();
       }}
     />
-    <span class="note" style="white-space:nowrap" aria-live="polite">{find.query === '' ? '' : pos.total ? t('ui.matches', pos) : find.searching ? '…' : t('ui.noMatch')}</span>
-    <button class="ib" disabled={!pos.total} onclick={() => find.step(-1)} use:tip={[t('ui.prevMatch'), 'Shift+Enter']} aria-label={t('ui.prevMatch')}><Icon name="chevron-up" /></button>
-    <button class="ib" disabled={!pos.total} onclick={() => find.step(1)} use:tip={[t('ui.nextMatch'), 'Enter']} aria-label={t('ui.nextMatch')}><Icon name="chevron-down" /></button>
-    <button class="ib" class:on={find.matchCase} aria-pressed={find.matchCase} onclick={() => find.setOptions({ matchCase: !find.matchCase })} use:tip={t('ui.matchCase')} aria-label={t('ui.matchCase')}><Icon name="case-sensitive" /></button>
-    <button class="ib" class:on={find.wholeWord} aria-pressed={find.wholeWord} onclick={() => find.setOptions({ wholeWord: !find.wholeWord })} use:tip={t('ui.wholeWord')} aria-label={t('ui.wholeWord')}><Icon name="whole-word" /></button>
-    <button class="ib" onclick={() => (session.setSidebarTab('search'), !ui.sidebarOpen && ui.toggleSidebar())} use:tip={t('ui.searchResults')} aria-label={t('ui.searchResults')}><Icon name="layout-list" /></button>
-    <button class="ib" onclick={() => find.toggle(false)} aria-label={t('ui.closeFind')}><Icon name="x" /></button>
+    <span class="note" style="white-space:nowrap" aria-live="polite"
+      >{find.query === ''
+        ? ''
+        : pos.total
+          ? t('ui.matches', pos)
+          : find.searching
+            ? '…'
+            : t('ui.noMatch')}</span
+    >
+    <button
+      class="ib"
+      disabled={!pos.total}
+      onclick={() => find.step(-1)}
+      use:tip={[t('ui.prevMatch'), 'Shift+Enter']}
+      aria-label={t('ui.prevMatch')}><Icon name="chevron-up" /></button
+    >
+    <button
+      class="ib"
+      disabled={!pos.total}
+      onclick={() => find.step(1)}
+      use:tip={[t('ui.nextMatch'), 'Enter']}
+      aria-label={t('ui.nextMatch')}><Icon name="chevron-down" /></button
+    >
+    <button
+      class="ib"
+      class:on={find.matchCase || find.wholeWord}
+      onclick={openOptions}
+      use:tip={t('ui.findOptions')}
+      aria-label={t('ui.findOptions')}
+      aria-haspopup="menu"><Icon name="sliders-horizontal" /></button
+    >
+    <button class="ib" onclick={close} aria-label={t('ui.closeFind')}><Icon name="x" /></button>
   </div>
 {/if}
+{#if menu}<Menu items={options} anchor={{ ...menu, right: true }} onclose={() => (menu = null)} />{/if}

@@ -45,7 +45,12 @@ export interface PaletteItem<Ctx> {
   score: number;
   /** i18n key of why the command is disabled; absent when it can run. */
   denied?: string;
+  /** With an empty query the palette groups its list: recently used, for the current mode, everything else. */
+  section?: 'recent' | 'mode' | 'all';
 }
+
+/** Commands the palette remembers (card 194). */
+export const RECENT_COMMANDS = 5;
 
 /** Subsequence match with bonuses for word starts and consecutive characters; 0 = no match. */
 export function fuzzyScore(query: string, text: string): number {
@@ -73,6 +78,7 @@ export function fuzzyScore(query: string, text: string): number {
 
 export class CommandRegistry<Ctx> {
   private commands = new Map<string, AppCommand<Ctx>>();
+  private recentIds: string[] = [];
 
   /** The one place that decides permission-based disabling: returns the i18n key of the reason. */
   constructor(
@@ -111,8 +117,18 @@ export class CommandRegistry<Ctx> {
   async run(id: string, ctx: Ctx): Promise<boolean> {
     const c = this.commands.get(id);
     if (!c || (c.when && !c.when(ctx)) || this.denial(id, ctx)) return false;
+    this.markUsed(id);
     await c.run(ctx);
     return true;
+  }
+  /** Remembers a command as the most recently used; the palette and its own dismissal are not worth listing. */
+  markUsed(id: string): void {
+    if (id === 'view.palette' || id === 'edit.cancel' || !this.commands.has(id)) return;
+    this.recentIds = [id, ...this.recentIds.filter((x) => x !== id)].slice(0, RECENT_COMMANDS);
+  }
+  /** Ids of the last commands used, newest first. */
+  recent(): string[] {
+    return [...this.recentIds];
   }
 
   /** Command for a key press, honouring `when` and text-field focus. */
@@ -126,7 +142,14 @@ export class CommandRegistry<Ctx> {
   }
 
   /** Palette search: every available command, best match first; an empty query lists them by group. */
-  search(query: string, ctx: Ctx, translate: (key: string) => string, limit = 50): PaletteItem<Ctx>[] {
+  search(
+    query: string,
+    ctx: Ctx,
+    translate: (key: string) => string,
+    limit = 50,
+    /** Which commands belong to the current mode; used to order an empty query. */
+    inMode?: (command: AppCommand<Ctx>) => boolean,
+  ): PaletteItem<Ctx>[] {
     const items: PaletteItem<Ctx>[] = [];
     for (const command of this.available(ctx)) {
       const title = translate(command.title);
@@ -137,7 +160,17 @@ export class CommandRegistry<Ctx> {
       );
       if (score > 0) items.push({ command, title, score, denied: this.denial(command.id, ctx) });
     }
-    if (query.trim() === '') return items.slice(0, limit);
+    if (query.trim() === '') {
+      const rank = (i: PaletteItem<Ctx>): number => {
+        const at = this.recentIds.indexOf(i.command.id);
+        if (at >= 0) return at;
+        return inMode?.(i.command) ? RECENT_COMMANDS : RECENT_COMMANDS + 1;
+      };
+      for (const i of items)
+        i.section = this.recentIds.includes(i.command.id) ? 'recent' : inMode?.(i.command) ? 'mode' : 'all';
+      // Array.sort is stable, so inside a section the registry order (grouped by area) is kept.
+      return items.sort((a, b) => rank(a) - rank(b)).slice(0, limit);
+    }
     return items.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, limit);
   }
 

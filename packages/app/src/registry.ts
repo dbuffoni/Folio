@@ -2,7 +2,7 @@ import type { AppModel } from './app.ts';
 import { CommandRegistry, type AppCommand, type PermissionKey } from './commands.ts';
 import type { SignModel } from './features.ts';
 import { MODES, type DocumentSession, type Mode } from './session.ts';
-import type { ToolController, ToolId } from './tools.ts';
+import { MODE_TOOLS, type ToolController, type ToolId } from './tools.ts';
 import type { FindModel, UiState } from './ui.ts';
 import { navigate, stepZoom } from './viewer.ts';
 
@@ -53,6 +53,19 @@ const tool = (
     tools!.setTool(id);
   },
 });
+
+/**
+ * Whether a command belongs to the mode the user is in: that mode's tools, and in Organise the page commands.
+ * The palette lists these right after the recently used ones (card 194).
+ */
+export function inCurrentMode(ctx: CommandContext): (command: { id: string; group: string }) => boolean {
+  const mode = ctx.session?.mode;
+  return (c) => {
+    if (!mode) return false;
+    if (c.id.startsWith('tool.')) return (MODE_TOOLS[mode] as string[]).includes(c.id.slice(5));
+    return mode === 'organise' && c.group === 'pages';
+  };
+}
 
 /** Default commands and shortcuts (Appendix A). One list feeds menus, tooltips, shortcuts and the palette. */
 export function createRegistry(): CommandRegistry<CommandContext> {
@@ -105,6 +118,28 @@ export function createRegistry(): CommandRegistry<CommandContext> {
       global: true,
       when: doc,
       run: ({ app, session }) => void app.closeTab(session!.id),
+    },
+    {
+      id: 'tab.moveLeft',
+      title: 'cmd.tabMoveLeft',
+      group: 'file',
+      icon: 'arrow-left',
+      shortcut: 'Alt+Shift+ArrowLeft',
+      global: true,
+      when: doc,
+      keywords: 'reorder tabs document',
+      run: ({ app, session }) => void app.moveTabBy(session!.id, -1),
+    },
+    {
+      id: 'tab.moveRight',
+      title: 'cmd.tabMoveRight',
+      group: 'file',
+      icon: 'arrow-right',
+      shortcut: 'Alt+Shift+ArrowRight',
+      global: true,
+      when: doc,
+      keywords: 'reorder tabs document',
+      run: ({ app, session }) => void app.moveTabBy(session!.id, 1),
     },
     {
       id: 'file.print',

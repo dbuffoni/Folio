@@ -147,3 +147,13 @@ describe('toolbar menu view-models @NFR-13', () => {
     expect(h.calls).toEqual(['editForm']);
   });
 });
+
+describe('menu shortcut hints @NFR-11', () => {
+  it('shows the registry shortcut of a command whenever the menu entry does not state one', () => {
+    const h = host({ commandChord: (id) => (id === 'export.images' ? '<Alt+I>' : undefined) });
+    const m = items(saveMenu(h));
+    expect(m.find((e) => e.label === 'cmd.exportImages')!.shortcut).toBe('<Alt+I>');
+    expect(m.find((e) => e.label === 'cmd.compress')!.shortcut).toBeUndefined();
+    expect(m[0]!.shortcut).toBe('<Mod+S>'); // an explicit chord wins
+  });
+});

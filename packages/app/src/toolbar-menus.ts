@@ -31,6 +31,8 @@ export interface ToolbarMenuHost {
   t(key: string): string;
   /** Formats a chord for display on this platform, or returns `undefined` for no chord. */
   chord(shortcut?: string): string | undefined;
+  /** Shortcut of a registry command, formatted; menu items show it whenever the command has one. */
+  commandChord?(id: string): string | undefined;
   view(): { layout: Layout; theme: PageTheme };
   setLayout(layout: Layout): void;
   setTheme(theme: PageTheme): void;
@@ -142,14 +144,12 @@ export function digitalMenu(h: ToolbarMenuHost): MenuEntry[] {
 export function dateMenu(h: ToolbarMenuHost): MenuEntry[] {
   return [
     { kind: 'head', label: h.t('stamp.dateHead') },
-    ...h.sign
-      .dateChoices()
-      .map((d): MenuEntry => ({
-        icon: 'calendar',
-        label: d.text,
-        checked: d.isDefault,
-        run: () => h.sign.placeDate(d.format),
-      })),
+    ...h.sign.dateChoices().map((d): MenuEntry => ({
+      icon: 'calendar',
+      label: d.text,
+      checked: d.isDefault,
+      run: () => h.sign.placeDate(d.format),
+    })),
   ];
 }
 
@@ -174,7 +174,7 @@ export function saveMenu(h: ToolbarMenuHost): MenuEntry[] {
   const c = (icon: string, key: string, id: string, shortcut?: string): MenuEntry => ({
     icon,
     label: h.t(key),
-    shortcut: h.chord(shortcut),
+    shortcut: h.chord(shortcut) ?? h.commandChord?.(id),
     run: () => h.run(id),
   });
   return [
