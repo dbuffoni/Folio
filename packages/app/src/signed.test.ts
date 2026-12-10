@@ -32,7 +32,10 @@ describe('signed documents: edit-time guard and state', () => {
     await form.load();
     const name = form.fields.find((f) => f.name === 'person.name')!;
     await form.set(name, 'Marta');
-    await form.set(form.fields.find((f) => f.name === 'code')!, 'ab12');
+    await form.set(
+      form.fields.find((f) => f.name === 'code')!,
+      'ab12',
+    );
     expect(t.prompts.asked.filter((a) => a.startsWith('confirm:'))).toEqual([]);
     expect(t.toastKeys().filter((k) => k === 'signed.keepsHint')).toHaveLength(1);
     expect(s.signatureStatus).toBe('keeps');
@@ -50,12 +53,21 @@ describe('signed documents: edit-time guard and state', () => {
     const cases = [
       svc.pages.rotate(s.doc, [0], 90),
       svc.pages.insertBlank(s.doc, 0, { width: 595, height: 842 }),
-      svc.annotations.add(0, { type: 'note', rect: { x: 100, y: 100, width: 20, height: 20 }, contents: 'x' } as never),
+      svc.annotations.add(0, {
+        type: 'note',
+        rect: { x: 100, y: 100, width: 20, height: 20 },
+        contents: 'x',
+      } as never),
       svc.documents.removeAllMetadata(),
     ];
     for (const c of cases) expect(c.keepsSignatures === true).toBe(false);
     const fields = await s.fields();
-    expect(svc.forms.fill(fields.find((f) => f.name === 'code')!, 'x').keepsSignatures).toBe(true);
+    expect(
+      svc.forms.fill(
+        fields.find((f) => f.name === 'code')!,
+        'x',
+      ).keepsSignatures,
+    ).toBe(true);
     // A composite keeps the signatures only if every member does.
     expect(svc.forms.reset(fields)!.keepsSignatures).toBe(true);
   });

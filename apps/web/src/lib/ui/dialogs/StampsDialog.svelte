@@ -9,10 +9,12 @@
   const v = $derived(track());
   const custom = $derived(dep(v, sign.customStamps));
   let text = $state('RECEIVED');
+  // fixed: stamp colours are written into the PDF and do not follow the app theme.
   let color = $state('#c62828');
   let border = $state(true);
   let rotation = $state(0);
   let font = $state<StandardFontFamily>('sans');
+  // fixed: stamp colours are written into the PDF and do not follow the app theme.
   const COLORS = ['#c62828', '#2563eb', '#16803c', '#a15c00', '#171a20'];
   async function save(): Promise<void> {
     if (!text.trim()) return;
@@ -68,6 +70,7 @@
     </div>
     <div style="display:flex;flex-direction:column;gap:12px">
       <div class="lab">{t('stamp.new')}</div>
+      <!-- fixed: stamps are drawn on white paper in both themes. -->
       <div class="pad" style="height:110px;background:#fff">
         <span class="stampbig" style="color:{color};border-color:{border ? color : 'transparent'};transform:rotate({-rotation}deg);font-family:{font === 'serif' ? 'Georgia,serif' : font === 'mono' ? 'monospace' : 'Arial,sans-serif'}">{text || ' '}</span>
       </div>

@@ -76,7 +76,9 @@ describe('Reduce file size dialog model @FR-OPT-01', () => {
     (s as { byteSize?: number }).byteSize = 10 ** 7;
     expect(await m.run()).toBe('secret-compressed.pdf');
     expect(m.result!.warnings).toContain('encrypted');
-    await expect((await sharedEngine()).open(t.files.get('/out/secret-compressed.pdf')!)).rejects.toMatchObject({ code: 'passwordRequired' });
+    await expect(
+      (await sharedEngine()).open(t.files.get('/out/secret-compressed.pdf')!),
+    ).rejects.toMatchObject({ code: 'passwordRequired' });
     // Cancelling the password writes nothing.
     t.prompts.passwords = [null];
     t.files.nextSave.push('/out/never.pdf');

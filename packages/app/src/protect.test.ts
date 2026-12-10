@@ -10,14 +10,30 @@ describe('respect protected files @FR-SEC-07', () => {
     await settle();
     expect(s.meta.isEncrypted).toBe(true);
     const ctx = t.ctx();
-    for (const id of ['file.print', 'tool.edit-text', 'tool.highlight', 'pages.rotateCw', 'edit.copy', 'export.images', 'file.metadata', 'file.hiddenData'])
+    for (const id of [
+      'file.print',
+      'tool.edit-text',
+      'tool.highlight',
+      'pages.rotateCw',
+      'edit.copy',
+      'export.images',
+      'file.metadata',
+      'file.hiddenData',
+    ])
       expect([id, t.registry.isEnabled(id, ctx)]).toEqual([id, false]);
     expect(t.registry.denial('file.print', ctx)).toBe('perm.denied.print');
     expect(t.registry.denial('tool.edit-text', ctx)).toBe('perm.denied.modify');
     expect(t.registry.denial('tool.highlight', ctx)).toBe('perm.denied.annotate');
     expect(t.registry.denial('task.split', ctx)).toBe('perm.denied.assemble');
     // Viewing, searching and zoom are never disabled.
-    for (const id of ['view.zoomIn', 'edit.find', 'view.fitWidth', 'file.properties', 'tool.select', 'file.saveAs'])
+    for (const id of [
+      'view.zoomIn',
+      'edit.find',
+      'view.fitWidth',
+      'file.properties',
+      'tool.select',
+      'file.saveAs',
+    ])
       expect([id, t.registry.isEnabled(id, ctx)]).toEqual([id, true]);
     expect(await t.registry.run('file.print', ctx)).toBe(false);
     expect(t.ui.dialog).toBeNull();
@@ -43,7 +59,11 @@ describe('respect protected files @FR-SEC-07', () => {
     await t.open('text');
     await settle();
     const ctx = t.ctx();
-    expect(['file.print', 'tool.edit-text', 'tool.highlight', 'export.images'].map((id) => t.registry.isEnabled(id, ctx))).toEqual([true, true, true, true]);
+    expect(
+      ['file.print', 'tool.edit-text', 'tool.highlight', 'export.images'].map((id) =>
+        t.registry.isEnabled(id, ctx),
+      ),
+    ).toEqual([true, true, true, true]);
     expect(t.registry.isEnabled('file.unlock', ctx)).toBe(false);
   });
   it('lifts the restrictions for the session with the owner password and says so', async () => {
@@ -67,7 +87,10 @@ describe('respect protected files @FR-SEC-07', () => {
     t.prompts.passwords = ['wrong', null];
     expect(await t.app.unlockRestrictions(s)).toBe(false);
     expect(t.app.active!.meta.permissions).toBeDefined();
-    expect(t.prompts.asked.filter((a) => a.startsWith('password:')).map((a) => a.split(':')[2])).toEqual(['false', 'true']);
+    expect(t.prompts.asked.filter((a) => a.startsWith('password:')).map((a) => a.split(':')[2])).toEqual([
+      'false',
+      'true',
+    ]);
   });
   it('keeps the protection when saving a copy and the copy stays valid', async () => {
     const t = await createTestApp();
@@ -82,13 +105,26 @@ describe('respect protected files @FR-SEC-07', () => {
 });
 
 describe('remove hidden data @FR-SEC-12', () => {
-  const all = { info: true, xmp: true, thumbnails: true, scripts: true, annotationAuthors: true, attachments: true };
+  const all = {
+    info: true,
+    xmp: true,
+    thumbnails: true,
+    scripts: true,
+    annotationAuthors: true,
+    attachments: true,
+  };
   it('is one undoable step; the next save writes a full file with no trace @FR-SEC-12 @FR-SEC-04', async () => {
     const t = await createTestApp();
     const s = await t.open('hidden-data');
     await settle();
     const report = await t.app.removeHiddenData(s, all);
-    expect(report?.removed).toMatchObject({ info: true, xmp: true, thumbnails: 1, annotationAuthors: 1, attachments: 1 });
+    expect(report?.removed).toMatchObject({
+      info: true,
+      xmp: true,
+      thumbnails: 1,
+      annotationAuthors: 1,
+      attachments: 1,
+    });
     expect(s.historyState.done.map((d) => d.label.key)).toEqual(['cmd.removeHiddenData']);
     expect(s.fullRewrite).toBe(true);
     await settle();

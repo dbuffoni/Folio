@@ -5,7 +5,7 @@
   import Dialog from '../Dialog.svelte';
   import Icon from '../Icon.svelte';
 
-  // svelte-ignore state_referenced_locally
+  // svelte-ignore state_referenced_locally (initial value only: the dialog works on a copy and is created once per open)
   const w = wizards.aiDebug();
   const v = $derived(track());
   $effect(() => {

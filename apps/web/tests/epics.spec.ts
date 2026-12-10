@@ -90,7 +90,7 @@ test('E3 fix a typo in place and undo it @FR-EDT-01 @FR-EDT-03', async ({ app })
 test('E4 fill a form with the keyboard and save it @FR-FRM-01 @FR-FRM-02', async ({ app }) => {
   await openPdf(app, 'acroform.pdf');
   await mode(app, 'Fill & Sign');
-  await expect(app.getByRole('status').filter({ hasText: 'This form has' })).toBeVisible();
+  await expect(app.locator('.fld').first()).toBeVisible(); // the open panel lists the fields; the form banner steps aside
   const boxes = app.locator('.pv').getByRole('textbox');
   await boxes.first().focus();
   await app.keyboard.type('Ada Lovelace');
@@ -112,7 +112,7 @@ test('E4 fill a form with the keyboard and save it @FR-FRM-01 @FR-FRM-02', async
 test('E4 Tab walks a two-page form from the keyboard, commits each value and leaves the form @FR-FRM-02', async ({ app }) => {
   await openPdf(app, 'acroform-multipage.pdf');
   await mode(app, 'Fill & Sign');
-  await expect(app.getByRole('status').filter({ hasText: 'This form has' })).toBeVisible();
+  await expect(app.locator('.fld').first()).toBeVisible(); // the open panel lists the fields; the form banner steps aside
   const field = (name: string) => app.locator(`.fld[aria-label="${name}"]`);
   await field('p1.first').focus();
   await app.keyboard.type('One');

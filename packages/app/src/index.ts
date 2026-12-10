@@ -6,6 +6,7 @@ export * from './app.ts';
 export * from './keymap.ts';
 export * from './commands.ts';
 export * from './tools.ts';
+export * from './toolbar-menus.ts';
 export * from './features.ts';
 export * from './signing.ts';
 export * from './ui.ts';

@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 
 const root = new URL('..', import.meta.url);
 const conf = JSON.parse(readFileSync(new URL('apps/desktop/src-tauri/tauri.conf.json', root), 'utf8')) as {
-  app: { windows: Array<{ width: number; height: number; minWidth: number; minHeight: number; visible?: boolean }> };
+  app: {
+    windows: Array<{ width: number; height: number; minWidth: number; minHeight: number; visible?: boolean }>;
+  };
 };
 const rust = readFileSync(new URL('apps/desktop/src-tauri/src/lib.rs', root), 'utf8');
 

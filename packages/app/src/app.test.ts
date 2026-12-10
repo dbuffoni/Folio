@@ -5,10 +5,33 @@ import { RESERVED, chordOfEvent, formatChord, parseChord, sameChord } from './ke
 import { HOME_TILES, describeError } from './app.ts';
 import { MODE_TOOLS } from './tools.ts';
 import { createTestApp, markers, settle } from './testing.ts';
-import { fitZoom, layoutPages, navigate, parsePageJump, renderWindow, sameSet, scrollTopFor, stepZoom, themeFilter, themeInvertsImages, visibleRange, wheelZoom } from './viewer.ts';
+import {
+  fitZoom,
+  layoutPages,
+  navigate,
+  parsePageJump,
+  renderWindow,
+  sameSet,
+  scrollTopFor,
+  stepZoom,
+  themeFilter,
+  themeInvertsImages,
+  visibleRange,
+  wheelZoom,
+} from './viewer.ts';
 import { PasswordRequiredError, UnsupportedFeatureError } from '@folio/core';
 
-const key = (k: string, mods: Partial<{ ctrl: boolean; shift: boolean; alt: boolean; meta: boolean }> = {}) => ({ key: k, ...(mods.alt && /^[a-z]$/i.test(k) ? { code: `Key${k.toUpperCase()}` } : {}), ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, shiftKey: !!mods.shift, altKey: !!mods.alt });
+const key = (
+  k: string,
+  mods: Partial<{ ctrl: boolean; shift: boolean; alt: boolean; meta: boolean }> = {},
+) => ({
+  key: k,
+  ...(mods.alt && /^[a-z]$/i.test(k) ? { code: `Key${k.toUpperCase()}` } : {}),
+  ctrlKey: !!mods.ctrl,
+  metaKey: !!mods.meta,
+  shiftKey: !!mods.shift,
+  altKey: !!mods.alt,
+});
 
 describe('opening files', () => {
   it('opens from the dialog, a drop, a CLI argument or "Open with"; reopening activates the tab @FR-APP-01', async () => {
@@ -42,7 +65,11 @@ describe('opening files', () => {
     t.prompts.passwords = ['nope', 'still wrong', FIXTURE_PASSWORD];
     const s = await t.app.openRef(t.files.ref('/docs/secret.pdf'));
     expect(s!.meta.isEncrypted).toBe(true);
-    expect(t.prompts.asked).toEqual(['password:secret.pdf:false', 'password:secret.pdf:true', 'password:secret.pdf:true']);
+    expect(t.prompts.asked).toEqual([
+      'password:secret.pdf:false',
+      'password:secret.pdf:true',
+      'password:secret.pdf:true',
+    ]);
     expect(t.toastKeys()).toEqual([]);
     await t.app.closeTab(s!.id);
     t.prompts.passwords = [null];
@@ -65,8 +92,13 @@ describe('opening files', () => {
     expect(await t.app.openRef(t.files.ref('/nowhere.pdf'))).toBeNull();
     expect(t.app.toasts.at(-1)!.message.key).toBe('error.io');
     expect(describeError(new PasswordRequiredError(true)).message.key).toBe('error.wrongPassword');
-    expect(describeError(new UnsupportedFeatureError('scannedText')).message.key).toBe('error.unsupportedFeature.scannedText');
-    expect(describeError(new TypeError('boom'))).toEqual({ message: { key: 'error.unexpected' }, detail: 'TypeError: boom' });
+    expect(describeError(new UnsupportedFeatureError('scannedText')).message.key).toBe(
+      'error.unsupportedFeature.scannedText',
+    );
+    expect(describeError(new TypeError('boom'))).toEqual({
+      message: { key: 'error.unexpected' },
+      detail: 'TypeError: boom',
+    });
   });
 });
 
@@ -104,7 +136,7 @@ describe('tabs and close guard', () => {
     expect(t.app.activeId).toBeNull();
   });
 
-  it('guards dirty documents on tab close and window close: Save / Don\'t save / Cancel @FR-APP-07', async () => {
+  it("guards dirty documents on tab close and window close: Save / Don't save / Cancel @FR-APP-07", async () => {
     const t = await createTestApp();
     const a = await t.open('text', '/a.pdf');
     const b = await t.open('invoice', '/b.pdf');
@@ -125,7 +157,12 @@ describe('tabs and close guard', () => {
     expect(await t.window.requestClose()).toBe(true);
     expect(t.app.sessions.length).toBe(0);
     expect(Buffer.from(t.files.get('/b.pdf')!).toString('base64')).toBe(original);
-    expect(t.prompts.asked.filter((x) => x.startsWith('close:'))).toEqual(['close:a.pdf', 'close:a.pdf', 'close:b.pdf', 'close:b.pdf']);
+    expect(t.prompts.asked.filter((x) => x.startsWith('close:'))).toEqual([
+      'close:a.pdf',
+      'close:a.pdf',
+      'close:b.pdf',
+      'close:b.pdf',
+    ]);
     // A failed save does not close the tab.
     const c = await t.open('text', '/c.pdf');
     await t.organise(c).rotate(90, 0);
@@ -153,7 +190,7 @@ describe('backup folder', () => {
       await t.app.save(s);
     }
     expect(t.files.writes.at(-1)).toMatchObject({ backup: true, backupFolder: '/backups' });
-    const baks = t.files.list("/").filter((k) => k.endsWith('.bak'));
+    const baks = t.files.list('/').filter((k) => k.endsWith('.bak'));
     expect(baks).toHaveLength(2);
     expect(baks.every((k) => k.startsWith('/backups/doc.pdf.'))).toBe(true);
     expect(t.files.get('/one/doc.pdf.bak')).toBeUndefined();
@@ -209,7 +246,12 @@ describe('saving', () => {
     expect([s.dirty, s.name, s.ref!.path]).toEqual([true, 'a.pdf', '/docs/a.pdf']);
     t.files.nextSave = ['/elsewhere/renamed.pdf'];
     expect(await t.app.saveAs()).toBe(true);
-    expect([s.dirty, s.name, s.ref!.path, t.window.title]).toEqual([false, 'renamed.pdf', '/elsewhere/renamed.pdf', 'renamed.pdf — Folio']);
+    expect([s.dirty, s.name, s.ref!.path, t.window.title]).toEqual([
+      false,
+      'renamed.pdf',
+      '/elsewhere/renamed.pdf',
+      'renamed.pdf — Folio',
+    ]);
     t.files.nextSave = [null];
     expect(await t.app.saveAs()).toBe(false);
     // A new, never-saved document goes through Save As.
@@ -277,7 +319,11 @@ describe('undo history', () => {
     await settle();
     org.click(0);
     await org.rotate(90);
-    expect(s.historyState.done.map((d) => d.label.key)).toEqual(['cmd.deletePages', 'cmd.duplicatePages', 'cmd.rotatePages']);
+    expect(s.historyState.done.map((d) => d.label.key)).toEqual([
+      'cmd.deletePages',
+      'cmd.duplicatePages',
+      'cmd.rotatePages',
+    ]);
     expect((await markers(s)).slice(0, 4)).toEqual([2, 3, 3, 4]);
     await s.history.goTo(1);
     expect((await markers(s)).slice(0, 3)).toEqual([2, 3, 4]);
@@ -287,7 +333,9 @@ describe('undo history', () => {
     await s.history.goTo(0);
     expect(s.dirty).toBe(false);
     expect(await markers(s)).toEqual(Array.from({ length: 25 }, (_, i) => i + 1));
-    expect(t.app.toasts.find((x) => x.message.key === 'toast.pagesDeleted')!.action!.label.key).toBe('action.undo');
+    expect(t.app.toasts.find((x) => x.message.key === 'toast.pagesDeleted')!.action!.label.key).toBe(
+      'action.undo',
+    );
   });
 });
 
@@ -348,7 +396,10 @@ describe('home screen', () => {
     t.app.showHome();
     const exists = async (p: string) => t.files.get(p) !== undefined;
     let cards = await t.app.recentFiles('', exists);
-    expect(cards.map((c) => [c.displayName, c.folder, c.pageCount, c.missing])).toEqual([['notes.pdf', '/home', 3, false], ['inv.pdf', '/work/invoices', 1, false]]);
+    expect(cards.map((c) => [c.displayName, c.folder, c.pageCount, c.missing])).toEqual([
+      ['notes.pdf', '/home', 3, false],
+      ['inv.pdf', '/work/invoices', 1, false],
+    ]);
     expect(cards[1]!.thumbnail![1]).toBe(0x50);
     expect((await t.app.recentFiles('invoices', exists)).map((c) => c.displayName)).toEqual(['inv.pdf']);
     t.files.files.delete('/work/invoices/inv.pdf');
@@ -396,14 +447,19 @@ describe('viewer', () => {
     expect(fitZoom(page, vp, 'actual', 'continuous')).toBe(1);
     expect(fitZoom(page, vp, 'custom', 'continuous', 99)).toBe(8);
     expect(fitZoom(page, { width: 10, height: 10 }, 'fit-width', 'continuous')).toBeGreaterThanOrEqual(0.1);
-    expect([stepZoom(1, 1), stepZoom(1, -1), stepZoom(8, 1), stepZoom(0.1, -1), stepZoom(1.3, 1)]).toEqual([1.1, 0.9, 8, 0.1, 1.5]);
+    expect([stepZoom(1, 1), stepZoom(1, -1), stepZoom(8, 1), stepZoom(0.1, -1), stepZoom(1.3, 1)]).toEqual([
+      1.1, 0.9, 8, 0.1, 1.5,
+    ]);
     expect(wheelZoom(1, -100)).toBeGreaterThan(1);
     expect(wheelZoom(1, 100)).toBeLessThan(1);
     expect(wheelZoom(7.9, -10000)).toBe(8);
     expect(wheelZoom(0.11, 10000)).toBe(0.1);
   });
   it('lays out continuous, single and two-page views and finds the visible pages @FR-VIEW-01', () => {
-    const sizes = Array.from({ length: 5 }, (_, i) => ({ size: { width: 600, height: 800 }, rotation: (i === 1 ? 90 : 0) as 0 | 90 }));
+    const sizes = Array.from({ length: 5 }, (_, i) => ({
+      size: { width: 600, height: 800 },
+      rotation: (i === 1 ? 90 : 0) as 0 | 90,
+    }));
     const cont = layoutPages(sizes, 0.5, 'continuous');
     expect(cont.boxes[0]).toEqual({ index: 0, x: 74, y: 24, width: 300, height: 400 });
     expect(cont.boxes[1]).toMatchObject({ x: 24, y: 436, width: 400, height: 300 });
@@ -426,7 +482,13 @@ describe('viewer', () => {
     expect(navigate('PageUp', 0, 10, 'continuous')).toBe(0);
     expect(navigate('ShiftSpace', 5, 10, 'two-page')).toBe(3);
     expect([navigate('Home', 5, 10, 'single'), navigate('End', 5, 10, 'single')]).toEqual([0, 9]);
-    expect([parsePageJump(' 7 ', 10), parsePageJump('0', 10), parsePageJump('11', 10), parsePageJump('x', 10), parsePageJump('2.5', 10)]).toEqual([6, null, null, null, null]);
+    expect([
+      parsePageJump(' 7 ', 10),
+      parsePageJump('0', 10),
+      parsePageJump('11', 10),
+      parsePageJump('x', 10),
+      parsePageJump('2.5', 10),
+    ]).toEqual([6, null, null, null, null]);
   });
   it('rotates the view without touching the file until "Apply rotation to file" @FR-VIEW-06', async () => {
     const t = await createTestApp();
@@ -494,7 +556,10 @@ describe('viewer', () => {
     expect({ changed, paged }).toEqual({ changed: 1, paged: 3 });
   });
   it('mounts pages within a viewport of the view and keeps them until three away @FR-VIEW-01', () => {
-    const sizes = Array.from({ length: 12 }, () => ({ size: { width: 600, height: 800 }, rotation: 0 as const }));
+    const sizes = Array.from({ length: 12 }, () => ({
+      size: { width: 600, height: 800 },
+      rotation: 0 as const,
+    }));
     const { boxes } = layoutPages(sizes, 1, 'continuous');
     const top = renderWindow(boxes, 0, 800);
     expect([...top.inView]).toEqual([0]);
@@ -585,7 +650,8 @@ describe('viewer', () => {
     await t.app.followLink(web.target);
     expect(t.shell.opened).toEqual(['https://example.com/docs?a=1']);
     expect(t.prompts.asked.filter((a) => a === 'link:example.com').length).toBe(2);
-    for (const bad of links.filter((x) => x.target.kind === 'unsupported')) await t.app.followLink(bad.target);
+    for (const bad of links.filter((x) => x.target.kind === 'unsupported'))
+      await t.app.followLink(bad.target);
     expect(t.shell.opened.length).toBe(1);
     expect(t.toastKeys().filter((k) => k === 'link.blocked').length).toBe(3);
     t.ui.toggleSidebar();
@@ -630,39 +696,105 @@ describe('command palette and shortcuts', () => {
     expect(sameChord(parseChord('Mod+S'), chordOfEvent(key('s', { ctrl: true }), false))).toBe(true);
     expect(sameChord(parseChord('Mod+S'), chordOfEvent(key('s', { meta: true }), true))).toBe(true);
     expect(sameChord(parseChord('Mod+S'), chordOfEvent(key('s', { ctrl: true }), true))).toBe(false);
-    expect(sameChord(parseChord('Mod+S'), chordOfEvent(key('S', { ctrl: true, shift: true }), false))).toBe(false);
-    expect(sameChord(parseChord('Mod+='), chordOfEvent(key('=', { ctrl: true, shift: true }), false))).toBe(true);
-    expect([formatChord('Mod+Shift+S', false), formatChord('Mod+Shift+S', true), formatChord('Del', false), formatChord('Mod+K', true)]).toEqual(['Ctrl+Shift+S', '⌘⇧S', 'Del', '⌘K']);
+    expect(sameChord(parseChord('Mod+S'), chordOfEvent(key('S', { ctrl: true, shift: true }), false))).toBe(
+      false,
+    );
+    expect(sameChord(parseChord('Mod+='), chordOfEvent(key('=', { ctrl: true, shift: true }), false))).toBe(
+      true,
+    );
+    expect([
+      formatChord('Mod+Shift+S', false),
+      formatChord('Mod+Shift+S', true),
+      formatChord('Del', false),
+      formatChord('Mod+K', true),
+    ]).toEqual(['Ctrl+Shift+S', '⌘⇧S', 'Del', '⌘K']);
   });
 
   it('the nine tool shortcuts are Alt+letter (Option on macOS), read from the physical key; bare letters do nothing @FR-APP-18', async () => {
     const t = await createTestApp();
     const s = await t.open('text', '/a.pdf');
-    const ids = { v: 'tool.select', e: 'tool.edit-text', h: 'tool.highlight', n: 'tool.note', t: 'tool.textbox', s: 'tool.rect', g: 'sign.sign', r: 'pages.rotateCw' } as const;
+    const ids = {
+      v: 'tool.select',
+      e: 'tool.edit-text',
+      h: 'tool.highlight',
+      n: 'tool.note',
+      t: 'tool.textbox',
+      s: 'tool.rect',
+      g: 'sign.sign',
+      r: 'pages.rotateCw',
+    } as const;
     s.setMode('organise');
     t.organise(s).click(0);
     for (const [letter, id] of Object.entries(ids)) {
-      const bare = t.registry.match({ key: letter, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }, t.ctx(), { isMac: false, typing: false });
+      const bare = t.registry.match(
+        { key: letter, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false },
+        t.ctx(),
+        { isMac: false, typing: false },
+      );
       expect(bare?.id, `bare ${letter}`).not.toBe(id);
-      const alt = t.registry.match({ key: letter, code: `Key${letter.toUpperCase()}`, ctrlKey: false, metaKey: false, shiftKey: false, altKey: true }, t.ctx(), { isMac: false, typing: false });
+      const alt = t.registry.match(
+        {
+          key: letter,
+          code: `Key${letter.toUpperCase()}`,
+          ctrlKey: false,
+          metaKey: false,
+          shiftKey: false,
+          altKey: true,
+        },
+        t.ctx(),
+        { isMac: false, typing: false },
+      );
       expect(alt?.id, `Alt+${letter}`).toBe(id);
     }
     // macOS: Option+V produces "√", Option+Shift+R produces "‰"; the physical key still names the tool.
-    const mac = (k: string, code: string, shift = false) => t.registry.match({ key: k, code, ctrlKey: false, metaKey: false, shiftKey: shift, altKey: true }, t.ctx(), { isMac: true, typing: false })?.id;
+    const mac = (k: string, code: string, shift = false) =>
+      t.registry.match(
+        { key: k, code, ctrlKey: false, metaKey: false, shiftKey: shift, altKey: true },
+        t.ctx(),
+        { isMac: true, typing: false },
+      )?.id;
     expect(mac('√', 'KeyV')).toBe('tool.select');
     expect(mac('‰', 'KeyR', true)).toBe('pages.rotateCcw');
     // Ctrl+Alt is not a tool shortcut, and Mod+Shift+R still rotates the view.
-    expect(t.registry.match({ key: 'v', code: 'KeyV', ctrlKey: true, metaKey: false, shiftKey: false, altKey: true }, t.ctx(), { isMac: false, typing: false })).toBeUndefined();
-    expect(t.registry.match({ key: 'r', code: 'KeyR', ctrlKey: true, metaKey: false, shiftKey: true, altKey: false }, t.ctx(), { isMac: false, typing: false })?.id).toBe('view.rotate');
-    expect([formatChord('Alt+V', false), formatChord('Alt+Shift+R', false), formatChord('Alt+V', true), formatChord('Alt+Shift+R', true)]).toEqual(['Alt+V', 'Alt+Shift+R', '⌥V', '⌥⇧R']);
-    expect(t.registry.conflicts(['Mod+Q', 'Mod+N', 'Mod+T', 'Mod+R', 'Mod+L', 'Mod+Tab', 'Alt+F4', 'F11', 'F12'])).toEqual([]);
+    expect(
+      t.registry.match(
+        { key: 'v', code: 'KeyV', ctrlKey: true, metaKey: false, shiftKey: false, altKey: true },
+        t.ctx(),
+        { isMac: false, typing: false },
+      ),
+    ).toBeUndefined();
+    expect(
+      t.registry.match(
+        { key: 'r', code: 'KeyR', ctrlKey: true, metaKey: false, shiftKey: true, altKey: false },
+        t.ctx(),
+        { isMac: false, typing: false },
+      )?.id,
+    ).toBe('view.rotate');
+    expect([
+      formatChord('Alt+V', false),
+      formatChord('Alt+Shift+R', false),
+      formatChord('Alt+V', true),
+      formatChord('Alt+Shift+R', true),
+    ]).toEqual(['Alt+V', 'Alt+Shift+R', '⌥V', '⌥⇧R']);
+    expect(
+      t.registry.conflicts(['Mod+Q', 'Mod+N', 'Mod+T', 'Mod+R', 'Mod+L', 'Mod+Tab', 'Alt+F4', 'F11', 'F12']),
+    ).toEqual([]);
     const bareShortcuts = t.registry.all().filter((c) => c.shortcut && /^(Shift\+)?[A-Z]$/.test(c.shortcut));
     expect(bareShortcuts.map((c) => c.id)).toEqual([]);
   });
 
   it('searches every action, tool and setting; unavailable ones are hidden @FR-APP-09', async () => {
     const t = await createTestApp();
-    const tr = (k: string) => ({ 'cmd.merge': 'Merge PDFs', 'cmd.settings': 'Settings', 'tool.highlight': 'Highlight', 'cmd.save': 'Save', 'cmd.rotateCw': 'Rotate pages clockwise', 'cmd.sign': 'Sign', 'cmd.palette': 'Command palette' })[k] ?? k;
+    const tr = (k: string) =>
+      ({
+        'cmd.merge': 'Merge PDFs',
+        'cmd.settings': 'Settings',
+        'tool.highlight': 'Highlight',
+        'cmd.save': 'Save',
+        'cmd.rotateCw': 'Rotate pages clockwise',
+        'cmd.sign': 'Sign',
+        'cmd.palette': 'Command palette',
+      })[k] ?? k;
     const titles = (q: string) => t.registry.search(q, t.ctx(), tr).map((i) => i.title);
     // Home screen: document commands are not offered.
     expect(titles('save')).toEqual([]);
@@ -749,7 +881,8 @@ describe('command palette and shortcuts', () => {
     expect(await press('Escape')).toBe('edit.cancel');
     // No command claims a shortcut the OS or browser owns.
     expect(t.registry.conflicts(RESERVED).filter((c) => c.includes('reserved'))).toEqual([]);
-    for (const mode of Object.keys(MODE_TOOLS)) expect(MODE_TOOLS[mode as keyof typeof MODE_TOOLS]).toContain('select');
+    for (const mode of Object.keys(MODE_TOOLS))
+      expect(MODE_TOOLS[mode as keyof typeof MODE_TOOLS]).toContain('select');
   });
 });
 
@@ -760,9 +893,19 @@ describe('settings', () => {
     await t.app.setSetting('units', 'in');
     await t.app.setSetting('defaultZoom', 125);
     await t.app.setSetting('authorName', 'M. Esempio');
-    await t.app.setSetting('ai', { ...t.app.settings.ai, enabled: true, model: 'local-model', baseUrl: 'http://localhost:11434/v1' });
+    await t.app.setSetting('ai', {
+      ...t.app.settings.ai,
+      enabled: true,
+      model: 'local-model',
+      baseUrl: 'http://localhost:11434/v1',
+    });
     const next = await createTestApp({ from: t });
-    expect(next.app.settings).toMatchObject({ theme: 'dark', units: 'in', defaultZoom: 125, ai: { enabled: true, model: 'local-model' } });
+    expect(next.app.settings).toMatchObject({
+      theme: 'dark',
+      units: 'in',
+      defaultZoom: 125,
+      ai: { enabled: true, model: 'local-model' },
+    });
     const s = await next.open('text', '/a.pdf');
     expect(s.view).toMatchObject({ zoomMode: 'custom', zoom: 1.25 });
     await next.registry.run('view.theme', next.ctx());

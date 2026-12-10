@@ -107,14 +107,34 @@ describe('Edit form mode @FR-FRM-08 @FR-FRM-11 @FR-FRM-16 @FR-FRM-17', () => {
       fields: [],
       newAreas: areas.map((a) => {
         const v = applyToRect(mx, a.rect);
-        return { page: 0, bbox: [v.x / shown.width, v.y / shown.height, (v.x + v.width) / shown.width, (v.y + v.height) / shown.height], label: a.label, fieldType: a.kind, profileKey: null, confidence: 0.9 };
+        return {
+          page: 0,
+          bbox: [
+            v.x / shown.width,
+            v.y / shown.height,
+            (v.x + v.width) / shown.width,
+            (v.y + v.height) / shown.height,
+          ],
+          label: a.label,
+          fieldType: a.kind,
+          profileKey: null,
+          confidence: 0.9,
+        };
       }),
     }));
     expect(await m.detect([0])).toBe(7);
     expect(m.notice).toBeNull();
     expect(await m.createProposals()).toBe(7);
     const fields = await s.doc.listFormFields();
-    expect(fields.map((f) => f.type).sort()).toEqual(['checkbox', 'checkbox', 'text', 'text', 'text', 'text', 'text']);
+    expect(fields.map((f) => f.type).sort()).toEqual([
+      'checkbox',
+      'checkbox',
+      'text',
+      'text',
+      'text',
+      'text',
+      'text',
+    ]);
     expect(await s.undo()).toBe(true);
     await m.refresh();
     expect(m.fields).toEqual([]);
@@ -137,12 +157,28 @@ describe('Edit form mode @FR-FRM-08 @FR-FRM-11 @FR-FRM-16 @FR-FRM-17', () => {
     expect(ai.requests).toHaveLength(0);
     expect(seen.some((r) => r?.total === 1)).toBe(true);
     expect(m.reading).toBeNull();
-    expect(m.proposals.map((p) => p.label).sort()).toEqual(['Date of birth', 'Email', 'First name', 'Last name', 'Newsletter', 'Privacy', 'Tax code']);
+    expect(m.proposals.map((p) => p.label).sort()).toEqual([
+      'Date of birth',
+      'Email',
+      'First name',
+      'Last name',
+      'Newsletter',
+      'Privacy',
+      'Tax code',
+    ]);
     // The read languages are the user's: English by default.
     expect(ocr.calls.map((c) => c.languages)).toEqual([['eng']]);
     // Fields are named after their labels, as on a native page.
     expect(await m.createProposals()).toBe(7);
-    expect((await s.doc.listFormFields()).map((f) => f.name).sort()).toEqual(['DateOfBirth', 'Email', 'FirstName', 'LastName', 'Newsletter', 'Privacy', 'TaxCode']);
+    expect((await s.doc.listFormFields()).map((f) => f.name).sort()).toEqual([
+      'DateOfBirth',
+      'Email',
+      'FirstName',
+      'LastName',
+      'Newsletter',
+      'Privacy',
+      'TaxCode',
+    ]);
     expect(await s.undo()).toBe(true);
     // The page is not read again in this session.
     await m.refresh();

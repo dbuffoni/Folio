@@ -11,6 +11,7 @@
   let drag = $state<string | null>(null);
   let pwFor = $state<string | null>(null);
   let pw = $state('');
+  // fixed: identifies each source file in the preview; not a theme colour.
   const COLORS = ['#2563eb', '#16803c', '#a15c00', '#7c3aed', '#db2777', '#0d9488'];
   // Start with the open tabs as they are now, unsaved edits included (merge "two open files", epic E1).
   $effect(() => {
@@ -19,9 +20,7 @@
   function ondrop(e: DragEvent): void {
     e.preventDefault();
     e.stopPropagation();
-    const files = services.platform.files as unknown as {
-      adopt?(f: Iterable<File>): import('@folio/ports').FileRef[];
-    };
+    const files = services.platform.files;
     if (e.dataTransfer?.files.length && files.adopt) void w.addFiles(files.adopt(e.dataTransfer.files));
   }
   async function go(save: boolean): Promise<void> {
@@ -33,13 +32,13 @@
 <Dialog title={t('merge.title')} width={900} onclose={() => (w.cancel(), ui.closeDialog())}>
   <div class="two">
     <div style="display:flex;flex-direction:column;gap:10px">
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <!-- svelte-ignore a11y_no_static_element_interactions (drop zone and drag-to-reorder are extras; the Add and move buttons are the keyboard path) -->
       <div class="dz small" ondragover={(e) => e.preventDefault()} {ondrop}>
         <Icon name="plus" />{t('merge.drop')}
         <button class="link" onclick={() => w.addFiles()}>{t('merge.add')}</button>
       </div>
       {#each items as item, i (item.id)}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <!-- svelte-ignore a11y_no_static_element_interactions (drop zone and drag-to-reorder are extras; the Add and move buttons are the keyboard path) -->
         <div
           class="fcard"
           class:warn={!!item.info.problem}

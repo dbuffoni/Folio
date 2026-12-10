@@ -7,7 +7,7 @@
   import Icon from '../Icon.svelte';
 
   let { session }: { session: DocumentSession } = $props();
-  // svelte-ignore state_referenced_locally
+  // svelte-ignore state_referenced_locally (initial value only: the dialog works on a copy and is created once per open)
   const w = wizards.digitalSign(session);
   const v = $derived(track());
   const CORNERS: SignCorner[] = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'];

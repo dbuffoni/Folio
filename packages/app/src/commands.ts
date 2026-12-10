@@ -4,7 +4,19 @@ import { chordOfEvent, parseChord, sameChord, type KeyEventLike } from './keymap
 /** Keys of the usage permissions a command can require. */
 export type PermissionKey = 'print' | 'copy' | 'modify' | 'annotate' | 'fillForms' | 'assemble';
 
-export type CommandGroup = 'file' | 'edit' | 'view' | 'mode' | 'tool' | 'pages' | 'annotate' | 'sign' | 'forms' | 'export' | 'settings' | 'help';
+export type CommandGroup =
+  | 'file'
+  | 'edit'
+  | 'view'
+  | 'mode'
+  | 'tool'
+  | 'pages'
+  | 'annotate'
+  | 'sign'
+  | 'forms'
+  | 'export'
+  | 'settings'
+  | 'help';
 
 /** An action reachable from menus, toolbars, shortcuts and the command palette (FR-APP-09). */
 export interface AppCommand<Ctx> {
@@ -33,14 +45,20 @@ export interface PaletteItem<Ctx> {
   score: number;
   /** i18n key of why the command is disabled; absent when it can run. */
   denied?: string;
+  /** With an empty query the palette groups its list: recently used, for the current mode, everything else. */
+  section?: 'recent' | 'mode' | 'all';
 }
+
+/** Commands the palette remembers (card 194). */
+export const RECENT_COMMANDS = 5;
 
 /** Subsequence match with bonuses for word starts and consecutive characters; 0 = no match. */
 export function fuzzyScore(query: string, text: string): number {
   const q = query.toLowerCase().replace(/\s+/g, '');
   if (q === '') return 1;
   const t = text.toLowerCase();
-  if (t.includes(query.toLowerCase().trim())) return 1000 - t.indexOf(query.toLowerCase().trim()) - t.length * 0.01;
+  if (t.includes(query.toLowerCase().trim()))
+    return 1000 - t.indexOf(query.toLowerCase().trim()) - t.length * 0.01;
   let score = 0;
   let ti = 0;
   let streak = 0;
@@ -60,9 +78,12 @@ export function fuzzyScore(query: string, text: string): number {
 
 export class CommandRegistry<Ctx> {
   private commands = new Map<string, AppCommand<Ctx>>();
+  private recentIds: string[] = [];
 
   /** The one place that decides permission-based disabling: returns the i18n key of the reason. */
-  constructor(private readonly denyReason: (needs: PermissionKey, ctx: Ctx) => string | undefined = () => undefined) {}
+  constructor(
+    private readonly denyReason: (needs: PermissionKey, ctx: Ctx) => string | undefined = () => undefined,
+  ) {}
 
   /** Why an available command is disabled, if it is. */
   denial(id: string, ctx: Ctx): string | undefined {
@@ -96,8 +117,18 @@ export class CommandRegistry<Ctx> {
   async run(id: string, ctx: Ctx): Promise<boolean> {
     const c = this.commands.get(id);
     if (!c || (c.when && !c.when(ctx)) || this.denial(id, ctx)) return false;
+    this.markUsed(id);
     await c.run(ctx);
     return true;
+  }
+  /** Remembers a command as the most recently used; the palette and its own dismissal are not worth listing. */
+  markUsed(id: string): void {
+    if (id === 'view.palette' || id === 'edit.cancel' || !this.commands.has(id)) return;
+    this.recentIds = [id, ...this.recentIds.filter((x) => x !== id)].slice(0, RECENT_COMMANDS);
+  }
+  /** Ids of the last commands used, newest first. */
+  recent(): string[] {
+    return [...this.recentIds];
   }
 
   /** Command for a key press, honouring `when` and text-field focus. */
@@ -111,14 +142,35 @@ export class CommandRegistry<Ctx> {
   }
 
   /** Palette search: every available command, best match first; an empty query lists them by group. */
-  search(query: string, ctx: Ctx, translate: (key: string) => string, limit = 50): PaletteItem<Ctx>[] {
+  search(
+    query: string,
+    ctx: Ctx,
+    translate: (key: string) => string,
+    limit = 50,
+    /** Which commands belong to the current mode; used to order an empty query. */
+    inMode?: (command: AppCommand<Ctx>) => boolean,
+  ): PaletteItem<Ctx>[] {
     const items: PaletteItem<Ctx>[] = [];
     for (const command of this.available(ctx)) {
       const title = translate(command.title);
-      const score = Math.max(fuzzyScore(query, title), fuzzyScore(query, command.keywords ?? '') * 0.8, fuzzyScore(query, command.id.replace(/[.:]/g, ' ')) * 0.5);
+      const score = Math.max(
+        fuzzyScore(query, title),
+        fuzzyScore(query, command.keywords ?? '') * 0.8,
+        fuzzyScore(query, command.id.replace(/[.:]/g, ' ')) * 0.5,
+      );
       if (score > 0) items.push({ command, title, score, denied: this.denial(command.id, ctx) });
     }
-    if (query.trim() === '') return items.slice(0, limit);
+    if (query.trim() === '') {
+      const rank = (i: PaletteItem<Ctx>): number => {
+        const at = this.recentIds.indexOf(i.command.id);
+        if (at >= 0) return at;
+        return inMode?.(i.command) ? RECENT_COMMANDS : RECENT_COMMANDS + 1;
+      };
+      for (const i of items)
+        i.section = this.recentIds.includes(i.command.id) ? 'recent' : inMode?.(i.command) ? 'mode' : 'all';
+      // Array.sort is stable, so inside a section the registry order (grouped by area) is kept.
+      return items.sort((a, b) => rank(a) - rank(b)).slice(0, limit);
+    }
     return items.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, limit);
   }
 

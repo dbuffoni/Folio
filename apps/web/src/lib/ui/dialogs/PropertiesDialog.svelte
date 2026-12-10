@@ -9,13 +9,13 @@
 
   let { session }: { session: DocumentSession } = $props();
   let info = $state<DocumentProperties | null>(null);
-  // svelte-ignore state_referenced_locally
+  // svelte-ignore state_referenced_locally (initial value only: the dialog works on a copy and is created once per open)
   let title = $state(session.meta.title);
-  // svelte-ignore state_referenced_locally
+  // svelte-ignore state_referenced_locally (initial value only: the dialog works on a copy and is created once per open)
   let author = $state(session.meta.author);
-  // svelte-ignore state_referenced_locally
+  // svelte-ignore state_referenced_locally (initial value only: the dialog works on a copy and is created once per open)
   let subject = $state(session.meta.subject);
-  // svelte-ignore state_referenced_locally
+  // svelte-ignore state_referenced_locally (initial value only: the dialog works on a copy and is created once per open)
   let keywords = $state(session.meta.keywords);
   $effect(() => {
     untrack(() => void services.documents.properties(session.doc, session.byteSize).then((p) => (info = p)));

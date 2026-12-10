@@ -49,7 +49,7 @@
 <svelte:window onpointerdown={outside} />
 
 {#if origin !== null}
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions (role=dialog; Escape and Tab are handled here to trap focus) -->
   <div class="needprofile" bind:this={pop} role="dialog" tabindex="-1" aria-label={t('smartfill.needProfile.title')} style="top:{pos.top}px;left:{pos.left}px" {onkeydown}>
     <b>{t('smartfill.needProfile.title')}</b>
     <p>{t('smartfill.needProfile')}</p>

@@ -16,11 +16,12 @@
 
   let { initial = 'appearance' }: { initial?: string } = $props();
   const PANES = ['appearance', 'smartFill', 'profiles', 'ocr', 'certificates', 'general', 'privacy', 'about'] as const;
-  // svelte-ignore state_referenced_locally
+  // svelte-ignore state_referenced_locally (initial value only: the dialog works on a copy and is created once per open)
   let pane = $state<(typeof PANES)[number]>(PANES.find((p) => p === (ui.settingsPane ?? initial)) ?? 'appearance');
   const v = $derived(track());
   const s = $derived(dep(v, app.settings));
   const set = app.setSetting.bind(app);
+  // fixed: the accent choices are the theme colours; they are offered as they are.
   const ACCENTS = ['#2563eb', '#7c3aed', '#0d9488', '#d97706', '#db2777'];
 
   // ---- Updates ---------------------------------------------------------------------------------
@@ -42,7 +43,7 @@
   let baseUrl = $state('');
   let passphrase = $state('');
   const secrets = services.platform.secrets;
-  const webSecrets = secrets as unknown as { locked?: boolean; unlock?(p: string): Promise<boolean>; forgetDevice?(): void };
+  const webSecrets = secrets;
   let secretKind = $state(secrets.kind);
   async function refreshKey(): Promise<void> {
     hasKey = (await secrets.get(OPENAI_KEY_SECRET)) !== null;

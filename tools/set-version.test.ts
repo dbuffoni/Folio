@@ -3,7 +3,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { VERSION_FILES, checkConsistency, parseVersion, readAll, readVersion, replaceVersion, setAll } from './set-version.ts';
+import {
+  VERSION_FILES,
+  checkConsistency,
+  parseVersion,
+  readAll,
+  readVersion,
+  replaceVersion,
+  setAll,
+} from './set-version.ts';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 
@@ -30,9 +38,11 @@ describe('set-version (release file names follow the tag) @FR-APP-15', () => {
   });
 
   it('only touches the version of the Cargo package, not of dependencies', () => {
-    const toml = '[package]\nname = "folio"\nversion = "0.1.0"\n\n[dependencies]\nserde = { version = "1" }\n';
+    const toml =
+      '[package]\nname = "folio"\nversion = "0.1.0"\n\n[dependencies]\nserde = { version = "1" }\n';
     expect(replaceVersion('cargo-toml', toml, '0.2.0')).toBe(toml.replace('0.1.0', '0.2.0'));
-    const lock = '[[package]]\nname = "other"\nversion = "9.9.9"\n\n[[package]]\nname = "folio"\nversion = "0.1.0"\n';
+    const lock =
+      '[[package]]\nname = "other"\nversion = "9.9.9"\n\n[[package]]\nname = "folio"\nversion = "0.1.0"\n';
     expect(replaceVersion('cargo-lock', lock, '0.2.0')).toBe(lock.replace('"0.1.0"', '"0.2.0"'));
   });
 
@@ -60,7 +70,9 @@ describe('set-version (release file names follow the tag) @FR-APP-15', () => {
       expect(setAll(dir, 'v0.3.1-rc2')).toBe('0.3.1-rc2');
       expect(readAll(dir).map((f) => f.version)).toEqual(VERSION_FILES.map(() => '0.3.1-rc2'));
       expect(checkConsistency(dir)).toEqual([]);
-      expect(JSON.parse(readFileSync(join(dir, 'apps/desktop/src-tauri/tauri.conf.json'), 'utf8')).version).toBe('0.3.1-rc2');
+      expect(
+        JSON.parse(readFileSync(join(dir, 'apps/desktop/src-tauri/tauri.conf.json'), 'utf8')).version,
+      ).toBe('0.3.1-rc2');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

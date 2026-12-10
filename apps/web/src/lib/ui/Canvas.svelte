@@ -229,7 +229,7 @@
 </script>
 
 <!-- The scroller is a focusable scrollable region (WCAG 2.1.1); its page and zoom keys are attached as listeners, not as an interactive role. -->
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex (the document region must take focus so the keyboard can scroll and navigate it) -->
 <div id="canvas" class:finding={findOpen} class:scrolling bind:this={scroller} tabindex="0" role="region" aria-label={t('ui.document')} use:listen={{ scroll: onscroll, wheel: onwheel, keydown: onkeydown }}>
   {#if hint}
     <div class="callout canvashint" role="status">

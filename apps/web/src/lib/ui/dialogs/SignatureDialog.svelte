@@ -144,7 +144,7 @@
       {/each}
     </div>
   {:else}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <!-- svelte-ignore a11y_no_static_element_interactions (drop zone: dropping a file is an extra, the Choose button beside it is the keyboard path) -->
     <div class="dz small" style="padding:22px" ondragover={(e) => e.preventDefault()} ondrop={dropImage}><Icon name="image-up" />{t('sign.dropImage')} <button class="link" onclick={pickImage}>{t('sign.chooseFile')}</button></div>
     {#if imageBytes}
       <div class="pad checker" style="height:120px"><canvas bind:this={imgCanvas} style="position:static;width:auto;height:auto;max-width:90%;max-height:100px;cursor:default"></canvas></div>

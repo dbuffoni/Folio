@@ -1,5 +1,24 @@
-import { CancelledError, Emitter, History, type Command, type HistoryState, type Invalidation } from '@folio/core';
-import type { Annotation, AnnotId, DocMeta, FileRef, FormField, ObjId, PageIndex, PageInfo, PdfDocument, Permissions, Size } from '@folio/ports';
+import {
+  CancelledError,
+  Emitter,
+  History,
+  type Command,
+  type HistoryState,
+  type Invalidation,
+} from '@folio/core';
+import type {
+  Annotation,
+  AnnotId,
+  DocMeta,
+  FileRef,
+  FormField,
+  ObjId,
+  PageIndex,
+  PageInfo,
+  PdfDocument,
+  Permissions,
+  Size,
+} from '@folio/ports';
 import { NavigationService, RenderService, TextService, type TextRange } from '@folio/services';
 import type { Services } from './services.ts';
 import { fitZoom, type Layout, type PageTheme, type ViewState, type ZoomMode } from './viewer.ts';
@@ -84,7 +103,10 @@ export class DocumentSession {
   private fieldCache: FormField[] | null = null;
   private off: Array<() => void> = [];
 
-  constructor(init: SessionInit, private readonly services: Services) {
+  constructor(
+    init: SessionInit,
+    private readonly services: Services,
+  ) {
     this.id = init.id;
     this.doc = init.doc;
     this.name = init.name;
@@ -94,13 +116,25 @@ export class DocumentSession {
     this.meta = init.meta;
     this.recentId = init.recentId;
     this.startsDirty = !!init.startsDirty;
-    this.history = new History({ doc: init.doc, engine: services.engine, sessionId: init.id, storage: services.platform.storage });
+    this.history = new History({
+      doc: init.doc,
+      engine: services.engine,
+      sessionId: init.id,
+      storage: services.platform.storage,
+    });
     this.text = new TextService(init.doc);
     this.renderer = new RenderService(init.doc);
     this.nav = new NavigationService(init.doc);
     const s = services.settings;
     const mode: ZoomMode = typeof s.defaultZoom === 'number' ? 'custom' : s.defaultZoom;
-    this.view = { page: 0, zoomMode: mode, zoom: typeof s.defaultZoom === 'number' ? s.defaultZoom / 100 : 1, layout: s.defaultLayout, rotation: 0, theme: s.pageTheme };
+    this.view = {
+      page: 0,
+      zoomMode: mode,
+      zoom: typeof s.defaultZoom === 'number' ? s.defaultZoom / 100 : 1,
+      layout: s.defaultLayout,
+      rotation: 0,
+      theme: s.pageTheme,
+    };
     this.off.push(
       this.history.events.on((e) => {
         if (e.type === 'invalidated') this.onInvalidated(e.invalidation);
@@ -193,7 +227,12 @@ export class DocumentSession {
     if (!this.meta.hasSignatures) return 'none';
     if (this.signaturesBroken) return 'broken';
     const unsaved = this.history.unsaved;
-    if (this.fullRewrite || unsaved.some((e) => !e.keepsSignatures) || (this.history.dirty && unsaved.length === 0 && !this.startsDirty)) return 'will-break';
+    if (
+      this.fullRewrite ||
+      unsaved.some((e) => !e.keepsSignatures) ||
+      (this.history.dirty && unsaved.length === 0 && !this.startsDirty)
+    )
+      return 'will-break';
     return unsaved.length > 0 ? 'keeps' : 'valid';
   }
   /** Waits for running commands, so that a save or a close guard sees their result. */
@@ -297,14 +336,20 @@ export class DocumentSession {
   }
   /** Rotate the view only; the file is untouched until `applyViewRotation`. */
   rotateView(deg: 90 | 270): void {
-    this.view = { ...this.view, rotation: (((this.view.rotation + deg) % 360) as ViewState['rotation']) };
+    this.view = { ...this.view, rotation: ((this.view.rotation + deg) % 360) as ViewState['rotation'] };
     this.changed.emit();
   }
   /** "Apply rotation to file": commits the view rotation to every page as one undo step. */
   async applyViewRotation(): Promise<boolean> {
     const deg = this.view.rotation;
     if (deg === 0) return false;
-    await this.run(this.services.pages.rotate(this.doc, Array.from({ length: this.pageCount }, (_, i) => i), deg));
+    await this.run(
+      this.services.pages.rotate(
+        this.doc,
+        Array.from({ length: this.pageCount }, (_, i) => i),
+        deg,
+      ),
+    );
     this.view = { ...this.view, rotation: 0 };
     this.changed.emit();
     return true;

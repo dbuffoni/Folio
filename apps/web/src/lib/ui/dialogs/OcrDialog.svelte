@@ -9,7 +9,7 @@
   import Icon from '../Icon.svelte';
 
   let { session }: { session: DocumentSession } = $props();
-  // svelte-ignore state_referenced_locally
+  // svelte-ignore state_referenced_locally (initial value only: the dialog works on a copy and is created once per open)
   const w = wizards.ocr(session);
   const v = $derived(track());
   let aiOk = $state(false);

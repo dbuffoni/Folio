@@ -38,6 +38,7 @@
   });
 </script>
 
-<div bind:this={box} style="width:{width}px;height:{Math.round(width * ratio)}px;background:#fff">
+<!-- fixed: a page is white paper in both themes. -->
+<div bind:this={box} aria-hidden="true" style="width:{width}px;height:{Math.round(width * ratio)}px;background:#fff">
   <canvas bind:this={canvas} style="width:100%;height:100%"></canvas>
 </div>

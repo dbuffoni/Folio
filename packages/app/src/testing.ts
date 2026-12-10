@@ -3,12 +3,42 @@ import { readFile } from 'node:fs/promises';
 import type { Msg } from '@folio/core';
 import type { AiProvider, Platform } from '@folio/ports';
 import {
-  FakeClipboard, FakeClock, FakeFileService, FakeHttpClient, FakePrinting, FakeSecretStore, FakeShell, FakeWindow, InMemoryDatabase, ManualTicker, MemoryLogger, MemoryStorage,
-  NodeCrypto, NodeImageCodec, fixture, sharedEngine,
+  FakeClipboard,
+  FakeClock,
+  FakeFileService,
+  FakeHttpClient,
+  FakePrinting,
+  FakeSecretStore,
+  FakeShell,
+  FakeWindow,
+  InMemoryDatabase,
+  ManualTicker,
+  MemoryLogger,
+  MemoryStorage,
+  NodeCrypto,
+  NodeImageCodec,
+  fixture,
+  sharedEngine,
 } from '@folio/testkit';
 import { AppModel } from './app.ts';
 import { CertificatesModel, DigitalSignModel, SignaturePanelModel } from './signing.ts';
-import { AiDebugModel, CompressModel, ExportImagesModel, OcrModel, TablesModel, FormAuthoringModel, FormModel, ImagesWizard, MergeWizard, OrganiseModel, OutlineModel, ProfilesModel, SignModel, SmartFillModel, SplitWizard } from './features.ts';
+import {
+  AiDebugModel,
+  CompressModel,
+  ExportImagesModel,
+  OcrModel,
+  TablesModel,
+  FormAuthoringModel,
+  FormModel,
+  ImagesWizard,
+  MergeWizard,
+  OrganiseModel,
+  OutlineModel,
+  ProfilesModel,
+  SignModel,
+  SmartFillModel,
+  SplitWizard,
+} from './features.ts';
 import type { Prompts } from './prompts.ts';
 import { createRegistry, type CommandContext } from './registry.ts';
 import { Services } from './services.ts';
@@ -127,7 +157,16 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
   const printing = new FakePrinting();
   const ticker = new ManualTicker();
   const platform: Platform = {
-    files, storage, db, secrets, http, shell, clipboard, window, printing, clock,
+    files,
+    storage,
+    db,
+    secrets,
+    http,
+    shell,
+    clipboard,
+    window,
+    printing,
+    clock,
     app: { version: '0.1.0-test', os: 'linux', locale: 'en', userName: opts.userName ?? 'marta' },
     log: new MemoryLogger(),
     crypto: new NodeCrypto(),
@@ -137,7 +176,15 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
     updates: opts.updates,
   };
   let seq = 0;
-  const services = new Services({ platform, engine, ai: opts.ai, ocr: opts.ocr, loadOcrLanguage: opts.loadOcrLanguage, newId: () => `id-${++seq}`, loadFont: (name) => readFile(new URL(`../../../assets/fonts/handwriting/${name}.ttf`, import.meta.url)) });
+  const services = new Services({
+    platform,
+    engine,
+    ai: opts.ai,
+    ocr: opts.ocr,
+    loadOcrLanguage: opts.loadOcrLanguage,
+    newId: () => `id-${++seq}`,
+    loadFont: (name) => readFile(new URL(`../../../assets/fonts/handwriting/${name}.ttf`, import.meta.url)),
+  });
   const prompts = new ScriptedPrompts();
   const app = new AppModel(services, prompts, ticker);
   await app.start();
@@ -145,14 +192,40 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
   const ui = new UiState();
   const sign = new SignModel(app);
   const registry = createRegistry();
-  const cache = new Map<string, { tools?: ToolController; organise?: OrganiseModel; form?: FormModel; author?: FormAuthoringModel; outline?: OutlineModel; find?: FindModel }>();
+  const cache = new Map<
+    string,
+    {
+      tools?: ToolController;
+      organise?: OrganiseModel;
+      form?: FormModel;
+      author?: FormAuthoringModel;
+      outline?: OutlineModel;
+      find?: FindModel;
+    }
+  >();
   const slot = (s: DocumentSession) => {
     let c = cache.get(s.id);
     if (!c) cache.set(s.id, (c = {}));
     return c;
   };
   const t: TestApp = {
-    app, services, prompts, files, storage, db, secrets, http, shell, clipboard, window, printing, clock, ticker, ui, sign, registry,
+    app,
+    services,
+    prompts,
+    files,
+    storage,
+    db,
+    secrets,
+    http,
+    shell,
+    clipboard,
+    window,
+    printing,
+    clock,
+    ticker,
+    ui,
+    sign,
+    registry,
     async put(path, fixtureName) {
       files.put(path, await fixture(fixtureName));
       return path;
@@ -163,7 +236,11 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
       if (!s) throw new Error(`could not open ${fixtureName}`);
       return s;
     },
-    tools: (s) => (slot(s).tools ??= new ToolController(s, services, { error: (e) => app.reportError(e), info: (m) => void app.toast('info', m) })),
+    tools: (s) =>
+      (slot(s).tools ??= new ToolController(s, services, {
+        error: (e) => app.reportError(e),
+        info: (m) => void app.toast('info', m),
+      })),
     organise: (s) => (slot(s).organise ??= new OrganiseModel(app, s)),
     form: (s) => (slot(s).form ??= new FormModel(app, s)),
     author: (s) => (slot(s).author ??= new FormAuthoringModel(app, s)),
@@ -184,7 +261,15 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
     images: () => new ImagesWizard(app),
     ctx() {
       const session = app.active;
-      return { app, ui, sign, session, tools: session ? t.tools(session) : null, find: session ? t.find(session) : null, organise: session ? t.organise(session) : null };
+      return {
+        app,
+        ui,
+        sign,
+        session,
+        tools: session ? t.tools(session) : null,
+        find: session ? t.find(session) : null,
+        organise: session ? t.organise(session) : null,
+      };
     },
     toastKeys: () => app.toasts.map((x) => x.message.key),
   };
@@ -194,7 +279,8 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
 /** "Page N of M" number of every page (0 for pages without one). */
 export async function markers(s: DocumentSession): Promise<number[]> {
   const out: number[] = [];
-  for (let i = 0; i < s.pageCount; i++) out.push(Number(/Page (\d+) of/.exec((await s.doc.getTextLayer(i)).text)?.[1] ?? 0));
+  for (let i = 0; i < s.pageCount; i++)
+    out.push(Number(/Page (\d+) of/.exec((await s.doc.getTextLayer(i)).text)?.[1] ?? 0));
   return out;
 }
 /** Waits until `condition` holds (polling), for work a command starts without awaiting it. */

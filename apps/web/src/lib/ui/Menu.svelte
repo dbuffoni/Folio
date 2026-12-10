@@ -1,6 +1,17 @@
 <script lang="ts" module>
   export type MenuItem =
-    | { kind?: 'item'; icon?: string; label: string; shortcut?: string; checked?: boolean; disabled?: boolean; danger?: boolean; run: () => void }
+    | {
+        kind?: 'item';
+        icon?: string;
+        label: string;
+        shortcut?: string;
+        checked?: boolean;
+        disabled?: boolean;
+        /** Why the item is off: shown as a tooltip and read after the label; the item stays reachable by keyboard. */
+        reason?: string;
+        danger?: boolean;
+        run: () => void;
+      }
     | { kind: 'sep' }
     | { kind: 'head'; label: string }
     | { kind: 'swatches'; colors: string[]; current?: string; pick: (c: string) => void }
@@ -11,7 +22,17 @@
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
 
-  let { items, anchor, onclose, custom }: { items: MenuItem[]; anchor: { x: number; y: number; right?: boolean }; onclose: () => void; custom?: Snippet<[string]> } = $props();
+  let {
+    items,
+    anchor,
+    onclose,
+    custom,
+  }: {
+    items: MenuItem[];
+    anchor: { x: number; y: number; right?: boolean };
+    onclose: () => void;
+    custom?: Snippet<[string]>;
+  } = $props();
   let el: HTMLDivElement | undefined = $state();
   let pos = $state({ left: 0, top: 0 });
 
@@ -19,7 +40,10 @@
     if (!el) return;
     const w = el.offsetWidth;
     const h = el.offsetHeight;
-    pos = { left: Math.max(6, Math.min(window.innerWidth - w - 6, anchor.right ? anchor.x - w : anchor.x)), top: Math.max(6, Math.min(window.innerHeight - h - 6, anchor.y)) };
+    pos = {
+      left: Math.max(6, Math.min(window.innerWidth - w - 6, anchor.right ? anchor.x - w : anchor.x)),
+      top: Math.max(6, Math.min(window.innerHeight - h - 6, anchor.y)),
+    };
     el.querySelector<HTMLElement>('.mi:not([disabled])')?.focus();
   });
   function onkeydown(e: KeyboardEvent): void {
@@ -36,9 +60,20 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="menuwrap" onpointerdown={(e) => e.target === e.currentTarget && onclose()} oncontextmenu={(e) => (e.preventDefault(), onclose())}>
-  <div id="menu" role="menu" tabindex="-1" bind:this={el} style="left:{pos.left}px;top:{pos.top}px" {onkeydown}>
+<!-- svelte-ignore a11y_no_static_element_interactions (backdrop closes on pointer press; Escape and arrow keys are handled in the menu) -->
+<div
+  class="menuwrap"
+  onpointerdown={(e) => e.target === e.currentTarget && onclose()}
+  oncontextmenu={(e) => (e.preventDefault(), onclose())}
+>
+  <div
+    id="menu"
+    role="menu"
+    tabindex="-1"
+    bind:this={el}
+    style="left:{pos.left}px;top:{pos.top}px"
+    {onkeydown}
+  >
     {#each items as item, i (i)}
       {#if item.kind === 'sep'}
         <div class="msep" role="separator"></div>
@@ -47,15 +82,33 @@
       {:else if item.kind === 'swatches'}
         <div class="msw">
           {#each item.colors as c (c)}
-            <button class="swatch" class:on={c === item.current} style="background:{c}" aria-label={c} onclick={() => (item.pick(c), onclose())}></button>
+            <button
+              class="swatch"
+              class:on={c === item.current}
+              style="background:{c}"
+              aria-label={c}
+              onclick={() => (item.pick(c), onclose())}
+            ></button>
           {/each}
         </div>
       {:else if item.kind === 'custom'}
         {@render custom?.(item.id)}
       {:else}
-        <button class="mi" class:on={item.checked} class:danger={item.danger} role="menuitem" disabled={item.disabled} onclick={() => (onclose(), item.run())}>
+        {@const off = item.disabled && !!item.reason}
+        <button
+          class="mi"
+          class:on={item.checked}
+          class:danger={item.danger}
+          role="menuitem"
+          disabled={item.disabled && !item.reason}
+          aria-disabled={off ? 'true' : undefined}
+          aria-describedby={off ? `mi-why-${i}` : undefined}
+          title={off ? item.reason : undefined}
+          onclick={() => !off && (onclose(), item.run())}
+        >
           {#if item.icon}<Icon name={item.icon} />{/if}
           <span class="grow">{item.label}</span>
+          {#if off}<span id="mi-why-{i}" class="sr-only">{item.reason}</span>{/if}
           {#if item.shortcut}<kbd>{item.shortcut}</kbd>{/if}
           {#if item.checked}<Icon name="check" />{/if}
         </button>

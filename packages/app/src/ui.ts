@@ -3,7 +3,30 @@ import type { PageIndex, SearchHit } from '@folio/ports';
 import { stepMatch } from '@folio/services';
 import type { DocumentSession } from './session.ts';
 
-export type DialogId = 'settings' | 'merge' | 'split' | 'images' | 'exportImages' | 'compress' | 'ocr' | 'tables' | 'signature' | 'digitalSign' | 'signatures' | 'stampEditor' | 'properties' | 'metadata' | 'hiddenData' | 'insertBlank' | 'print' | 'history' | 'profiles' | 'shortcuts' | 'privacy' | 'about' | 'aiDebug';
+export type DialogId =
+  | 'settings'
+  | 'merge'
+  | 'split'
+  | 'images'
+  | 'exportImages'
+  | 'compress'
+  | 'ocr'
+  | 'tables'
+  | 'signature'
+  | 'digitalSign'
+  | 'signatures'
+  | 'stampEditor'
+  | 'properties'
+  | 'metadata'
+  | 'hiddenData'
+  | 'insertBlank'
+  | 'print'
+  | 'history'
+  | 'profiles'
+  | 'shortcuts'
+  | 'privacy'
+  | 'about'
+  | 'aiDebug';
 
 /** Search state of one document (FR-VIEW-04). */
 export class FindModel {
@@ -57,7 +80,8 @@ export class FindModel {
             all.push(...hits);
             this.hits = [...all];
             // Jump to the first match on or after the page being read as soon as one is known.
-            if (this.current < 0 && all[all.length - 1]!.page >= this.session.view.page) this.select(this.firstFrom(this.session.view.page));
+            if (this.current < 0 && all[all.length - 1]!.page >= this.session.view.page)
+              this.select(this.firstFrom(this.session.view.page));
             else this.changed.emit();
           },
         },
@@ -95,7 +119,8 @@ export class FindModel {
 }
 
 /** The panes of the Settings dialog. */
-export type SettingsPane = 'appearance' | 'smartFill' | 'profiles' | 'ocr' | 'certificates' | 'general' | 'privacy' | 'about';
+export type SettingsPane =
+  'appearance' | 'smartFill' | 'profiles' | 'ocr' | 'certificates' | 'general' | 'privacy' | 'about';
 
 /** Slides of the tutorial: modes, automatic form filling, profile, AI and key, data on the device, done. */
 export const TUTORIAL_SLIDES = 6;

@@ -367,7 +367,9 @@ export class DigitalSignModel extends ViewModel {
                 lines: this.lines(chosen),
                 image: await this.artworkImage(),
               };
-      signed = await (await signingCode()).signPdf(bytes, {
+      signed = await (
+        await signingCode()
+      ).signPdf(bytes, {
         identity,
         fieldName: this.placement === 'field' ? this.fieldName : undefined,
         appearance,
@@ -377,7 +379,8 @@ export class DigitalSignModel extends ViewModel {
         signingTime: this.app.services.platform.clock.now(),
         timestamp: this.timestamp && network ? { url: this.settings.tsaUrl, transport: network } : undefined,
         validationData: this.embedValidation && network ? network : undefined,
-        revocationCheck: !this.embedValidation && this.app.settings.signing.revocationCheck && network ? network : undefined,
+        revocationCheck:
+          !this.embedValidation && this.app.settings.signing.revocationCheck && network ? network : undefined,
       });
     } catch (e) {
       const m = describe(e);
@@ -510,7 +513,9 @@ export class SignaturePanelModel extends ViewModel {
         ref && !this.session.dirty
           ? await this.app.services.platform.files.read(ref)
           : await this.session.doc.save({ incremental: true });
-      this.reports = await (await signingCode()).validateSignatures(bytes, {
+      this.reports = await (
+        await signingCode()
+      ).validateSignatures(bytes, {
         trusted: await this.app.services.certificates.trustedDer(),
         now: this.app.services.platform.clock.now(),
         revocation: this.revocationOn ? this.app.services.platform.network : undefined,

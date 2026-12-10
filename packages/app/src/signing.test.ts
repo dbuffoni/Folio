@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { FakeRevocationServer, FakeTimestampAuthority, makeCertificate, opensslPkcs12, withPdfsig, qpdfCheck } from '@folio/testkit';
+import {
+  FakeRevocationServer,
+  FakeTimestampAuthority,
+  makeCertificate,
+  opensslPkcs12,
+  withPdfsig,
+  qpdfCheck,
+} from '@folio/testkit';
 import { createTestApp, type TestApp } from './testing.ts';
 
 async function app(opts: Parameters<typeof createTestApp>[0] = {}): Promise<TestApp> {
@@ -108,7 +115,12 @@ describe('Digital signature dialog model @FR-SIG-01 @FR-SIG-02 @FR-SIG-03', () =
 
   it('timestamp and validation data go over the network only when switched on @FR-SIG-07 @FR-SIG-08', async () => {
     const root = await makeCertificate({ cn: 'Test TSA Root', ca: true });
-    const tsaCert = await makeCertificate({ cn: 'Test TSA', issuer: root, keyUsage: ['digitalSignature'], extKeyUsage: ['1.3.6.1.5.5.7.3.8'] });
+    const tsaCert = await makeCertificate({
+      cn: 'Test TSA',
+      issuer: root,
+      keyUsage: ['digitalSignature'],
+      extKeyUsage: ['1.3.6.1.5.5.7.3.8'],
+    });
     const tsa = new FakeTimestampAuthority(tsaCert, [root], new Date());
     const t = await app({ network: tsa });
     await withIdentity(t);
@@ -181,7 +193,9 @@ describe('Signature panel model @FR-SIG-04 @FR-SIG-05 @FR-SIG-06', () => {
 
   it('revocation is only checked when the network is available and switched on @FR-SIG-06', async () => {
     const ca = await makeCertificate({ cn: 'CA', ca: true });
-    const t = await app({ network: new FakeRevocationServer(ca, 'http://ocsp.test/', 'http://crl.test/ca.crl') });
+    const t = await app({
+      network: new FakeRevocationServer(ca, 'http://ocsp.test/', 'http://crl.test/ca.crl'),
+    });
     await withIdentity(t);
     const p = t.signatures(await t.open('multilingual'));
     expect(p.revocationOn).toBe(false);

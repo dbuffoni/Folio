@@ -201,7 +201,8 @@ export class AppModel {
     // The same notice twice in a row (a batch of bad files, a repeated click) is shown once.
     const same = JSON.stringify([kind, message]);
     const dup = this.toasts.find(
-      (t) => !t.action && !t.cancel && t.progress === undefined && JSON.stringify([t.kind, t.message]) === same,
+      (t) =>
+        !t.action && !t.cancel && t.progress === undefined && JSON.stringify([t.kind, t.message]) === same,
     );
     if (dup && !extra.action && !extra.cancel && extra.progress === undefined) return dup.id;
     const id = ++this.toastSeq;
@@ -253,6 +254,7 @@ export class AppModel {
   activate(id: string | null): void {
     if (id !== null && !this.sessions.some((s) => s.id === id)) return;
     this.activeId = id;
+    this.tabMoved = null;
     this.syncWindow();
     this.emit();
   }
@@ -268,6 +270,18 @@ export class AppModel {
     next.splice(Math.max(0, Math.min(next.length, toIndex)), 0, tab!);
     this.sessions = next;
     this.emit();
+  }
+  /** The last keyboard tab move, for the screen-reader announcement (cleared when the active tab changes). */
+  tabMoved: { name: string; position: number; total: number } | null = null;
+  /** Moves a tab one place left (-1) or right (+1) from the keyboard; stays put at either end. Returns the new place. */
+  moveTabBy(id: string, delta: -1 | 1): number | null {
+    const from = this.sessions.findIndex((s) => s.id === id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= this.sessions.length) return null;
+    this.moveTab(id, to);
+    this.tabMoved = { name: this.sessions[to]!.name, position: to + 1, total: this.sessions.length };
+    this.emit();
+    return to;
   }
   cycleTab(direction: 1 | -1): void {
     if (this.sessions.length === 0) return;
@@ -300,8 +314,12 @@ export class AppModel {
    * interface language, kept to those installed (English and Italian ship with the app).
    */
   async scanLanguages(): Promise<string[]> {
-    const installed = new Set((await this.services.ocrLanguages.list()).filter((p) => p.installed).map((p) => p.code));
-    const wanted = defaultOcrLanguages(this.settings.language, this.settings.ocr.languages).filter((c) => installed.has(c));
+    const installed = new Set(
+      (await this.services.ocrLanguages.list()).filter((p) => p.installed).map((p) => p.code),
+    );
+    const wanted = defaultOcrLanguages(this.settings.language, this.settings.ocr.languages).filter((c) =>
+      installed.has(c),
+    );
     return wanted.length ? wanted : installed.has('eng') ? ['eng'] : [];
   }
 
@@ -325,7 +343,10 @@ export class AppModel {
     let pending = this.signedQuestion.get(session.id);
     if (!pending) {
       pending = this.prompts
-        .confirm(msg('signed.editConfirm', { name: session.name }), { danger: true, confirmLabel: msg('signed.editAnyway') })
+        .confirm(msg('signed.editConfirm', { name: session.name }), {
+          danger: true,
+          confirmLabel: msg('signed.editAnyway'),
+        })
         .then((ok) => {
           if (ok) session.signedEditAccepted = true;
           return ok;
@@ -341,7 +362,13 @@ export class AppModel {
    */
   async removeSignatures(session = this.active): Promise<boolean> {
     if (!session?.meta.hasSignatures) return false;
-    if (!(await this.prompts.confirm(msg('signed.removeConfirm', { name: session.name }), { danger: true, confirmLabel: msg('signed.removeAction') }))) return false;
+    if (
+      !(await this.prompts.confirm(msg('signed.removeConfirm', { name: session.name }), {
+        danger: true,
+        confirmLabel: msg('signed.removeAction'),
+      }))
+    )
+      return false;
     await session.settled();
     session.signedEditAccepted = true;
     const ok = await this.guard(async () => {
@@ -473,7 +500,11 @@ export class AppModel {
       if (choice === 'cancel') return false;
       incremental = choice === 'incremental';
     }
-    return this.write(session, session.ref, { incremental, backup: this.settings.keepBackup, backupFolder: this.backupFolder() });
+    return this.write(session, session.ref, {
+      incremental,
+      backup: this.settings.keepBackup,
+      backupFolder: this.backupFolder(),
+    });
   }
   /**
    * FR-SEC-07: reopens a restricted file with its owner password, which lifts the restrictions for the session.
@@ -527,17 +558,26 @@ export class AppModel {
    * FR-SEC-12. Removes the selected hidden data in place (one undo step) and returns what was verified as gone.
    * The next save rewrites the whole file. Signed files lose their signatures: the caller warns first.
    */
-  async removeHiddenData(session: DocumentSession, opts: HiddenDataOptions): Promise<HiddenDataReport | undefined> {
+  async removeHiddenData(
+    session: DocumentSession,
+    opts: HiddenDataOptions,
+  ): Promise<HiddenDataReport | undefined> {
     await session.settled();
     const report = await this.guard(() => session.run(this.services.documents.removeHiddenData(opts)));
     if (report) session.fullRewrite = true;
     return report ?? undefined;
   }
   /** FR-SEC-12 for signed files: writes a cleaned copy and leaves the open document and its signatures alone. */
-  async saveCleanedCopy(session: DocumentSession, opts: HiddenDataOptions): Promise<HiddenDataReport | undefined> {
+  async saveCleanedCopy(
+    session: DocumentSession,
+    opts: HiddenDataOptions,
+  ): Promise<HiddenDataReport | undefined> {
     await session.settled();
     const [stem] = splitExt(session.name);
-    const ref = await this.services.platform.files.pickSave({ suggestedName: `${stem} (clean).pdf`, kind: 'pdf' });
+    const ref = await this.services.platform.files.pickSave({
+      suggestedName: `${stem} (clean).pdf`,
+      kind: 'pdf',
+    });
     if (!ref) return undefined;
     const res = await this.guard(async () => {
       const copy = await this.services.engine.open(await session.doc.save());

@@ -8,11 +8,12 @@
   import Icon from '../Icon.svelte';
 
   let { session }: { session: DocumentSession } = $props();
-  // svelte-ignore state_referenced_locally
+  // svelte-ignore state_referenced_locally (initial value only: the dialog works on a copy and is created once per open)
   const w = wizards.split(session);
   const v = $derived(track());
   const plan = $derived(dep(v, w.plan));
   const mode = $derived(dep(v, w.mode));
+  // fixed: identifies each output file in the preview; not a theme colour.
   const COLORS = ['#2563eb', '#16803c', '#a15c00', '#7c3aed', '#db2777', '#0d9488'];
   $effect(() => {
     untrack(() => void w.init());

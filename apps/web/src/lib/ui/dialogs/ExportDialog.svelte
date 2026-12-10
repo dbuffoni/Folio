@@ -8,10 +8,10 @@
   import Dialog from '../Dialog.svelte';
 
   let { session }: { session: DocumentSession } = $props();
-  // svelte-ignore state_referenced_locally
+  // svelte-ignore state_referenced_locally (initial value only: the dialog works on a copy and is created once per open)
   const w = wizards.exportImages(session);
   const v = $derived(track());
-  // svelte-ignore state_referenced_locally
+  // svelte-ignore state_referenced_locally (initial value only: the dialog works on a copy and is created once per open)
   const selected = session.selection.kind === 'pages' ? session.selection.pages : [];
   let which = $state<'all' | 'current' | 'selected' | 'range'>('all');
   let range = $state('');

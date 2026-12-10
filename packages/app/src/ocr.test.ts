@@ -42,7 +42,9 @@ describe('Recognise text dialog model @FR-OCR-01 @FR-OCR-02 @FR-OCR-06', () => {
     const before = await s.doc.render(0, { scale: 1 });
     const run = await m.execute();
     expect(run!.outcomes).toMatchObject([{ page: 0, status: 'done', engine: 'local' }]);
-    expect(engine.calls).toEqual([{ languages: ['eng', 'ita'], width: expect.any(Number), height: expect.any(Number) }]);
+    expect(engine.calls).toEqual([
+      { languages: ['eng', 'ita'], width: expect.any(Number), height: expect.any(Number) },
+    ]);
     // 300 dpi: 612 pt → 2550 px.
     expect(engine.calls[0]!.width).toBe(2550);
     expect(t.app.settings.ocr.languages).toEqual(['eng', 'ita']);
@@ -78,7 +80,10 @@ describe('Recognise text dialog model @FR-OCR-01 @FR-OCR-02 @FR-OCR-06', () => {
     // Running again finishes the rest and skips the page that has a layer.
     engine.onPage = undefined;
     const rest = await m.execute();
-    expect(rest!.outcomes.map((o) => [o.page, o.status])).toEqual([[0, 'skippedLayer'], [1, 'done']]);
+    expect(rest!.outcomes.map((o) => [o.page, o.status])).toEqual([
+      [0, 'skippedLayer'],
+      [1, 'done'],
+    ]);
     expect(Math.max(...seen)).toBeGreaterThan(0);
     const text = await t.open('text', '/docs/text.pdf');
     const m2 = t.ocr(text);
@@ -89,7 +94,11 @@ describe('Recognise text dialog model @FR-OCR-01 @FR-OCR-02 @FR-OCR-06', () => {
   it('a language that is not installed is downloaded only after confirmation, verified, then used @FR-OCR-02', async () => {
     const data = new TextEncoder().encode('deu data '.repeat(50));
     const sha = createHash('sha256').update(data).digest('hex');
-    const t = await createTestApp({ ocr: new FakeOcrEngine(), loadOcrLanguage: bundled, downloader: { download: async (r) => (r.onProgress?.(10, data.length), data) } });
+    const t = await createTestApp({
+      ocr: new FakeOcrEngine(),
+      loadOcrLanguage: bundled,
+      downloader: { download: async (r) => (r.onProgress?.(10, data.length), data) },
+    });
     // The manifest has a fixed hash: patch the repo's pack to this test file.
     const pack = t.services.ocrLanguages.pack('deu')!;
     Object.assign(pack, { sha256: sha, size: data.length });
@@ -110,8 +119,16 @@ describe('Recognise text dialog model @FR-OCR-01 @FR-OCR-02 @FR-OCR-06', () => {
   });
 
   it('a download that fails or does not match is reported and nothing runs @FR-OCR-02', async () => {
-    const offline: Downloader = { download: async () => { throw new NetworkError('offline'); } };
-    const t = await createTestApp({ ocr: new FakeOcrEngine(), loadOcrLanguage: bundled, downloader: offline });
+    const offline: Downloader = {
+      download: async () => {
+        throw new NetworkError('offline');
+      },
+    };
+    const t = await createTestApp({
+      ocr: new FakeOcrEngine(),
+      loadOcrLanguage: bundled,
+      downloader: offline,
+    });
     const s = await t.open('scan');
     const m = t.ocr(s);
     await m.start();
@@ -141,7 +158,9 @@ describe('Recognise text dialog model @FR-OCR-01 @FR-OCR-02 @FR-OCR-06', () => {
     expect(await m.aiAvailable()).toBe(true);
     await m.execute();
     expect(m.retry).toEqual([0]);
-    ai.enqueueTranscription({ lines: [{ text: 'Careful handwriting here', bbox: [0.1, 0.2, 0.6, 0.24], confidence: 0.9 }] });
+    ai.enqueueTranscription({
+      lines: [{ text: 'Careful handwriting here', bbox: [0.1, 0.2, 0.6, 0.24], confidence: 0.9 }],
+    });
     t.prompts.confirmAnswers = [true];
     const again = await m.retryWithAi();
     expect(t.prompts.asked).toContain('confirm:ocr.aiPreflight');
@@ -150,7 +169,16 @@ describe('Recognise text dialog model @FR-OCR-01 @FR-OCR-02 @FR-OCR-06', () => {
     expect(text).toContain('Careful handwriting here');
     expect(text).not.toContain('Hello recognised');
     // A model without vision switches the AI engine off with the reason.
-    await t.app.setSetting('ai', { ...t.app.settings.ai, capabilities: { baseUrl: t.app.settings.ai.baseUrl, model: t.app.settings.ai.model, vision: false, structured: 'json_schema', checkedAt: 'x' } });
+    await t.app.setSetting('ai', {
+      ...t.app.settings.ai,
+      capabilities: {
+        baseUrl: t.app.settings.ai.baseUrl,
+        model: t.app.settings.ai.model,
+        vision: false,
+        structured: 'json_schema',
+        checkedAt: 'x',
+      },
+    });
     expect(await m.aiAvailable()).toBe(false);
   });
 });

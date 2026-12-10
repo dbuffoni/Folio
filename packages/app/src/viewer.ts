@@ -59,9 +59,14 @@ export interface PageBox {
  * Positions of every page in canvas pixels for the given layout and zoom. Continuous and single
  * layouts stack pages; two-page puts them in rows of two (the first page alone, like a book cover).
  */
-export function layoutPages(sizes: Array<{ size: Size; rotation: Rotation }>, zoom: number, layout: Layout, viewRotation: Rotation = 0): { boxes: PageBox[]; width: number; height: number } {
+export function layoutPages(
+  sizes: Array<{ size: Size; rotation: Rotation }>,
+  zoom: number,
+  layout: Layout,
+  viewRotation: Rotation = 0,
+): { boxes: PageBox[]; width: number; height: number } {
   const dims = sizes.map((p) => {
-    const s = rotatedSize(p.size, (((p.rotation + viewRotation) % 360) as Rotation));
+    const s = rotatedSize(p.size, ((p.rotation + viewRotation) % 360) as Rotation);
     return { width: s.width * zoom, height: s.height * zoom };
   });
   const boxes: PageBox[] = [];
@@ -73,7 +78,8 @@ export function layoutPages(sizes: Array<{ size: Size; rotation: Rotation }>, zo
       else if ((i - 1) % 2 === 0) rows.push([i]);
       else rows[rows.length - 1]!.push(i);
     });
-    const rowWidth = (r: number[]): number => r.reduce((n, i) => n + dims[i]!.width, 0) + (r.length - 1) * PAGE_GAP;
+    const rowWidth = (r: number[]): number =>
+      r.reduce((n, i) => n + dims[i]!.width, 0) + (r.length - 1) * PAGE_GAP;
     const width = Math.max(0, ...rows.map(rowWidth)) + 2 * CANVAS_PADDING;
     for (const row of rows) {
       const h = Math.max(...row.map((i) => dims[i]!.height));
@@ -95,11 +101,20 @@ export function layoutPages(sizes: Array<{ size: Size; rotation: Rotation }>, zo
 }
 
 /** Pages to mount: those within ±2 viewport heights of the visible area (SPEC §8.8). */
-export function visibleRange(boxes: PageBox[], scrollTop: number, viewportHeight: number, overscan = 2): { visible: PageIndex[]; mounted: PageIndex[]; current: PageIndex } {
+export function visibleRange(
+  boxes: PageBox[],
+  scrollTop: number,
+  viewportHeight: number,
+  overscan = 2,
+): { visible: PageIndex[]; mounted: PageIndex[]; current: PageIndex } {
   const top = scrollTop;
   const bottom = scrollTop + viewportHeight;
   const visible = boxes.filter((b) => b.y + b.height > top && b.y < bottom).map((b) => b.index);
-  const mounted = boxes.filter((b) => b.y + b.height > top - overscan * viewportHeight && b.y < bottom + overscan * viewportHeight).map((b) => b.index);
+  const mounted = boxes
+    .filter(
+      (b) => b.y + b.height > top - overscan * viewportHeight && b.y < bottom + overscan * viewportHeight,
+    )
+    .map((b) => b.index);
   // The current page is the one covering the most of the viewport (ties → the first).
   let current = visible[0] ?? 0;
   let best = -1;
@@ -126,21 +141,32 @@ export interface RenderWindow {
  * viewport of the view and kept until they are three away, so scrolling back and forth does not
  * create and destroy page views.
  */
-export function renderWindow(boxes: PageBox[], scrollTop: number, viewportHeight: number, previous: ReadonlySet<PageIndex> = new Set()): RenderWindow {
+export function renderWindow(
+  boxes: PageBox[],
+  scrollTop: number,
+  viewportHeight: number,
+  previous: ReadonlySet<PageIndex> = new Set(),
+): RenderWindow {
   const base = visibleRange(boxes, scrollTop, viewportHeight, 1);
   const keep = new Set(visibleRange(boxes, scrollTop, viewportHeight, 3).mounted);
   const mounted = new Set(base.mounted);
   for (const i of previous) if (keep.has(i)) mounted.add(i);
   return { inView: new Set(base.visible), near: new Set(base.mounted), mounted, current: base.current };
 }
-export const sameSet = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean => a.size === b.size && [...a].every((x) => b.has(x));
+export const sameSet = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean =>
+  a.size === b.size && [...a].every((x) => b.has(x));
 export function scrollTopFor(boxes: PageBox[], page: PageIndex): number {
   const b = boxes.find((x) => x.index === page);
   return b ? Math.max(0, b.y - CANVAS_PADDING / 2) : 0;
 }
 
 /** Keyboard navigation (FR-VIEW-08). Returns the page to go to, or a scroll amount for Space/PgDn within a page. */
-export function navigate(key: 'PageDown' | 'PageUp' | 'Home' | 'End' | 'Space' | 'ShiftSpace' | 'ArrowRight' | 'ArrowLeft', page: PageIndex, pageCount: number, layout: Layout): PageIndex {
+export function navigate(
+  key: 'PageDown' | 'PageUp' | 'Home' | 'End' | 'Space' | 'ShiftSpace' | 'ArrowRight' | 'ArrowLeft',
+  page: PageIndex,
+  pageCount: number,
+  layout: Layout,
+): PageIndex {
   const step = layout === 'two-page' ? 2 : 1;
   switch (key) {
     case 'Home':

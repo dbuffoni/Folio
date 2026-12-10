@@ -113,28 +113,28 @@
   .flow.two { gap: 12px; align-items: stretch; }
   .modes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
   .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: var(--color-surface); color: var(--color-fg-2); font-size: 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
-  .chip.on { background: var(--color-accent); color: #fff; }
+  .chip.on { background: var(--color-accent); color: var(--color-accent-fg); }
   .chip :global(svg) { width: 14px; height: 14px; }
   .form { background: var(--color-surface); border-radius: 8px; padding: 10px; width: 150px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
   .frow { display: flex; flex-direction: column; gap: 3px; }
-  .flab { height: 4px; width: 40%; border-radius: 2px; background: var(--color-fg-3, #9aa); opacity: 0.6; }
+  .flab { height: 4px; width: 40%; border-radius: 2px; background: var(--color-fg-3); opacity: 0.6; }
   .fbox { height: 14px; border-radius: 3px; border: 1px solid var(--color-accent); background: var(--color-accent-soft); display: block; overflow: hidden; }
   .fbox i { display: block; height: 100%; background: var(--color-accent); opacity: 0.55; }
   .arrow { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--color-accent); }
   .arrow :global(svg) { width: 22px; height: 22px; }
-  .pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; background: var(--color-accent); color: #fff; font-size: 11px; font-weight: 600; }
+  .pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; background: var(--color-accent); color: var(--color-accent-fg); font-size: 11px; font-weight: 600; }
   .pill :global(svg) { width: 12px; height: 12px; }
   .card { background: var(--color-surface); border-radius: 8px; padding: 12px; width: 150px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
-  .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--color-accent); color: #fff; display: grid; place-items: center; }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--color-accent); color: var(--color-accent-fg); display: grid; place-items: center; }
   .avatar :global(svg) { width: 18px; height: 18px; }
   .line { height: 6px; border-radius: 3px; background: var(--color-border-strong, var(--color-border)); display: block; }
   .side { flex: 1; background: var(--color-surface); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; font-size: 12px; color: var(--color-fg-2); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
   .side b { color: var(--color-fg); font-size: 13px; }
   .side :global(svg) { width: 22px; height: 22px; color: var(--color-accent); }
-  .side.off :global(svg) { color: var(--color-success, #16a34a); }
+  .side.off :global(svg) { color: var(--color-ok); }
   .shield { flex-direction: column; gap: 10px; }
   .big :global(svg) { width: 64px; height: 64px; color: var(--color-accent); }
-  .big.ok :global(svg) { color: var(--color-success, #16a34a); }
+  .big.ok :global(svg) { color: var(--color-ok); }
   .tags { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
   .dots { display: flex; gap: 6px; align-items: center; }
   .dot { width: 9px; height: 9px; padding: 0; border-radius: 50%; border: 0; background: var(--color-border-strong, var(--color-border)); cursor: pointer; }

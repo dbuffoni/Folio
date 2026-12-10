@@ -65,6 +65,7 @@
     if (s.theme === 'system') root.removeAttribute('data-theme');
     else root.dataset.theme = s.theme;
     root.style.setProperty('--ui-scale', String(s.uiScale));
+    // fixed: the default accent is the theme's own value, so no override is needed.
     root.style.setProperty('--color-accent', s.accentColor === '#2563eb' ? '' : s.accentColor);
     if (s.accentColor === '#2563eb') root.style.removeProperty('--color-accent');
     root.classList.toggle('reduce-motion', s.reduceMotion);
@@ -123,7 +124,7 @@
     dropping = false;
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
-    const files = services.platform.files as unknown as { adopt?(f: Iterable<File>): import('@folio/ports').FileRef[] };
+    const files = services.platform.files;
     if (files.adopt) void app.openRefs(files.adopt(e.dataTransfer.files));
   }
 </script>
@@ -151,14 +152,17 @@
           {#if ui.sidebarOpen && session.mode !== 'organise'}<Sidebar {session} />{/if}
           <div id="canvaswrap">
             <UpdateBanner />
-            {#if banner && banner.kind !== 'none' && bannerOff !== session.id}
+            <!-- One Auto-fill button at a time: in Fill & Sign the toolbar has it, and the open side panel already lists the fields. -->
+            {#if banner && banner.kind !== 'none' && bannerOff !== session.id && !(session.mode === 'fill' && ui.inspectorOpen)}
               <div id="banner" role="status">
                 <Icon name="text-cursor-input" />
                 <b>{banner.kind === 'xfa' && banner.count === 0 ? t('banner.xfaOnly') : t('banner.form', { count: banner.count })}</b>
                 <span class="grow note">{banner.kind === 'xfa' ? t('banner.xfa') : t('banner.formHint')}</span>
                 {#if banner.count > 0}
                   <button class="btn sm" aria-pressed={m.form.highlight} onclick={() => m.form.toggleHighlight()}><Icon name="scan-line" />{t('tool.highlightFields')}</button>
-                  <button class="btn sm primary" onclick={() => (!ui.inspectorOpen && ui.toggleInspector(), void m.smart.start('banner'))} data-smartfill-origin="banner"><Icon name="sparkles" />{t('banner.autoFill')}</button>
+                  {#if session.mode !== 'fill'}
+                    <button class="btn sm primary" onclick={() => (!ui.inspectorOpen && ui.toggleInspector(), void m.smart.start('banner'))} data-smartfill-origin="banner"><Icon name="sparkles" />{t('banner.autoFill')}</button>
+                  {/if}
                 {/if}
                 <button class="ib" onclick={() => (bannerOff = session.id)} aria-label={t('action.dismiss')}><Icon name="x" /></button>
               </div>

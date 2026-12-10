@@ -1,10 +1,5 @@
 <script lang="ts">
-  import {
-    themeFilter,
-    themeInvertsImages,
-    type DocumentSession,
-    type Handle,
-  } from '@folio/app';
+  import { themeFilter, themeInvertsImages, type DocumentSession, type Handle } from '@folio/app';
   import {
     applyToPoint,
     applyToRect,
@@ -16,10 +11,18 @@
   } from '@folio/core';
   import type { Annotation, FormField, LinkInfo, Matrix, PageObject, Rect, Rotation } from '@folio/ports';
   import { detectedFontSize, textBaseline } from '@folio/core';
-  import { HIGHLIGHT_COLORS, budgetScale, cappedScale, tileRect, type DetectedArea, type EditableLine } from '@folio/services';
+  import {
+    HIGHLIGHT_COLORS,
+    budgetScale,
+    cappedScale,
+    tileRect,
+    type DetectedArea,
+    type EditableLine,
+  } from '@folio/services';
   import { t, tm } from '#lib/i18n/index.ts';
   import { dep, app, models, raw, services, track } from '#lib/state.svelte.ts';
   import Icon from './Icon.svelte';
+  import PageTextEdit from './PageTextEdit.svelte';
   import { colorToHex, hexToColor, paint, paintSoon, pooledCanvas, png } from './raster.ts';
   import { stableList } from './stable.ts';
   import { tip } from './tip.ts';
@@ -107,12 +110,15 @@
         return undefined;
       }
       // A short delay coalesces renders while zooming with the wheel and skips pages flying past.
-      return setTimeout(() => {
-        session.renderer
-          .render({ page, scale, rotation, priority, bitmap: true, signal: ac.signal })
-          .then((img) => !ac.signal.aborted && paintSoon(target, img, () => ac.signal.aborted))
-          .catch((e) => (e as { code?: string }).code !== 'cancelled' && app.reportError(e));
-      }, scrolling ? 70 : 40);
+      return setTimeout(
+        () => {
+          session.renderer
+            .render({ page, scale, rotation, priority, bitmap: true, signal: ac.signal })
+            .then((img) => !ac.signal.aborted && paintSoon(target, img, () => ac.signal.aborted))
+            .catch((e) => (e as { code?: string }).code !== 'cancelled' && app.reportError(e));
+        },
+        scrolling ? 70 : 40,
+      );
     });
     return () => (clearTimeout(timer), ac.abort());
   });
@@ -120,7 +126,11 @@
   // ---- sharp tile for zoomed pages -----------------------------------------------------------
   let tile: HTMLCanvasElement | undefined = $state();
   const dprNow = (): number => Math.min(2, window.devicePixelRatio || 1);
-  const tiled = $derived(!!info && visible && budgetScale(info.size, zoom * dprNow()) < cappedScale(info.size, zoom * dprNow()) * 0.999);
+  const tiled = $derived(
+    !!info &&
+      visible &&
+      budgetScale(info.size, zoom * dprNow()) < cappedScale(info.size, zoom * dprNow()) * 0.999,
+  );
   let tileBox = $state({ left: 0, top: 0, width: 0, height: 0 });
   $effect(() => {
     if (tile) tile.style.filter = themeFilter(theme);
@@ -145,7 +155,12 @@
     const timer = untrack(() => {
       const scale = cappedScale(pageInfo.size, z * dprNow());
       const k = scale / z;
-      const local = { left: win.left - b.x, top: win.top - b.y, right: win.right - b.x, bottom: win.bottom - b.y };
+      const local = {
+        left: win.left - b.x,
+        top: win.top - b.y,
+        right: win.right - b.x,
+        bottom: win.bottom - b.y,
+      };
       const rect = tileRect({ width: b.width, height: b.height }, local, k, 0.15 * (win.bottom - win.top));
       if (!rect) return undefined;
       return setTimeout(() => {
@@ -189,7 +204,8 @@
   $effect(() => {
     void renderTick;
     const imageSelected = sel.kind === 'object' && sel.page === page;
-    if (!visible || !(themeInvertsImages(theme) || mode === 'edit' || imageSelected)) return void (images = []);
+    if (!visible || !(themeInvertsImages(theme) || mode === 'edit' || imageSelected))
+      return void (images = []);
     untrack(() => void services.objects.imagesOn(session.doc, page).then((o) => (images = o)));
   });
   const showAreas = $derived(
@@ -227,7 +243,11 @@
   const hits = $derived(keepHits(dep(v, m.find.open ? m.find.hitsOnPage(page) : [])));
   const keepSelected = stableList<Annotation>();
   const selectedAnnots = $derived(
-    keepSelected(sel.kind === 'annotations' && sel.page === page ? annotations.filter((a) => sel.ids.includes(a.id!)) : []),
+    keepSelected(
+      sel.kind === 'annotations' && sel.page === page
+        ? annotations.filter((a) => sel.ids.includes(a.id!))
+        : [],
+    ),
   );
   const drag = $derived(dep(v, tools.drag && tools.drag.page === page ? tools.drag : null));
   const boxes = $derived(
@@ -238,7 +258,9 @@
   );
   const draft = $derived(dep(v, tools.draft && tools.draft.page === page ? tools.draft : null));
   const ghost = $derived(dep(v, tools.ghost && tools.ghost.page === page ? tools.ghost : null));
-  const hover = $derived(dep(v, tools.hoverLine && tools.hoverLine.page === page ? tools.hoverLine.line : null));
+  const hover = $derived(
+    dep(v, tools.hoverLine && tools.hoverLine.page === page ? tools.hoverLine.line : null),
+  );
   const edit = $derived(dep(v, tools.inlineEdit && tools.inlineEdit.page === page ? tools.inlineEdit : null));
   const typing = $derived(dep(v, tools.typing && tools.typing.page === page ? tools.typing : null));
   const notice = $derived(dep(v, tools.notice && tools.notice.result.page === page ? tools.notice : null));
@@ -250,9 +272,14 @@
   );
   const keepFields = stableList<ReturnType<typeof m.form.stops.filter>[number]>();
   const fields = $derived(
-    keepFields(dep(v, (mode === 'fill' && !authoring) || mode === 'view'
-      ? m.form.stops.filter((s) => s.field.widgets[s.widget]!.page === page)
-      : [])),
+    keepFields(
+      dep(
+        v,
+        (mode === 'fill' && !authoring) || mode === 'view'
+          ? m.form.stops.filter((s) => s.field.widgets[s.widget]!.page === page)
+          : [],
+      ),
+    ),
   );
   const selBounds = $derived(
     selRects.length
@@ -280,7 +307,14 @@
   });
   let down = $state(false);
   // ---- Edit form: draw, select, move and resize fields (FR-FRM-08, FR-FRM-16) ------------------
-  type FieldDrag = { id: string; widget: number; handle: string; start: { x: number; y: number }; orig: Rect; cur: Rect };
+  type FieldDrag = {
+    id: string;
+    widget: number;
+    handle: string;
+    start: { x: number; y: number };
+    orig: Rect;
+    cur: Rect;
+  };
   let fieldDrag = $state<FieldDrag | null>(null);
   let authorDraft = $state<{ a: { x: number; y: number }; b: { x: number; y: number } } | null>(null);
   function authorDown(e: PointerEvent): void {
@@ -295,7 +329,8 @@
       author.select({ id, widget });
       const f = author.fields.find((x) => x.id === id);
       const rect = f?.widgets[widget]?.rect;
-      if (rect) fieldDrag = { id, widget, handle: target.dataset.h ?? 'move', start: p, orig: rect, cur: rect };
+      if (rect)
+        fieldDrag = { id, widget, handle: target.dataset.h ?? 'move', start: p, orig: rect, cur: rect };
       return;
     }
     if (author.tool === 'select') return void author.select(null);
@@ -314,9 +349,9 @@
         y += dy;
       } else {
         // Handles are named by their side on screen: n is the top (larger y in page space).
-        if (h.includes('w')) (x += dx), (width -= dx);
+        if (h.includes('w')) ((x += dx), (width -= dx));
         if (h.includes('e')) width += dx;
-        if (h.includes('s')) (y += dy), (height -= dy);
+        if (h.includes('s')) ((y += dy), (height -= dy));
         if (h.includes('n')) height += dy;
       }
       fieldDrag = { ...fieldDrag, cur: { x, y, width: Math.max(6, width), height: Math.max(6, height) } };
@@ -327,7 +362,12 @@
     if (fieldDrag) {
       const d = fieldDrag;
       fieldDrag = null;
-      const moved = Math.abs(d.cur.x - d.orig.x) + Math.abs(d.cur.y - d.orig.y) + Math.abs(d.cur.width - d.orig.width) + Math.abs(d.cur.height - d.orig.height) > 0.5;
+      const moved =
+        Math.abs(d.cur.x - d.orig.x) +
+          Math.abs(d.cur.y - d.orig.y) +
+          Math.abs(d.cur.width - d.orig.width) +
+          Math.abs(d.cur.height - d.orig.height) >
+        0.5;
       if (moved) await author.setRect(d.cur);
     } else if (authorDraft) {
       const d = authorDraft;
@@ -374,35 +414,6 @@
     e.stopPropagation();
     void app.followLink(link.target, session);
   }
-
-  // ---- inline editors ---------------------------------------------------------------------------
-  let editValue = $state('');
-  let typed = $state('');
-  $effect(() => {
-    const e = edit;
-    untrack(() => {
-      if (!e) return;
-      editValue = e.text;
-      tools.rememberEditSize(e.line.fontSize);
-    });
-  });
-  $effect(() => {
-    const ty = typing;
-    typed = untrack(() => ty?.editing?.contents ?? '');
-  });
-  function focusAt(node: HTMLInputElement, caret: number) {
-    node.focus();
-    node.setSelectionRange(caret, caret);
-  }
-  function autofocus(node: HTMLElement) {
-    node.focus();
-  }
-  const fontCss = (name: string): string =>
-    /Times|Serif|Georgia|Roman/i.test(name) && !/Sans/i.test(name)
-      ? '"Liberation Serif","Times New Roman",serif'
-      : /Courier|Mono/i.test(name)
-        ? '"Liberation Mono","Courier New",monospace'
-        : '"Liberation Sans",Arial,Helvetica,sans-serif';
 
   // ---- form fields ------------------------------------------------------------------------------
   let suggest = $state<{ id: string; items: string[] } | null>(null);
@@ -457,9 +468,16 @@
   use:pooledCanvas={(c) => (canvas = c)}
 >
   {#if tiled}
-    <canvas class="sharp" bind:this={tile} aria-hidden="true" style="left:{tileBox.left}px;top:{tileBox.top}px;width:{tileBox.width}px;height:{tileBox.height}px;{tileBox.width ? '' : 'display:none'}"></canvas>
+    <canvas
+      class="sharp"
+      bind:this={tile}
+      aria-hidden="true"
+      style="left:{tileBox.left}px;top:{tileBox.top}px;width:{tileBox.width}px;height:{tileBox.height}px;{tileBox.width
+        ? ''
+        : 'display:none'}"
+    ></canvas>
   {/if}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <!-- svelte-ignore a11y_no_static_element_interactions (overlay forwards pointer events to the tool controller; keyboard input goes through the canvas shortcuts) -->
   <div
     class="ov"
     bind:this={overlay}
@@ -485,7 +503,7 @@
 
     {#if mode === 'view' && tool === 'select'}
       {#each links as link, i (i)}
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <!-- svelte-ignore a11y_click_events_have_key_events (pointer-only hit area over a PDF link; links have no keyboard path in this release) -->
         <div
           class="linkhit"
           style={css(link.rect)}
@@ -508,12 +526,27 @@
     {#if smart.stage === 'review'}
       {#each smart.suggestions.filter((s) => s.page === page && s.accepted && s.value !== '' && s.kind === 'detected') as s (s.ref)}
         {#if s.fieldType === 'checkbox'}
-          <div class="preview" style="{css(s.rect)};font-size:{Math.min(11, s.rect.height * 0.7) * zoom}px;line-height:{vr(s.rect).height}px;padding-left:2px">✓</div>
+          <div
+            class="preview"
+            style="{css(s.rect)};font-size:{Math.min(11, s.rect.height * 0.7) * zoom}px;line-height:{vr(
+              s.rect,
+            ).height}px;padding-left:2px"
+          >
+            ✓
+          </div>
         {:else}
           <!-- The text stands on the same baseline the created field will give it (core field-geometry), so preview and result match. -->
           {@const fs = detectedFontSize(s.rect.height)}
-          {@const base = vr({ x: s.rect.x, y: textBaseline(s.rect, s.candidate.area?.lineY, fs, app.settings.textBaselineOffset), width: s.rect.width, height: 0 })}
-          <svg class="preview" aria-hidden="true" style="left:{base.x}px;top:{base.y}px;width:{vr(s.rect).width}px;height:1px;overflow:visible"
+          {@const base = vr({
+            x: s.rect.x,
+            y: textBaseline(s.rect, s.candidate.area?.lineY, fs, app.settings.textBaselineOffset),
+            width: s.rect.width,
+            height: 0,
+          })}
+          <svg
+            class="preview"
+            aria-hidden="true"
+            style="left:{base.x}px;top:{base.y}px;width:{vr(s.rect).width}px;height:1px;overflow:visible"
             ><text x="2" y="0" font-size={fs * zoom}>{s.value}</text></svg
           >
         {/if}
@@ -567,13 +600,16 @@
             aria-expanded={suggest?.id === f.id ? true : undefined}
             aria-controls={suggest?.id === f.id ? `sugg-${f.id}` : undefined}
             aria-autocomplete={suggest?.id === f.id ? 'list' : undefined}
-            aria-activedescendant={suggest?.id === f.id && activeSuggestion >= 0 ? `sugg-${f.id}-${activeSuggestion}` : undefined}
+            aria-activedescendant={suggest?.id === f.id && activeSuggestion >= 0
+              ? `sugg-${f.id}-${activeSuggestion}`
+              : undefined}
             onkeydown={(e) => {
               const open = suggest?.id === f.id ? suggest.items : null;
               if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
                 e.preventDefault();
                 const n = open.length;
-                activeSuggestion = e.key === 'ArrowDown' ? (activeSuggestion + 1) % n : (activeSuggestion - 1 + n) % n;
+                activeSuggestion =
+                  e.key === 'ArrowDown' ? (activeSuggestion + 1) % n : (activeSuggestion - 1 + n) % n;
               } else if (open && e.key === 'Enter' && activeSuggestion >= 0) {
                 e.preventDefault();
                 // Commit the choice once: browsers differ on whether leaving the field then fires "change".
@@ -716,27 +752,54 @@
         {#each f.widgets as w, wi (wi)}
           {#if w.page === page}
             {@const sel = author.selected?.id === f.id && author.selected.widget === wi}
-            {@const live = fieldDrag && fieldDrag.id === f.id && fieldDrag.widget === wi ? fieldDrag.cur : w.rect}
-            <div class="afld" class:sel data-field={f.id} data-widget={wi} style={css(live)} role="button" tabindex="0" title={f.label ?? f.name}
+            {@const live =
+              fieldDrag && fieldDrag.id === f.id && fieldDrag.widget === wi ? fieldDrag.cur : w.rect}
+            <div
+              class="afld"
+              class:sel
+              data-field={f.id}
+              data-widget={wi}
+              style={css(live)}
+              role="button"
+              tabindex="0"
+              title={f.label ?? f.name}
               aria-label={`${f.name}${f.type === 'radio' ? ` (${w.exportValue})` : ''}`}
               onkeydown={(e) => {
                 if (e.key === 'Delete' || e.key === 'Backspace') (e.preventDefault(), void author.remove());
-                else if (e.key.startsWith('Arrow')) (e.preventDefault(), void author.nudge(e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0, e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0, e.shiftKey));
-              }}>
+                else if (e.key.startsWith('Arrow'))
+                  (e.preventDefault(),
+                    void author.nudge(
+                      e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0,
+                      e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0,
+                      e.shiftKey,
+                    ));
+              }}
+            >
               <span class="atag">{f.name}</span>
               {#if sel}
-                {#each ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as h (h)}<b class="ah {h}" data-h={h}></b>{/each}
+                {#each ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as h (h)}<b class="ah {h}" data-h={h}
+                  ></b>{/each}
               {/if}
             </div>
           {/if}
         {/each}
       {/each}
       {#each author.proposals.filter((p) => p.page === page) as p (p.id)}
-        <button class="aprop" class:off={!p.accepted} style={css(p.rect)} aria-pressed={p.accepted}
-          aria-label={`${p.label ?? p.type}`} onpointerdown={(e) => e.stopPropagation()}
-          onclick={() => author.toggleProposal(p.id, !p.accepted)}><span class="atag">{p.label ?? p.type}</span></button>
+        <button
+          class="aprop"
+          class:off={!p.accepted}
+          style={css(p.rect)}
+          aria-pressed={p.accepted}
+          aria-label={`${p.label ?? p.type}`}
+          onpointerdown={(e) => e.stopPropagation()}
+          onclick={() => author.toggleProposal(p.id, !p.accepted)}
+          ><span class="atag">{p.label ?? p.type}</span></button
+        >
       {/each}
-      {#if authorDraft}<div class="draft" style={css(rectFromPoints(authorDraft.a, authorDraft.b))}></div>{/if}
+      {#if authorDraft}<div
+          class="draft"
+          style={css(rectFromPoints(authorDraft.a, authorDraft.b))}
+        ></div>{/if}
     {/if}
     {#if draft}
       {#if draft.tool === 'line' || draft.tool === 'arrow' || draft.tool === 'polyline'}
@@ -745,7 +808,7 @@
           ><polyline
             points={pts.map((p) => `${p.x},${p.y}`).join(' ')}
             fill="none"
-            stroke="#d32f2f"
+            stroke="var(--color-danger)"
             stroke-width="2"
             stroke-dasharray="5 4"
           /></svg
@@ -765,112 +828,7 @@
       </div>
     {/if}
 
-    {#if tool === 'edit-text' && !edit}
-      {#if hover}
-        {@const r = vr(hover.line.rect)}
-        <div
-          class="lineh"
-          class:blocked={!!hover.blocked}
-          style="left:{r.x}px;top:{r.y}px;width:{r.width}px;height:{r.height}px"
-        ></div>
-        <div
-          class="fl fbadge"
-          style="left:{r.x}px;top:{Math.max(
-            0,
-            r.y - 28,
-          )}px;background:var(--color-surface);color:var(--color-fg-2);border-color:var(--color-border);pointer-events:none"
-        >
-          <Icon name={hover.blocked ? 'lock' : 'type'} /><span
-            >{hover.blocked
-              ? tm(hover.blocked)
-              : `${hover.fontName} ${Math.round(hover.fontSize * 10) / 10} pt`}</span
-          >
-        </div>
-      {/if}
-    {/if}
-    {#if edit}
-      {@const r = vr(edit.line.line.rect)}
-      <input
-        class="inl"
-        type="text"
-        aria-label={t('tool.editText')}
-        style="left:{r.x}px;top:{r.y}px;width:{Math.max(
-          r.width + 40,
-          editValue.length * edit.line.fontSize * zoom * 0.6,
-        )}px;height:{r.height}px;font-size:{edit.line.fontSize *
-          zoom}px;line-height:{r.height}px;font-family:{fontCss(
-          edit.line.fontName,
-        )};font-weight:{/bold/i.test(edit.line.fontName) ? 700 : 400}"
-        bind:value={editValue}
-        use:focusAt={edit.caret}
-        onkeydown={(e) => {
-          e.stopPropagation();
-          if (e.key === 'Enter') void tools.commitInlineEdit(editValue);
-          else if (e.key === 'Escape') tools.cancel();
-        }}
-        onblur={() => tools.inlineEdit && void tools.commitInlineEdit(editValue)}
-      />
-      <div
-        class="fl fbadge"
-        style="left:{r.x}px;top:{Math.max(
-          0,
-          r.y - 30,
-        )}px;background:var(--color-surface);color:var(--color-fg-2);border-color:var(--color-border)"
-      >
-        <Icon name="type" /><span>{edit.badge.text}</span>
-      </div>
-    {/if}
-    {#if notice}
-      {@const r = vr(
-        notice.rect ??
-          lines.find((l) => l.text === notice.result.text)?.line.rect ?? {
-            x: 40,
-            y: 40,
-            width: 10,
-            height: 10,
-          },
-      )}
-      <div class="fl fbadge" role="status" style="left:{Math.max(4, r.x)}px;top:{Math.max(0, r.y - 30)}px">
-        <Icon name="triangle-alert" /><span
-          >{notice.kind === 'substituted'
-            ? `${notice.result.font.kind === 'substituted' ? notice.result.font.from : ''} → ${notice.result.font.kind === 'substituted' ? notice.result.font.to : ''}`
-            : tm(notice.message)}</span
-        >
-        {#if notice.kind === 'substituted'}<button class="link" use:tip={t('edit.fontSubstitutedWhy')}
-            >{t('action.why')}</button
-          >{/if}
-        {#if notice.kind === 'overflow' && notice.result.shrinkFactor}<button
-            class="link"
-            onclick={() => tools.shrinkToFit()}>{t('edit.shrink')}</button
-          >{/if}
-        <button class="link" onclick={() => ((tools.notice = null), tools.changed.emit())}
-          >{notice.kind === 'overflow' ? t('edit.keep') : t('action.dismiss')}</button
-        >
-      </div>
-    {/if}
-    {#if typing}
-      {@const r = vr(typing.rect)}
-      <textarea
-        class="typing"
-        aria-label={t('ui.typeHere')}
-        placeholder={t('ui.typeHere')}
-        style="left:{r.x}px;top:{r.y}px;width:{Math.max(
-          r.width,
-          120,
-        )}px;min-height:{r.height}px;font-size:{typing.fontSize * zoom}px;font-family:{fontCss(
-          tools.options.fontFamily === 'serif' ? 'Serif' : tools.options.fontFamily === 'mono' ? 'Mono' : '',
-        )};color:{typing.kind === 'cover' ? '#111' : colorToHex(tools.options.textColor)}"
-        rows={typing.kind === 'cover' ? 1 : 2}
-        bind:value={typed}
-        use:autofocus
-        onkeydown={(e) => {
-          e.stopPropagation();
-          if (e.key === 'Escape') tools.cancel();
-          else if (e.key === 'Enter' && (typing.kind !== 'textbox' || e.ctrlKey || e.metaKey))
-            (e.preventDefault(), void tools.commitTyping(typed));
-        }}
-        onblur={() => tools.typing && void tools.commitTyping(typed)}></textarea>
-    {/if}
+    <PageTextEdit {tools} {tool} {zoom} {vr} {hover} {edit} {notice} {typing} {lines} />
 
     {#if selBounds && sel.kind === 'text' && !down}
       <div
