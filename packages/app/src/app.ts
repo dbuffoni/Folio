@@ -10,7 +10,7 @@ import {
   type SettingsKey,
 } from '@folio/core';
 import type { RecentFile } from '@folio/db';
-import type { FileRef, HiddenDataOptions, HiddenDataReport, PageIndex, PdfDocument } from '@folio/ports';
+import type { FileRef, OpenIntent, HiddenDataOptions, HiddenDataReport, PageIndex, PdfDocument } from '@folio/ports';
 import { RecoveryScheduler, defaultOcrLanguages, isImageName, type Ticker } from '@folio/services';
 import type { Prompts, Toast, ToastKind } from './prompts.ts';
 import type { Services } from './services.ts';
@@ -52,6 +52,8 @@ const ACTIVITY_PAUSE_MS = 1500;
 
 export class AppModel {
   readonly changed = new Emitter<void>();
+  /** The OS verb "Auto-fill with Folio" opened this document; the UI starts Auto-fill on it (review still required). */
+  readonly autoFillRequested = new Emitter<DocumentSession>();
   sessions: DocumentSession[] = [];
   /** Null = the home screen is showing. */
   activeId: string | null = null;
@@ -108,7 +110,7 @@ export class AppModel {
   async start(): Promise<void> {
     await this.services.init();
     const { files, window } = this.services.platform;
-    this.offExternal = files.onExternalOpen((refs) => void this.openRefs(refs));
+    this.offExternal = files.onExternalOpen((refs, intent) => void this.openExternal(refs, intent));
     this.offClose = window.onCloseRequested(() => this.confirmQuit());
     this.scheduler.start(this.settings.recoveryIntervalSec);
     this.emit();
@@ -398,6 +400,16 @@ export class AppModel {
   async openDialog(): Promise<DocumentSession[]> {
     const refs = await this.services.platform.files.pickOpen({ multiple: true, accept: ['pdf'] });
     return this.openRefs(refs);
+  }
+
+  /** Files handed over by the OS. With the `autofill` intent the first document is also announced for Auto-fill. */
+  async openExternal(refs: FileRef[], intent?: OpenIntent): Promise<DocumentSession[]> {
+    const opened = await this.openRefs(refs);
+    if (intent === 'autofill') {
+      const target = this.active ?? opened[0];
+      if (target) this.autoFillRequested.emit(target);
+    }
+    return opened;
   }
 
   /** Dialog results, drops, CLI arguments and "Open with" all end here. Images open as a new PDF. */

@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { FolioError, IoError, NetworkError, type ErrorCode } from '@folio/core';
-import type { AppStorage, BinaryTransport, Database, Downloader, FileKind, FileRef, FileService, WriteResult, HttpClient, HttpRequest, HttpResponse, Platform, SecretStore, Shell, Unsubscribe, WindowService } from '@folio/ports';
+import type { AppStorage, BinaryTransport, Database, Downloader, FileKind, FileRef, FileService, OpenIntent, WriteResult, HttpClient, HttpRequest, HttpResponse, Platform, SecretStore, Shell, Unsubscribe, WindowService } from '@folio/ports';
 import { BrowserClipboard, CanvasImageCodec, IframePrinting, RingLogger, SystemClock, WebCryptoService } from './common.ts';
 
 /** Rust errors arrive as `{ code, message }`; turn them into the typed errors the app understands. */
@@ -35,14 +35,16 @@ class TauriDownloader implements Downloader {
 
 class TauriFileService implements FileService {
   readonly capabilities = { nativePaths: true, watch: false, writeInPlace: true, reveal: true };
-  private listeners = new Set<(refs: FileRef[]) => void>();
+  private listeners = new Set<(refs: FileRef[], intent?: OpenIntent) => void>();
   constructor() {
-    const emit = (refs: FileRef[]): void => {
-      for (const l of this.listeners) l(refs);
+    const emit = (refs: FileRef[], intent?: OpenIntent): void => {
+      for (const l of this.listeners) l(refs, intent);
     };
     // Second-instance launches and drops are granted in Rust, then announced here.
     void listen<FileRef[]>('folio://open', (e) => emit(e.payload));
     void listen<FileRef[]>('folio://drop', (e) => emit(e.payload));
+    // The "Auto-fill with Folio" verb of a second launch.
+    void listen<FileRef[]>('folio://autofill', (e) => emit(e.payload, 'autofill'));
   }
   pickOpen(opts: { multiple?: boolean; accept: FileKind[] }): Promise<FileRef[]> {
     return call('pick_open', { multiple: !!opts.multiple, accept: opts.accept });
@@ -76,10 +78,14 @@ class TauriFileService implements FileService {
   async reveal(ref: FileRef): Promise<void> {
     await call('reveal_in_folder', { path: ref.path });
   }
-  onExternalOpen(cb: (refs: FileRef[]) => void): Unsubscribe {
+  onExternalOpen(cb: (refs: FileRef[], intent?: OpenIntent) => void): Unsubscribe {
     this.listeners.add(cb);
-    // Files given on the command line or by "Open with" before the UI was ready.
-    void call<FileRef[]>('take_pending_open_paths').then((refs) => refs.length && cb(refs));
+    // Files given on the command line or by "Open with" before the UI was ready, and the verb that sent them.
+    void (async () => {
+      const refs = await call<FileRef[]>('take_pending_open_paths');
+      const intent = await call<OpenIntent | null>('take_pending_intent');
+      if (refs.length) cb(refs, intent ?? undefined);
+    })();
     return () => this.listeners.delete(cb);
   }
   /** Recent files: true when a path granted in an earlier session still exists. */

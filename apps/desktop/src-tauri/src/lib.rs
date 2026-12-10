@@ -5,6 +5,7 @@ mod db;
 mod error;
 mod files;
 mod http;
+mod quick_action;
 mod scope;
 mod secrets;
 mod storage;
@@ -20,6 +21,21 @@ use crate::scope::Scope;
 /// Files handed over by the OS before the frontend was ready (CLI arguments, "Open with").
 #[derive(Default)]
 struct PendingOpen(Mutex<Vec<files::FileRef>>, std::sync::atomic::AtomicBool);
+
+/// Set when the launch came from the "Auto-fill with Folio" verb and the frontend has not asked yet.
+#[derive(Default)]
+struct PendingIntent(Mutex<Option<&'static str>>);
+
+/// The flag the file-manager verb "Auto-fill with Folio" passes before the file path.
+pub const AUTOFILL_FLAG: &str = "--autofill";
+
+/// `Some("autofill")` when the launch arguments ask for Auto-fill on the given files.
+pub fn intent_from_args(args: &[String]) -> Option<&'static str> {
+    args.iter()
+        .skip(1)
+        .any(|a| a == AUTOFILL_FLAG)
+        .then_some("autofill")
+}
 
 /// `file:///C:/x.pdf` → `C:/x.pdf` on Windows, `file:///x.pdf` → `/x.pdf` elsewhere.
 fn path_from_uri(arg: &str) -> &str {
@@ -254,6 +270,12 @@ fn app_info(app: AppHandle) -> AppInfo {
     }
 }
 
+/// The verb the launch asked for, once ("autofill"); the frontend asks right after the pending files.
+#[tauri::command]
+fn take_pending_intent(pending: State<'_, PendingIntent>) -> Option<&'static str> {
+    pending.0.lock().unwrap().take()
+}
+
 #[tauri::command]
 fn take_pending_open_paths(pending: State<'_, PendingOpen>) -> Vec<files::FileRef> {
     // From here on the frontend is listening, so later files are emitted instead of queued.
@@ -286,7 +308,13 @@ pub fn run() {
             // A second launch forwards its files to the running window.
             let refs = accept_paths(app, paths_from_args(&args, Some(&cwd)));
             if !refs.is_empty() {
-                let _ = app.emit("folio://open", refs);
+                // A second launch from the "Auto-fill with Folio" verb announces the intent with its files.
+                let event = if intent_from_args(&args).is_some() {
+                    "folio://autofill"
+                } else {
+                    "folio://open"
+                };
+                let _ = app.emit(event, refs);
             }
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_focus();
@@ -320,7 +348,21 @@ pub fn run() {
                 .ok()
                 .map(|p| p.to_string_lossy().to_string());
             let refs = accept_paths(app.handle(), paths_from_args(&args, cwd.as_deref()));
+            let intent = if refs.is_empty() {
+                None
+            } else {
+                intent_from_args(&args)
+            };
+            app.manage(PendingIntent(Mutex::new(intent)));
             app.manage(PendingOpen(Mutex::new(refs), Default::default()));
+            // macOS: offer "Auto-fill with Folio" as a Finder Quick Action (per user, idempotent).
+            #[cfg(target_os = "macos")]
+            if let Some(home) = std::env::var_os("HOME") {
+                let services = PathBuf::from(home).join("Library/Services");
+                if let Err(e) = quick_action::install(&services) {
+                    log::warn!("Quick Action not installed: {e}");
+                }
+            }
             place_window(app.handle());
             Ok(())
         })
@@ -337,6 +379,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             take_pending_open_paths,
+            take_pending_intent,
             wipe_app_data,
             exit_app,
             files::read_file,
@@ -413,6 +456,29 @@ mod tests {
         let got = paths_from_args(&args, Some(&dir.path().to_string_lossy()));
         assert_eq!(got, vec![a.clone(), a.clone(), a]);
         assert!(paths_from_args(&["folio".to_string()], None).is_empty());
+    }
+
+    #[test]
+    fn autofill_flag_is_an_intent_and_not_a_path() {
+        let plain = vec!["folio".to_string(), "a.pdf".to_string()];
+        let verb = vec![
+            "folio".to_string(),
+            "--autofill".to_string(),
+            "a.pdf".to_string(),
+        ];
+        assert_eq!(intent_from_args(&plain), None);
+        assert_eq!(intent_from_args(&verb), Some("autofill"));
+        // The binary name itself is never read as the flag, and the flag is never taken for a document.
+        assert_eq!(intent_from_args(&["--autofill".to_string()]), None);
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.pdf");
+        std::fs::write(&a, b"x").unwrap();
+        let args = vec![
+            "folio".to_string(),
+            "--autofill".to_string(),
+            a.to_string_lossy().to_string(),
+        ];
+        assert_eq!(paths_from_args(&args, None), vec![a]);
     }
 
     fn work(w: f64, h: f64) -> Rect {

@@ -1,6 +1,9 @@
 export type Unsubscribe = () => void;
 export type FileKind = 'pdf' | 'image' | 'json' | 'zip' | 'csv' | 'pkcs12' | 'certificate' | 'any';
 
+/** What a file-manager verb asks Folio to do with the files it opens. */
+export type OpenIntent = 'autofill';
+
 export interface FileRef {
   id: string;
   name: string;
@@ -31,7 +34,8 @@ export interface FileService {
   /** Folder containing the file, when the platform can know it. */
   parentOf(ref: FileRef): Promise<FileRef | null>;
   reveal?(ref: FileRef): Promise<void>;
-  onExternalOpen(cb: (refs: FileRef[]) => void): Unsubscribe; // CLI args, file association, drag and drop
+  /** CLI args, file association, drag and drop. `intent` says what the OS verb asked for beyond opening ("Auto-fill with Folio"). */
+  onExternalOpen(cb: (refs: FileRef[], intent?: OpenIntent) => void): Unsubscribe;
   watch?(ref: FileRef, cb: () => void): Unsubscribe;
   /** Desktop only: true when a path granted in an earlier session still exists (recent files). */
   pathExists?(path: string): Promise<boolean>;

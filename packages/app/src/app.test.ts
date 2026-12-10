@@ -59,6 +59,23 @@ describe('opening files', () => {
     expect(img).toMatchObject({ name: 'one.pdf', pageCount: 2, dirty: true, ref: undefined });
   });
 
+  it('"Auto-fill with Folio" opens the file and announces it for Auto-fill; plain "Open with" does not @FR-APP-20', async () => {
+    const t = await createTestApp();
+    await t.put('/docs/a.pdf', 'text');
+    await t.put('/docs/b.pdf', 'invoice');
+    const requested: string[] = [];
+    void t.app.autoFillRequested.on((s) => void requested.push(s.name));
+    t.files.emitExternalOpen(['/docs/a.pdf']);
+    await settle();
+    await settle();
+    expect(requested).toEqual([]);
+    t.files.emitExternalOpen(['/docs/b.pdf'], 'autofill');
+    await settle();
+    await settle();
+    expect(requested).toEqual(['b.pdf']);
+    expect(t.app.active!.name).toBe('b.pdf');
+  });
+
   it('asks for the password until it is right or the user gives up; never keeps it @FR-APP-12', async () => {
     const t = await createTestApp();
     await t.put('/docs/secret.pdf', 'encrypted');

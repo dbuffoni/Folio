@@ -168,6 +168,11 @@ export async function start(): Promise<void> {
     services = bridge(rawServices);
     app = live(rawApp);
     sign = live(rawSign);
+    // "Auto-fill with Folio" from the file manager: same entry point and same review as the toolbar button.
+    rawApp.autoFillRequested.on((session) => {
+      if (!ui.inspectorOpen) ui.toggleInspector();
+      void models(session).smart.start('toolbar');
+    });
     await app.start();
     await sign.load();
     ui.sidebarOpen = app.settings.sidebar.open && window.innerWidth >= 820;
