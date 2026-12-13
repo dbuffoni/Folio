@@ -62,6 +62,7 @@
       c('save-all', 'cmd.saveAs', 'file.saveAs', true),
       c('copy', 'cmd.exportCopy', 'file.exportCopy', true),
       { kind: 'sep' },
+      { kind: 'head', label: t('menu.tools') },
       c('files', 'cmd.merge', 'task.merge'),
       c('scissors', 'cmd.split', 'task.split', true),
       c('images', 'cmd.imagesToPdf', 'task.images'),

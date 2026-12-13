@@ -1,21 +1,24 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   dateMenu,
-  digitalMenu,
-  fillMoreMenu,
+  addMenu,
+  extractMenu,
+  finishMenu,
+  imageMenu,
   insertMenu,
+  markupMenu,
   layoutMenu,
   saveMenu,
   shapeMenu,
   signMenu,
   stampMenu,
-  type FillMoreHost,
+  type FillMenuHost,
   type MenuEntry,
 } from './toolbar-menus.ts';
 
-function host(over: Partial<FillMoreHost> = {}): FillMoreHost & { calls: string[] } {
+function host(over: Partial<FillMenuHost> = {}): FillMenuHost & { calls: string[] } {
   const calls: string[] = [];
-  const h: FillMoreHost = {
+  const h: FillMenuHost = {
     t: (k) => k,
     chord: (s) => (s ? `<${s}>` : undefined),
     view: () => ({ layout: 'continuous', theme: 'normal' }),
@@ -41,7 +44,6 @@ function host(over: Partial<FillMoreHost> = {}): FillMoreHost & { calls: string[
     canFlatten: () => true,
     addImage: () => calls.push('image'),
     flattenForm: () => calls.push('flatten'),
-    editForm: () => calls.push('editForm'),
     ...over,
   };
   return Object.assign(h, { calls });
@@ -77,7 +79,40 @@ describe('toolbar menu view-models @NFR-13', () => {
   it('inserts blank pages before, after or through the dialog, or from a file', () => {
     const h = host();
     items(insertMenu(h)).forEach((e) => e.run());
-    expect(h.calls).toEqual(['blank:before', 'blank:after', 'dialog:insertBlank', 'run:pages.insertFile']);
+    expect(h.calls).toEqual([
+      'blank:before',
+      'blank:after',
+      'dialog:insertBlank',
+      'run:pages.insertFile',
+      'run:pages.replace',
+    ]);
+  });
+
+  it('extracts pages to a new file or splits the document from one menu', () => {
+    const h = host();
+    items(extractMenu(h)).forEach((e) => e.run());
+    expect(h.calls).toEqual(['run:pages.extract', 'run:task.split']);
+  });
+
+  it('puts the four text markers behind one menu and checks the active one', () => {
+    const h = { ...host(), activeTool: () => 'underline' as const };
+    const m = items(markupMenu(h));
+    expect(m.map((e) => e.label)).toEqual(['tool.highlight', 'tool.underline', 'tool.strikeout', 'tool.squiggly']);
+    expect(m.filter((e) => e.checked).map((e) => e.label)).toEqual(['tool.underline']);
+    expect(m[0]!.shortcut).toBe('<Alt+H>');
+    m[2]!.run();
+    expect(h.calls).toEqual(['tool:strikeout']);
+  });
+
+  it('adds an image or replaces the selected one from the Edit image menu', () => {
+    const add = vi.fn();
+    const rep = vi.fn();
+    const none = items(imageMenu({ ...host(), addImage: add, replaceImage: rep, imageSelected: () => false }));
+    expect(none[1]!.disabled).toBe(true);
+    const sel = items(imageMenu({ ...host(), addImage: add, replaceImage: rep, imageSelected: () => true }));
+    sel.forEach((e) => e.run());
+    expect(add).toHaveBeenCalledOnce();
+    expect(rep).toHaveBeenCalledOnce();
   });
 
   it('offers saved signatures, says when there are none, and opens the creation dialog @FR-STM-01', () => {
@@ -119,41 +154,39 @@ describe('toolbar menu view-models @NFR-13', () => {
     expect(h.calls).toEqual(['dialog:stampEditor']);
   });
 
-  it('keeps certificate signing apart from placing a signature image', () => {
-    const h = host();
-    items(digitalMenu(h)).forEach((e) => e.run());
-    expect(h.calls).toEqual(['run:sign.digital', 'run:sign.verify']);
-  });
 
-  it('puts Save first with its shortcut, then Save As and the exports', () => {
+  it('keeps Save to the save family and printing; tasks live in the main menu @NFR-11', () => {
     const h = host();
     const m = items(saveMenu(h));
     expect(m[0]).toMatchObject({ label: 'cmd.save', shortcut: '<Mod+S>' });
     expect(m[1]).toMatchObject({ label: 'cmd.saveAs', shortcut: '<Mod+Shift+S>' });
-    m.find((e) => e.label === 'cmd.compress')!.run();
-    expect(h.calls).toEqual(['run:export.compress']);
+    expect(m.map((e) => e.label)).toEqual([
+      'cmd.save',
+      'cmd.saveAs',
+      'cmd.exportCopy',
+      'cmd.flattenedCopy',
+      'cmd.print',
+    ]);
+    m.at(-1)!.run();
+    expect(h.calls).toEqual(['run:file.print']);
   });
 
-  it('collects the lower-priority Fill & Sign groups in the More menu, with the active mark checked and flatten off without fields @NFR-11', () => {
-    const h = host({ activeTool: () => 'check', canFlatten: () => false });
-    const m = items(fillMoreMenu(h));
-    expect(m.find((e) => e.label === 'tool.check')!.checked).toBe(true);
-    expect(m.find((e) => e.label === 'tool.flattenForm')!.disabled).toBe(true);
+  it('adds marks, image and stamps from one Add menu, with the active mark checked @NFR-11', () => {
     const spy = vi.fn();
-    h.addImage = spy;
+    const h = host({ activeTool: () => 'check', addImage: spy });
+    const m = items(addMenu(h));
+    expect(m.filter((e) => e.checked).map((e) => e.label)).toEqual(['tool.check']);
     m.find((e) => e.label === 'tool.image')!.run();
-    m.find((e) => e.label === 'author.editForm')!.run();
     expect(spy).toHaveBeenCalledOnce();
-    expect(h.calls).toEqual(['editForm']);
+    expect(addMenu(h).some((e) => e.kind === 'custom' && e.id === 'approved')).toBe(true);
   });
-});
 
-describe('menu shortcut hints @NFR-11', () => {
-  it('shows the registry shortcut of a command whenever the menu entry does not state one', () => {
-    const h = host({ commandChord: (id) => (id === 'export.images' ? '<Alt+I>' : undefined) });
-    const m = items(saveMenu(h));
-    expect(m.find((e) => e.label === 'cmd.exportImages')!.shortcut).toBe('<Alt+I>');
-    expect(m.find((e) => e.label === 'cmd.compress')!.shortcut).toBeUndefined();
-    expect(m[0]!.shortcut).toBe('<Mod+S>'); // an explicit chord wins
+  it('finishes with flatten (off without fields), then certificate signing and its check', () => {
+    const h = host({ canFlatten: () => false });
+    const m = items(finishMenu(h));
+    expect(m.map((e) => e.label)).toEqual(['tool.flattenForm', 'cmd.digitalSign', 'cmd.verifySignatures']);
+    expect(m[0]!.disabled).toBe(true);
+    m.slice(1).forEach((e) => e.run());
+    expect(h.calls).toEqual(['run:sign.digital', 'run:sign.verify']);
   });
 });

@@ -102,6 +102,44 @@ export function insertMenu(h: ToolbarMenuHost): MenuEntry[] {
     { icon: 'file-plus', label: h.t('ui.blankAfter'), run: () => h.insertBlank('after') },
     { icon: 'file-plus', label: h.t('cmd.insertBlank'), run: () => h.openDialog('insertBlank') },
     { icon: 'file-input', label: h.t('ui.fromFile'), run: () => h.run('pages.insertFile') },
+    { kind: 'sep' },
+    { icon: 'replace', label: h.t('tool.replace'), run: () => h.run('pages.replace') },
+  ];
+}
+
+/** Organise: pull pages out of the document, to a new file or into several (card: toolbars of the other modes). */
+export function extractMenu(h: ToolbarMenuHost): MenuEntry[] {
+  return [
+    { icon: 'file-output', label: h.t('tool.extract'), run: () => h.run('pages.extract') },
+    { icon: 'scissors', label: h.t('tool.split'), run: () => h.run('task.split') },
+  ];
+}
+
+export const MARKUP_TOOLS: ToolId[] = ['highlight', 'underline', 'strikeout', 'squiggly'];
+
+/** Annotate: the four text markers behind one button; the active one is checked. */
+export function markupMenu(h: ToolbarMenuHost & { activeTool(): ToolId }): MenuEntry[] {
+  const active = h.activeTool();
+  const m = (id: ToolId, icon: string, key: string, shortcut?: string): MenuEntry => ({
+    icon,
+    label: h.t(key),
+    shortcut: h.chord(shortcut),
+    checked: active === id,
+    run: () => h.pickTool(id),
+  });
+  return [
+    m('highlight', 'highlighter', 'tool.highlight', 'Alt+H'),
+    m('underline', 'underline', 'tool.underline'),
+    m('strikeout', 'strikethrough', 'tool.strikeout'),
+    m('squiggly', 'spline', 'tool.squiggly'),
+  ];
+}
+
+/** Edit: images behind one button. Replace needs an image selected. */
+export function imageMenu(h: ToolbarMenuHost & { addImage(): void; replaceImage(): void; imageSelected(): boolean }): MenuEntry[] {
+  return [
+    { icon: 'image-plus', label: h.t('tool.addImage'), run: () => h.addImage() },
+    { icon: 'replace', label: h.t('tool.replaceImage'), disabled: !h.imageSelected(), run: () => h.replaceImage() },
   ];
 }
 
@@ -169,7 +207,7 @@ export function stampMenu(h: ToolbarMenuHost): MenuEntry[] {
   ];
 }
 
-/** The ▾ next to Save: the save family and the one-off exports and tasks. */
+/** The ▾ next to Save: only the save family and printing. Tasks and one-off exports live in the main menu (Tools). */
 export function saveMenu(h: ToolbarMenuHost): MenuEntry[] {
   const c = (icon: string, key: string, id: string, shortcut?: string): MenuEntry => ({
     icon,
@@ -183,30 +221,23 @@ export function saveMenu(h: ToolbarMenuHost): MenuEntry[] {
     c('copy', 'cmd.exportCopy', 'file.exportCopy'),
     c('file-output', 'cmd.flattenedCopy', 'export.flattenedCopy'),
     { kind: 'sep' },
-    c('file-image', 'cmd.exportImages', 'export.images'),
-    c('scan-text', 'cmd.ocr.open', 'task.ocr'),
-    c('table', 'cmd.tableWholePage', 'task.tableWhole'),
-    c('file-down', 'cmd.compress', 'export.compress'),
-    c('badge-check', 'cmd.digitalSign', 'sign.digital'),
-    c('shield-check', 'cmd.verifySignatures', 'sign.verify'),
-    c('info', 'cmd.properties', 'file.properties'),
+    c('printer', 'cmd.print', 'file.print'),
   ];
 }
 
-/** What the Fill & Sign "More" menu needs beyond the shared host (state the groups depend on). */
-export interface FillMoreHost extends ToolbarMenuHost {
+/** What the Fill & Sign Add and Finish menus need beyond the shared host. */
+export interface FillMenuHost extends ToolbarMenuHost {
   activeTool(): ToolId;
   canFlatten(): boolean;
   addImage(): void;
   flattenForm(): void;
-  editForm(): void;
 }
 
 /**
- * Fill & Sign groups that give way to a "More" menu when the window is narrow (card 185): the flat-PDF marks,
- * the image, finishing and editing the form. Fill and Sign, the two things people come for, stay on the bar.
+ * Fill & Sign "Add": everything the user puts on the sheet besides a signature and the date. Text covers the
+ * printed line and types over it; the stamps follow the marks (decided 2026-12-13).
  */
-export function fillMoreMenu(h: FillMoreHost): MenuEntry[] {
+export function addMenu(h: FillMenuHost): MenuEntry[] {
   const active = h.activeTool();
   const mark = (id: ToolId, icon: string, key: string): MenuEntry => ({
     icon,
@@ -215,17 +246,21 @@ export function fillMoreMenu(h: FillMoreHost): MenuEntry[] {
     run: () => h.pickTool(id),
   });
   return [
-    { kind: 'head', label: h.t('fill.group.mark') },
     mark('cover-type', 'type', 'tool.coverType'),
     mark('check', 'check', 'tool.check'),
     mark('cross', 'x', 'tool.cross'),
-    { kind: 'sep' },
     { icon: 'image', label: h.t('tool.image'), run: () => h.addImage() },
-    { kind: 'head', label: h.t('fill.group.finish') },
+    { kind: 'sep' },
+    ...stampMenu(h),
+  ];
+}
+
+/** Fill & Sign "Finish": the steps that change the file for good, then the certificate steps. */
+export function finishMenu(h: FillMenuHost): MenuEntry[] {
+  return [
     { icon: 'layers', label: h.t('tool.flattenForm'), disabled: !h.canFlatten(), run: () => h.flattenForm() },
+    { kind: 'sep' },
     { icon: 'badge-check', label: h.t('cmd.digitalSign'), run: () => h.run('sign.digital') },
     { icon: 'shield-check', label: h.t('cmd.verifySignatures'), run: () => h.run('sign.verify') },
-    { kind: 'sep' },
-    { icon: 'pencil-ruler', label: h.t('author.editForm'), run: () => h.editForm() },
   ];
 }
