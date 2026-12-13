@@ -1054,7 +1054,7 @@
  "smartfill.fallback.malformed": "The AI answer could not be used. Fields were matched on this device instead.",
  "smartfill.fallback.offline": "No connection. Fields were matched on this device instead.",
  "smartfill.fallback.rateLimited": "The AI service is busy. Fields were matched on this device instead.",
- "smartfill.fallback.scanNeedsAi": "Scanned forms need AI with the page image. You can still draw the fields by hand with Create or edit fields and fill them.",
+ "smartfill.fallback.scanNeedsAi": "Scanned forms need AI with the page image. You can still draw the fields by hand (Draw fields by hand in the Fill & Sign panel) and fill them.",
  "smartfill.fallback.server": "The AI service reported an error. Fields were matched on this device instead.",
  "smartfill.fallback.unauthorized": "The API key was rejected. Fields were matched on this device instead.",
  "smartfill.fallback.unsupported": "This model can't return structured answers. Fields were matched on this device instead.",

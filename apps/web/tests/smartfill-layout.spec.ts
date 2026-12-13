@@ -1,6 +1,6 @@
 // Smart Fill review list layout, against a simulated local server (Ollama on localhost:11434), answered by Playwright.
 import type { Page, Route } from '@playwright/test';
-import { autoFillButton, expect, mode, openPdf, test, tool } from './helpers.ts';
+import { autoFillButton, expect, mode, openPdf, test } from './helpers.ts';
 
 interface ChatBody {
   response_format?: { type: string };
