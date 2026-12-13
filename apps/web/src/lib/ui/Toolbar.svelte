@@ -6,6 +6,7 @@
     digitalMenu as digitalMenuOf,
     dateMenu as dateMenuOf,
     fillMoreMenu,
+    formDataMenu as formDataMenuOf,
     formatChord,
     insertMenu as insertMenuOf,
     layoutMenu as layoutMenuOf,
@@ -79,7 +80,13 @@
   }
   function pick(id: ToolId, e?: MouseEvent): void {
     m.tools.setTool(id, { sticky: !!e?.shiftKey });
+    // Cover & type: the cursor goes to the first detected area, so typing can start at once.
+    if (id === 'cover-type') void m.tools.focusFirstArea(session.view.page);
   }
+  // Field editing belongs to Edit: leaving that mode ends it.
+  $effect(() => {
+    if (mode !== 'edit' && m.author.active) void m.author.toggle();
+  });
   const cmd = (id: string) => registry.get(id)!;
   const enabled = (id: string): boolean => (track(), registry.isEnabled(id, commandContext()));
   /** Why a permission-gated command is off, shown on hover (FR-SEC-07). */
@@ -115,7 +122,10 @@
     canFlatten: () => m.form.fillableCount > 0,
     addImage: () => void addImage(),
     flattenForm: () => m.form.flatten(),
-    editForm: () => m.author.toggle(),
+    hasFields: () => m.form.fillableCount > 0,
+    exportForm: () => void m.form.exportJson(),
+    importForm: () => void m.form.importJson(),
+    resetForm: () => void m.form.reset(),
   };
   const layoutMenu = (): MenuItem[] => layoutMenuOf(host);
   const shapeMenu = (): MenuItem[] => shapeMenuOf(host);
@@ -126,6 +136,7 @@
   const stampMenu = (): MenuItem[] => stampMenuOf(host);
   const saveMenu = (): MenuItem[] => saveMenuOf(host);
   const moreMenu = (): MenuItem[] => fillMoreMenu(host);
+  const formDataMenu = (): MenuItem[] => formDataMenuOf(host);
 
   /** Below 1024 px the lower-priority Fill & Sign groups move into the More menu (card 185). */
   let narrow = $state(false);
@@ -230,9 +241,6 @@
       aria-haspopup="menu"><Icon name="chevron-down" /></button
     >
   </span>
-{/snippet}
-{#snippet group(label: string)}
-  <span class="glbl" aria-hidden="true">{label}</span>
 {/snippet}
 
 <div id="modebar">
@@ -358,7 +366,7 @@
         ></button>
       {/each}
     {/if}
-  {:else if mode === 'fill' && m.author.active}
+  {:else if mode === 'edit' && m.author.active}
     <button
       class="tool on"
       aria-pressed="true"
@@ -395,17 +403,8 @@
       >
     {/if}
   {:else if mode === 'fill'}
-    <div class="tgrp" role="group" aria-label={t('fill.group.fill')}>
-      {@render group(t('fill.group.fill'))}
-      {@render toolBtn('select', 'text-cursor-input', t('tool.fillForm'), 'Tab')}
-      <button
-        class="tool"
-        class:on={m.form.highlight}
-        aria-pressed={m.form.highlight}
-        onclick={() => m.form.toggleHighlight()}
-        use:tip={t('tool.highlightFields')}
-        ><Icon name="scan-line" /><span class="lbl">{t('tool.highlightFields')}</span></button
-      >
+    <div class="tgrp">
+      {@render toolBtn('select', 'text-cursor-input', t('tool.fillForm'), 'Tab', t('tool.fillFormHint'))}
       <button
         class="tool accent"
         onclick={() => (!ui.inspectorOpen && ui.toggleInspector(), void m.smart.start('toolbar'))}
@@ -417,16 +416,14 @@
     </div>
     {#if !narrow}
       <span class="vsep"></span>
-      <div class="tgrp" role="group" aria-label={t('fill.group.mark')}>
-        {@render group(t('fill.group.mark'))}
+      <div class="tgrp">
         {@render toolBtn('cover-type', 'type', t('tool.coverType'), undefined, t('tool.coverHint'))}
         {@render toolBtn('check', 'check', t('tool.check'))}
         {@render toolBtn('cross', 'x', t('tool.cross'))}
       </div>
     {/if}
     <span class="vsep"></span>
-    <div class="tgrp" role="group" aria-label={t('fill.group.sign')}>
-      {@render group(t('fill.group.sign'))}
+    <div class="tgrp">
       {@render menuBtn('signature', t('cmd.sign'), signMenu, k('Alt+G'))}
       {@render splitBtn(
         'calendar',
@@ -443,10 +440,9 @@
         >
       {/if}
     </div>
+    <span class="vsep"></span>
     {#if !narrow}
-      <span class="vsep"></span>
-      <div class="tgrp" role="group" aria-label={t('fill.group.finish')}>
-        {@render group(t('fill.group.finish'))}
+      <div class="tgrp">
         <button
           class="tool"
           disabled={m.form.fillableCount === 0}
@@ -455,9 +451,9 @@
           ><Icon name="layers" /><span class="lbl">{t('tool.flattenForm')}</span></button
         >
         {@render menuBtn('badge-check', t('tool.digitalSignature'), digitalMenu)}
+        {@render menuBtn('file-input', t('form.menu'), formDataMenu)}
       </div>
     {:else}
-      <span class="vsep"></span>
       <button
         class="tool keeplbl"
         onclick={(e) => open(e, moreMenu())}
@@ -471,11 +467,14 @@
       </button>
     {/if}
     <span class="grow"></span>
-    {#if !narrow}
-      <button class="tool" onclick={() => m.author.toggle()} use:tip={t('author.editForm')}
-        ><Icon name="pencil-ruler" /><span class="lbl">{t('author.editForm')}</span></button
-      >
-    {/if}
+    <button
+      class="tool"
+      class:on={m.form.highlight}
+      aria-pressed={m.form.highlight}
+      onclick={() => m.form.toggleHighlight()}
+      use:tip={t('tool.highlightFields')}
+      ><Icon name="scan-line" /><span class="lbl">{t('tool.highlightFields')}</span></button
+    >
   {:else}
     {@render toolBtn('select', 'mouse-pointer-2', t('tool.select'), k('Alt+V'))}
     {@render toolBtn('edit-text', 'text-cursor', t('tool.editText'), k('Alt+E'))}
@@ -493,6 +492,14 @@
       ><Icon name="replace" /><span class="lbl">{t('tool.replaceImage')}</span></button
     >
     {@render cmdBtn('edit.delete', 'trash-2')}
+    <span class="vsep"></span>
+    <button
+      class="tool"
+      aria-pressed="false"
+      onclick={() => m.author.toggle()}
+      use:tip={`${t('author.editForm')} · ${t('author.editFormHint')}`}
+      ><Icon name="pencil-ruler" /><span class="lbl">{t('author.editForm')}</span></button
+    >
     <span class="grow"></span>
     {#if tool === 'whiteout'}
       <label class="tbhint"

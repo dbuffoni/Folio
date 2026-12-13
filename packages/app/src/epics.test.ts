@@ -1,6 +1,6 @@
 // Epics E1–E7 accepted at service level (SPEC §16.9): complete user flows driven through the UI-less
 // application layer, with the produced files checked by independent tools.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FakeAiProvider } from '@folio/ai';
 import type { StampAnnotation } from '@folio/ports';
 import {
@@ -755,6 +755,46 @@ describe('Keyboard placement covers every placement tool @NFR-11', () => {
     expect(tools.typing).toMatchObject({ kind: 'cover', page: 0 });
     tools.cancel();
     expect(tools.typing).toBeNull();
+  });
+});
+
+describe('Cover & type walks the detected areas with Tab @FR-FRM-06 @FR-FRM-02', () => {
+  it('opens the first area when the tool is picked, then Tab and Shift+Tab move in reading order', async () => {
+    const t = await createTestApp();
+    const s = await t.open('flat-form', '/flat.pdf');
+    const tools = t.tools(s);
+    await t.registry.run('tool.cover-type', t.ctx());
+    await vi.waitFor(() => expect(tools.typing).toMatchObject({ kind: 'cover', auto: true }));
+    const order = (await tools.detectedAreas(0)).filter((a) => a.kind !== 'checkbox');
+    expect(order.length).toBeGreaterThan(2);
+    const first = tools.typing!.area!;
+    expect(order.some((a) => a.id === first.id)).toBe(true);
+    // The first area is the one highest on the page.
+    const top = (a: { rect: { y: number; height: number } }) => a.rect.y + a.rect.height;
+    expect(top(first)).toBe(Math.max(...order.map(top)));
+    expect(await tools.advanceTyping('Rossi', 1)).toBe(true);
+    expect(tools.typing!.area!.id).not.toBe(first.id);
+    expect((await s.doc.listAnnotations(0)).map((a) => (a as { contents?: string }).contents)).toContain('Rossi');
+    expect(await tools.advanceTyping('', -1)).toBe(true);
+    expect(tools.typing!.area!.id).toBe(first.id);
+    // Shift+Tab on the first area stays put: Tab never leaves the form.
+    expect(await tools.advanceTyping('', -1)).toBe(false);
+    expect(tools.typing!.area!.id).toBe(first.id);
+  });
+
+  it('lets a click place normally while the tool-opened editor is still empty', async () => {
+    const t = await createTestApp();
+    const s = await t.open('flat-form', '/flat.pdf');
+    const tools = t.tools(s);
+    await t.registry.run('tool.cover-type', t.ctx());
+    await vi.waitFor(() => expect(tools.typing?.auto).toBe(true));
+    tools.dropAutoTyping();
+    expect(tools.typing).toBeNull();
+    await tools.pointerDown(0, { x: 100, y: 500 });
+    expect(tools.typing).toMatchObject({ kind: 'cover', page: 0 });
+    expect(tools.typing!.auto).toBeUndefined();
+    tools.dropAutoTyping();
+    expect(tools.typing).not.toBeNull();
   });
 });
 

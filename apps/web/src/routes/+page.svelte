@@ -44,6 +44,7 @@
   const dialog = $derived(dep(v, ui.dialog));
   const m = $derived(session ? models(session) : null);
   const tablesOpen = $derived(dep(v, !!m && m.tables.open));
+  const smartOn = $derived(dep(v, !!m && m.smart.stage !== 'idle'));
   const banner = $derived(dep(v, m && session?.mode === 'fill' ? m.form.banner : null));
   let bannerOff = $state<string | null>(null);
   let ocrBannerOff = $state<string | null>(null);
@@ -153,17 +154,11 @@
           <div id="canvaswrap">
             <UpdateBanner />
             <!-- One Auto-fill button at a time: in Fill & Sign the toolbar has it, and the open side panel already lists the fields. -->
-            {#if banner && banner.kind !== 'none' && bannerOff !== session.id && !(session.mode === 'fill' && ui.inspectorOpen)}
+            {#if banner && banner.kind !== 'none' && bannerOff !== session.id && !smartOn}
               <div id="banner" role="status">
                 <Icon name="text-cursor-input" />
                 <b>{banner.kind === 'xfa' && banner.count === 0 ? t('banner.xfaOnly') : t('banner.form', { count: banner.count })}</b>
                 <span class="grow note">{banner.kind === 'xfa' ? t('banner.xfa') : t('banner.formHint')}</span>
-                {#if banner.count > 0}
-                  <button class="btn sm" aria-pressed={m.form.highlight} onclick={() => m.form.toggleHighlight()}><Icon name="scan-line" />{t('tool.highlightFields')}</button>
-                  {#if session.mode !== 'fill'}
-                    <button class="btn sm primary" onclick={() => (!ui.inspectorOpen && ui.toggleInspector(), void m.smart.start('banner'))} data-smartfill-origin="banner"><Icon name="sparkles" />{t('banner.autoFill')}</button>
-                  {/if}
-                {/if}
                 <button class="ib" onclick={() => (bannerOff = session.id)} aria-label={t('action.dismiss')}><Icon name="x" /></button>
               </div>
             {/if}
@@ -179,7 +174,8 @@
             <FindBar {session} />
             {#if session.mode === 'organise'}<Organise {session} />{:else}<Canvas {session} />{/if}
           </div>
-          {#if ui.inspectorOpen}<Inspector {session} />{/if}
+          <!-- Fill & Sign shows the panel only once Auto-fill has results to list. -->
+          {#if ui.inspectorOpen && !(session.mode === 'fill' && !smartOn)}<Inspector {session} />{/if}
         </div>
         <StatusBar {session} />
       {/key}

@@ -153,6 +153,8 @@ export interface Typing {
   fontSize: number;
   kind: 'textbox' | 'cover' | 'page-content';
   area?: DetectedArea;
+  /** Opened by the tool itself (first detected area, Tab), not by a click: an empty one gives way to a click. */
+  auto?: boolean;
   /** Existing free-text annotation being re-edited. */
   editing?: Annotation;
 }

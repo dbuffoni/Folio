@@ -165,7 +165,10 @@
     onkeydown={(e) => {
       e.stopPropagation();
       if (e.key === 'Escape') tools.cancel();
-      else if (e.key === 'Enter' && (typing.kind !== 'textbox' || e.ctrlKey || e.metaKey))
+      else if (e.key === 'Tab' && typing.kind === 'cover') {
+        e.preventDefault();
+        void tools.advanceTyping(typed, e.shiftKey ? -1 : 1);
+      } else if (e.key === 'Enter' && (typing.kind !== 'textbox' || e.ctrlKey || e.metaKey))
         (e.preventDefault(), void tools.commitTyping(typed));
     }}
     onblur={() => tools.typing && void tools.commitTyping(typed)}></textarea>

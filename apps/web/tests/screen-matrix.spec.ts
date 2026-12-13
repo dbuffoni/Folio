@@ -83,6 +83,13 @@ for (const theme of ['light', 'dark'] as const) {
         'Fill & Sign toolbar stays on at most two rows',
       ).toBeLessThanOrEqual(100);
       await capture(app, info, 'fill-sign', size, theme);
+
+      // Edit with the field tools open (release 0.1.8: field editing moved here from Fill & Sign)
+      await mode(app, 'Edit');
+      await app.getByRole('button', { name: 'Create or edit fields' }).click();
+      await expect(app.getByRole('button', { name: 'Done editing fields' })).toBeVisible();
+      await noOverflow(app, 'Edit fields');
+      await capture(app, info, 'edit-fields', size, theme);
     });
   }
 }

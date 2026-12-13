@@ -211,7 +211,7 @@ test('Fill & Sign: below 1024 px the lower groups go into a labelled More menu @
     /^Image/,
     /Flatten/,
     /Sign with a certificate/,
-    /Create or edit fields/,
+    /Export data/,
   ])
     await expect(app.getByRole('menuitem', { name: item })).toBeVisible();
   await app.keyboard.press('Escape');
@@ -256,17 +256,15 @@ test('dialogs: Enter in a text field runs the primary action, Escape cancels, Ca
   await expect(dlg).toBeHidden();
 });
 
-test('Fill & Sign: one Auto-fill button at a time, Highlight fields stays reachable @FR-AIF-03', async ({
+test('Fill & Sign: the toolbar is the one place for Auto-fill and Highlight fields; the form banner has neither @FR-AIF-03', async ({
   app,
 }) => {
   await openPdf(app, 'acroform.pdf');
   await mode(app, 'Fill & Sign');
-  await expect(app.locator('#banner')).toHaveCount(0); // the side panel is open and lists the fields
-  const panel = app.getByRole('complementary', { name: 'Inspector' });
-  await expect(panel.getByRole('button', { name: 'Highlight fields' })).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Auto-fill' })).not.toHaveClass(/primary/);
-  await app.keyboard.press('F5'); // close the panel: the banner takes over, without a second Auto-fill
-  await expect(app.locator('#banner')).toBeVisible();
-  await expect(app.locator('#banner').getByRole('button', { name: 'Auto-fill' })).toHaveCount(0);
-  await expect(app.locator('#banner').getByRole('button', { name: 'Highlight fields' })).toBeVisible();
+  await expect(app.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0);
+  const banner = app.locator('#banner');
+  await expect(banner).toBeVisible();
+  await expect(banner.getByRole('button', { name: 'Auto-fill' })).toHaveCount(0);
+  await expect(banner.getByRole('button', { name: 'Highlight fields' })).toHaveCount(0);
+  await expect(app.getByRole('toolbar').getByRole('button', { name: 'Highlight fields' })).toBeVisible();
 });

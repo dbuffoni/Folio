@@ -17,15 +17,24 @@ const stampHeights = (dump: string): number[] =>
     });
 
 async function dropDateOn(page: import('@playwright/test').Page, index: number, scheme = 'light'): Promise<void> {
+  // Pages are drawn as they come near the view; with the side panel closed they are wider and taller, so scroll to it.
+  await page.mouse.move(600, 400);
+  for (let i = 0; i < 20 && (await page.locator('.pv').count()) <= index; i++) {
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(100);
+  }
   const pv = page.locator('.pv').nth(index);
+  // Page at the top of the view: with the side panel closed the pages are wider and taller than the window.
   await pv.scrollIntoViewIfNeeded();
+  await pv.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await expect(pv.locator('canvas')).toBeVisible();
   const box = (await pv.boundingBox())!;
+  const at = { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 300) };
   await tool(page, 'Insert date').click();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(at.x, at.y);
   // Let the page's text be measured before the click, as a person moving towards the spot would.
   await page.waitForTimeout(150);
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.click(at.x, at.y);
   await expect(undo(page)).toBeEnabled();
   if (SHOTS) {
     mkdirSync(SHOTS, { recursive: true });

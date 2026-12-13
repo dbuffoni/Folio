@@ -266,7 +266,7 @@
   const notice = $derived(dep(v, tools.notice && tools.notice.result.page === page ? tools.notice : null));
   const smart = $derived(dep(v, m.smart));
   const author = $derived(dep(v, m.author));
-  const authoring = $derived(mode === 'fill' && author.active);
+  const authoring = $derived(mode === 'edit' && author.active);
   const located = $derived(
     smart.located ? smart.suggestions.find((s) => s.ref === smart.located && s.page === page) : undefined,
   );
@@ -381,6 +381,7 @@
     const target = e.target as HTMLElement;
     if (target.closest('input, textarea, select, button, .fl, .sugg')) return;
     // An open editor is committed by clicking elsewhere, before the click means anything else.
+    if (tools.typing?.auto && (document.activeElement as HTMLTextAreaElement | null)?.value === '') tools.dropAutoTyping();
     if (tools.typing || tools.inlineEdit) {
       (document.activeElement as HTMLElement | null)?.blur();
       return;

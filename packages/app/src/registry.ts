@@ -51,6 +51,7 @@ const tool = (
     // Tool shortcuts work from every mode: switch to the mode that owns the tool (SPEC §7.2).
     if (id !== 'select' && session!.mode !== mode) session!.setMode(mode);
     tools!.setTool(id);
+    if (id === 'cover-type') void tools!.focusFirstArea(session!.view.page);
   },
 });
 
