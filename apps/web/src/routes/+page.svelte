@@ -91,7 +91,9 @@
       return;
     }
     const target = e.target as HTMLElement;
-    const typing = !!target.closest('input, textarea, select, [contenteditable]');
+    // Only fields that take text keep their own Ctrl+Z; a slider or a checkbox has nothing to undo, so the document's undo applies.
+    const field = target.closest('input, textarea, select, [contenteditable]');
+    const typing = !!field && !/^(range|checkbox|radio|button|color|file)$/.test((field as HTMLInputElement).type);
     const cmd = registry.match(e, commandContext(), { isMac, typing });
     if (!cmd) return;
     // Escape belongs to open menus, dialogs and editors first.

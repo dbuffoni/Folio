@@ -2,7 +2,7 @@
   import { formatChord, parsePageJump, stepZoom, type DocumentSession } from '@folio/app';
   import { formatBytes } from '@folio/core';
   import { t } from '#lib/i18n/index.ts';
-  import { app, dep, isMac, raw, track, trackPage, ui } from '#lib/state.svelte.ts';
+  import { app, dep, isMac, models, raw, track, trackPage, ui } from '#lib/state.svelte.ts';
   import Icon from './Icon.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
   import { tip } from './tip.ts';
@@ -18,6 +18,8 @@
     pageText = String(currentPage + 1);
   });
   const lockText = $derived(session.meta.ownerUnlocked ? t('perm.unlocked') : session.meta.permissions ? t('perm.lockRestricted') : t('perm.lock'));
+  // Fill & Sign has a side panel only while Auto-fill shows results (card 211): until then the toggle has nothing to show.
+  const noPanel = $derived(dep(track(), session.mode === 'fill' && models(session).smart.stage === 'idle'));
   let menu = $state<{ x: number; y: number } | null>(null);
   // Signatures of the open document (FR-SEC-13): valid, kept by form entries, or about to be invalidated.
   const sigStatus = $derived(dep(track(), session.signatureStatus));
@@ -66,7 +68,7 @@
     </button>
   {/if}
   <span class="st" role="status" title={saveText}><i class="dotok" class:dotun={dirty} style="display:inline-block"></i><span class="stx">{saveText}</span></span>
-  <button class="ib" class:on={ui.inspectorOpen} onclick={() => ui.toggleInspector()} use:tip={[t('cmd.toggleInspector'), 'F5']} aria-label={t('cmd.toggleInspector')} aria-pressed={ui.inspectorOpen}><Icon name="panel-right" /></button>
+  <button class="ib" class:on={ui.inspectorOpen && !noPanel} class:dim={noPanel} aria-disabled={noPanel} onclick={() => !noPanel && ui.toggleInspector()} use:tip={noPanel ? t('ui.panelAfterAutofill') : [t('cmd.toggleInspector'), 'F5']} aria-label={t('cmd.toggleInspector')} aria-pressed={ui.inspectorOpen && !noPanel}><Icon name="panel-right" /></button>
 </footer>
 {#if menu}<Menu items={zoomItems} anchor={menu} onclose={() => (menu = null)} />{/if}
 {#if sigMenu}<Menu items={sigItems} anchor={sigMenu} onclose={() => (sigMenu = null)} />{/if}

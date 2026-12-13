@@ -154,9 +154,13 @@ test('inspector: sliders show their value, preview while dragging and make one u
   await slider.focus();
   await app.keyboard.press('ArrowRight');
   await app.keyboard.press('ArrowRight');
-  await expect(ins.locator('output.val').first()).toHaveText('2 pt');
+  // A new shape starts at 2 pt and the slider steps by 0.5, so two presses show 3 pt. (An older version of this
+  // test expected "2 pt", the value before any press, and only passed when the check ran before the update.)
+  const val = ins.locator('output.val').first();
+  await expect(val).toHaveText('3 pt');
+  // Both presses merged into one history step, so one undo returns to the starting width.
   await app.keyboard.press('Control+z');
-  await expect(ins.locator('output.val').first()).not.toHaveText('2 pt');
+  await expect(val).toHaveText('2 pt');
 });
 
 test('inspector: a font size outside 6 to 96 is flagged next to the field and not applied @FR-ANN-03', async ({

@@ -208,9 +208,10 @@
     <Icon name={icon} /><span class="lbl">{label ?? t(c.title)}</span>
   </button>
 {/snippet}
-{#snippet menuBtn(icon: string, label: string, items: () => MenuItem[], shortcut?: string, on = false)}
+{#snippet menuBtn(icon: string, label: string, items: () => MenuItem[], shortcut?: string, on = false, minor = false)}
   <button
     class="tool"
+    class:minor
     class:on
     onclick={(e) => open(e, items())}
     use:tip={[label, shortcut]}
@@ -433,9 +434,9 @@
         t('tool.dateFormats'),
         k('Mod+Shift+D'),
       )}
-      {@render menuBtn('stamp', t('tool.stamp'), stampMenu)}
+      {@render menuBtn('stamp', t('tool.stamp'), stampMenu, undefined, false, true)}
       {#if !narrow}
-        <button class="tool" onclick={addImage} use:tip={t('tool.image')}
+        <button class="tool minor" onclick={addImage} use:tip={t('tool.image')}
           ><Icon name="image" /><span class="lbl">{t('tool.image')}</span></button
         >
       {/if}
@@ -444,14 +445,14 @@
     {#if !narrow}
       <div class="tgrp">
         <button
-          class="tool"
+          class="tool minor"
           disabled={m.form.fillableCount === 0}
           onclick={() => m.form.flatten()}
           use:tip={t('tool.flattenForm')}
           ><Icon name="layers" /><span class="lbl">{t('tool.flattenForm')}</span></button
         >
-        {@render menuBtn('badge-check', t('tool.digitalSignature'), digitalMenu)}
-        {@render menuBtn('file-input', t('form.menu'), formDataMenu)}
+        {@render menuBtn('badge-check', t('tool.digitalSignature'), digitalMenu, undefined, false, true)}
+        {@render menuBtn('file-input', t('form.menu'), formDataMenu, undefined, false, true)}
       </div>
     {:else}
       <button
@@ -468,7 +469,7 @@
     {/if}
     <span class="grow"></span>
     <button
-      class="tool"
+      class="tool minor"
       class:on={m.form.highlight}
       aria-pressed={m.form.highlight}
       onclick={() => m.form.toggleHighlight()}

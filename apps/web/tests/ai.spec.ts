@@ -111,6 +111,8 @@ test('Ollama preset: no key, Test connection, capabilities, and Smart Fill throu
   await preflight.getByRole('button', { name: 'Send and continue' }).click();
   const panel = app.getByRole('complementary', { name: 'Inspector' });
   await expect(panel.getByRole('textbox', { name: 'First name' })).toHaveValue('Ada');
+  // With results to show, the status bar's panel toggle is live again (card 211).
+  await expect(app.locator('#statusbar').getByRole('button', { name: 'Toggle inspector' })).not.toHaveAttribute('aria-disabled', 'true');
   // Every request went to the local server, none carried a key.
   expect(seen.length).toBeGreaterThan(3);
   expect(seen.every((s) => s.endsWith('no-auth'))).toBe(true);

@@ -16,9 +16,14 @@ export interface CommandContext {
   find: FindModel | null;
   /** Organise actions of the active session, provided by the shell. */
   organise: import('./features.ts').OrganiseModel | null;
+  /** Smart Fill of the active session (only its stage is read). */
+  smart?: { stage: string } | null;
 }
 type C = AppCommand<CommandContext>;
 const doc = (ctx: CommandContext): boolean => ctx.session !== null;
+/** Fill & Sign has a side panel only while Auto-fill shows results (card 211); every other mode always has one. */
+const hasPanel = (ctx: CommandContext): boolean =>
+  ctx.session !== null && !(ctx.session.mode === 'fill' && (ctx.smart?.stage ?? 'idle') === 'idle');
 const inMode =
   (...modes: Mode[]) =>
   (ctx: CommandContext): boolean =>
@@ -515,7 +520,7 @@ export function createRegistry(): CommandRegistry<CommandContext> {
       icon: 'panel-right',
       shortcut: 'F5',
       global: true,
-      when: doc,
+      when: hasPanel,
       run: ({ ui }) => ui.toggleInspector(),
     },
     {
