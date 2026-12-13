@@ -32,7 +32,7 @@
     button: 'rectangle-horizontal',
   };
   /** A field always has a name: the last part of its qualified name, else its type and number. */
-  const nameOf = (f: FormField, i: number): string => f.name.split('.').pop()?.trim() || `${t(`author.type.${f.type}`)} ${i + 1}`;
+  const nameOf = (f: FormField, i: number): string => f.label?.trim() || f.name.split('.').pop()?.trim() || `${t(`author.type.${f.type}`)} ${i + 1}`;
   const isFilled = (f: FormField): boolean => f.value !== '' && f.value !== 'Off';
   async function detect(ai: boolean): Promise<void> {
     if (!m.author.active && !(await m.author.toggle())) return;

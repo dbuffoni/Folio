@@ -96,15 +96,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect((await app.locator('#toolbar').boundingBox())!.height, 'Edit toolbar stays on at most two rows').toBeLessThanOrEqual(100);
       await capture(app, info, 'edit', size, theme);
 
-      // A flat PDF in Fill & Sign: the panel declares it and offers the steps
-      await openPdf(app, 'flat-form.pdf');
-      await dismissCoach(app);
-      await mode(app, 'Fill & Sign');
-      await expect(app.getByRole('toolbar', { name: 'Fill & Sign' })).toBeVisible();
-      await noOverflow(app, 'Fill & Sign (flat PDF)');
-      await capture(app, info, 'fill-sign-flat', size, theme);
-
-      // Fill & Sign
+      // A form in Fill & Sign: the panel lists its fields
       await mode(app, 'Fill & Sign');
       await expect(app.getByRole('toolbar', { name: 'Fill & Sign' })).toBeVisible();
       await noOverflow(app, 'Fill & Sign');
@@ -113,6 +105,14 @@ for (const theme of ['light', 'dark'] as const) {
         'Fill & Sign toolbar stays on at most two rows',
       ).toBeLessThanOrEqual(100);
       await capture(app, info, 'fill-sign', size, theme);
+
+      // A flat PDF in Fill & Sign: the panel declares it and offers the steps
+      await openPdf(app, 'flat-form.pdf');
+      await dismissCoach(app);
+      await mode(app, 'Fill & Sign');
+      await expect(app.getByRole('toolbar', { name: 'Fill & Sign' })).toBeVisible();
+      await noOverflow(app, 'Fill & Sign (flat PDF)');
+      await capture(app, info, 'fill-sign-flat', size, theme);
     });
   }
 }
