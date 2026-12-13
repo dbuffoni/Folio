@@ -190,12 +190,13 @@
     <Icon name={icon} /><span class="lbl">{label ?? t(c.title)}</span>
   </button>
 {/snippet}
-{#snippet menuBtn(icon: string, label: string, items: () => MenuItem[], shortcut?: string, on = false)}
+{#snippet menuBtn(icon: string, label: string, items: () => MenuItem[], shortcut?: string, on = false, reason?: string)}
   <button
     class="tool"
     class:on
-    onclick={(e) => open(e, items())}
-    use:tip={[label, shortcut]}
+    aria-disabled={reason ? 'true' : undefined}
+    onclick={(e) => !reason && open(e, items())}
+    use:tip={[reason ?? label, shortcut]}
     aria-label={label}
     aria-haspopup="menu"
   >
@@ -273,7 +274,7 @@
   </div>
 </div>
 
-<div id="toolbar" role="toolbar" aria-label={t(`mode.${mode}`)}>
+<div id="toolbar" class:short={mode !== 'organise' && !(mode === 'fill' && m.author.active)} role="toolbar" aria-label={t(`mode.${mode}`)}>
   {#if mode === 'view'}
     {@render toolBtn('select', 'mouse-pointer-2', t('tool.select'), k('Alt+V'))}
     {@render toolBtn('snapshot', 'camera', t('tool.snapshot'))}
@@ -293,7 +294,7 @@
   {:else if mode === 'annotate'}
     {@render toolBtn('select', 'mouse-pointer-2', t('tool.select'), k('Alt+V'))}
     <span class="vsep"></span>
-    {@render menuBtn('highlighter', t('tool.markup'), markupMenu, k('Alt+H'), (MARKUP_TOOLS as string[]).includes(tool))}
+    {@render menuBtn('highlighter', t('tool.markup'), markupMenu, k('Alt+H'), (MARKUP_TOOLS as string[]).includes(tool), toolWhy('highlight'))}
     {@render toolBtn('note', 'message-square', t('tool.note'), k('Alt+N'))}
     {@render toolBtn('textbox', 'type', t('tool.textbox'), k('Alt+T'), t('tool.textboxHint'))}
     {@render menuBtn('square', t('tool.shapes'), shapeMenu, 'S', (SHAPE_TOOLS as string[]).includes(tool))}

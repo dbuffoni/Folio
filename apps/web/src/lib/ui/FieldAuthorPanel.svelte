@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { DocumentSession } from '@folio/app';
   import { t } from '#lib/i18n/index.ts';
+  import { aiGates } from '@folio/app';
   import { dep, app, models, track } from '#lib/state.svelte.ts';
   import Icon from './Icon.svelte';
 
@@ -17,6 +18,7 @@
     const f = field;
     optionsText = (f?.options ?? []).map((o) => o.label).join('\n');
   });
+  const aiAvailable = $derived(dep(v, app.settings.ai.enabled && aiGates(app.settings.ai).vision));
   const isChoice = $derived(field?.type === 'dropdown' || field?.type === 'listbox');
   const label = (id: string): string => t(`author.convert.${id}`);
   async function convert(kind: string): Promise<void> {
@@ -32,6 +34,11 @@
 </script>
 
 <div class="ins-h"><Icon name="pencil-ruler" /><span class="grow">{t('author.title')}</span><button class="ib" onclick={() => author.toggle()} aria-label={t('action.close')}><Icon name="x" /></button></div>
+
+<div class="ins-s"><div class="row">
+  <button class="btn sm" disabled={author.detecting} onclick={() => author.detect([session.view.page])}><Icon name="scan-line" />{t('author.detect')}</button>
+  {#if aiAvailable}<button class="btn sm" disabled={author.detecting} onclick={() => author.detect([session.view.page], true)}><Icon name="sparkles" />{t('author.detectAi')}</button>{/if}
+</div></div>
 
 {#if author.detecting && author.reading}
   <div class="ins-s"><div class="callout" role="status"><Icon name="scan-text" /><span>{author.reading.total > 1 ? t('author.reading', { done: author.reading.done + 1, total: author.reading.total }) : t('author.readingPage')}</span><button class="link" onclick={() => author.cancelReading()}>{t('action.cancel')}</button></div></div>

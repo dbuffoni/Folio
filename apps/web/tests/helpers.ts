@@ -84,6 +84,23 @@ export const mode = (page: Page, name: 'View' | 'Organise' | 'Annotate' | 'Fill 
 
 export const tool = (page: Page, name: string): Locator => page.getByRole('toolbar').getByRole('button', { name, exact: true });
 
+/** Runs a command from the command palette by (part of) its title. */
+export async function palette(page: Page, query: string): Promise<void> {
+  await page.keyboard.press('Control+k');
+  const box = page.getByRole('dialog', { name: /command/i }).or(page.locator('.palette')).first();
+  await box.getByRole('textbox').or(box.getByRole('combobox')).first().fill(query);
+  await page.keyboard.press('Enter');
+}
+
+/** Picks an entry of the Fill & Sign Add menu (Cover & type, Check mark, Cross mark, Image, a stamp). */
+export async function addMenuItem(page: Page, name: string | RegExp): Promise<void> {
+  await tool(page, 'Add').click();
+  await page.getByRole('menuitem', { name }).click();
+}
+
+/** The Fill & Sign panel's Auto-fill step (the toolbar no longer has the button). */
+export const autoFillButton = (page: Page): Locator => page.locator('#inspector').getByRole('button', { name: 'Auto-fill', exact: true });
+
 export async function menu(page: Page, item: string | RegExp): Promise<void> {
   await page.getByRole('button', { name: 'Main menu' }).click();
   await page.getByRole('menuitem', { name: item }).click();

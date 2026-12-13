@@ -65,7 +65,8 @@
     <h4>{t('fillpanel.steps')}</h4>
     <ol class="steps">
       {#if type === 'scan' || type === 'flat'}
-        <li class={step(ocrDone, type === 'scan')}>
+        {#if type === 'scan'}
+        <li class={step(ocrDone, true)}>
           <span class="n">{ocrDone ? '✓' : '1'}</span>
           <div class="grow">
             <b>{t('fillpanel.step.ocr')}</b>
@@ -75,8 +76,9 @@
             {/if}
           </div>
         </li>
+        {/if}
         <li class={step(detectDone, type === 'flat')}>
-          <span class="n">{detectDone ? '✓' : '2'}</span>
+          <span class="n">{detectDone ? '✓' : type === 'scan' ? '2' : '1'}</span>
           <div class="grow">
             <b>{t('fillpanel.step.detect')}</b>
             {#if !detectDone}
@@ -85,12 +87,13 @@
                 <button class="btn sm primary" disabled={detecting} onclick={() => detect(false)}><Icon name="scan-line" />{t('author.detect')}</button>
                 {#if aiAvailable}<button class="btn sm" disabled={detecting} onclick={() => detect(true)}><Icon name="sparkles" />{t('author.detectAi')}</button>{/if}
               </div>
+              <button class="link" onclick={() => m.author.toggle()}>{t('fillpanel.drawByHand')}</button>
             {/if}
           </div>
         </li>
       {/if}
       <li class={step(false, fields.length > 0)}>
-        <span class="n">{type === 'form' ? '1' : '3'}</span>
+        <span class="n">{type === 'form' ? '1' : type === 'scan' ? '3' : '2'}</span>
         <div class="grow">
           <b>{t('fillpanel.step.autofill')}</b>
           <p class="note">{t('fillpanel.step.autofillHint')}</p>
@@ -98,7 +101,7 @@
         </div>
       </li>
       <li class="todo">
-        <span class="n">{type === 'form' ? '2' : '4'}</span>
+        <span class="n">{type === 'form' ? '2' : type === 'scan' ? '4' : '3'}</span>
         <div class="grow"><b>{t('fillpanel.step.finish')}</b><p class="note">{t('fillpanel.step.finishHint')}</p></div>
       </li>
     </ol>
@@ -114,7 +117,7 @@
     <ul class="fieldlist" aria-label={t('form.fields')}>
       {#each fields as f, i (f.id)}
         <li>
-          <button class="fl" onclick={() => goTo(f)} use:titleOf={f.label}>
+          <button class="frow" onclick={() => goTo(f)} use:titleOf={f.label}>
             <Icon name={ICON[f.type] ?? 'square'} size={14} />
             <span class="nm">{nameOf(f, i)}</span>
             <span class="st" class:ok={isFilled(f)}>{isFilled(f) ? t('fillpanel.field.filled') : t('fillpanel.field.empty')}</span>

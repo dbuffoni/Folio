@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import {
+  autoFillButton,
   choose,
   downloads,
   expect,
@@ -376,7 +377,7 @@ test('shrinking the window does not hide a Smart Fill review in progress @FR-AIF
   await openPdf(app, 'flat-form.pdf');
   await mode(app, 'Fill & Sign');
   await app.setViewportSize({ width: 1280, height: 720 });
-  await tool(app, 'Auto-fill').click();
+  await autoFillButton(app).click();
   const panel = app.getByRole('complementary', { name: 'Inspector' });
   const apply = panel.getByRole('button', { name: /^Apply selected/ });
   await expect(apply).toBeEnabled();

@@ -84,7 +84,7 @@ test('tool shortcuts are Alt+letter; the bare letters do nothing @FR-APP-18', as
   await expect(app.getByRole('tablist', { name: 'Mode' }).getByRole('tab', { name: 'View' })).toHaveAttribute('aria-selected', 'true');
   await app.keyboard.press('Alt+h');
   await expect(app.getByRole('tablist', { name: 'Mode' }).getByRole('tab', { name: 'Annotate' })).toHaveAttribute('aria-selected', 'true');
-  await expect(tool(app, 'Highlight')).toHaveAttribute('aria-pressed', 'true');
+  await expect(tool(app, 'Highlight')).toHaveClass(/\bon\b/);
   await app.keyboard.press('Alt+v');
   await expect(tool(app, 'Select')).toHaveAttribute('aria-pressed', 'true');
   await app.keyboard.press('Alt+n');

@@ -561,6 +561,7 @@
  "fillpanel.step.finish": "Sign and finish",
  "fillpanel.step.finishHint": "Add the signature and date from the toolbar, then use Finish to flatten or sign digitally.",
  "fillpanel.editFields": "Edit fields",
+ "fillpanel.drawByHand": "Draw fields by hand",
  "fillpanel.field.filled": "Filled",
  "fillpanel.field.empty": "Empty",
  "fillpanel.formData": "Form data",

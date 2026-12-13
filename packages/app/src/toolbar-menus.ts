@@ -251,7 +251,8 @@ export function addMenu(h: FillMenuHost): MenuEntry[] {
     mark('cross', 'x', 'tool.cross'),
     { icon: 'image', label: h.t('tool.image'), run: () => h.addImage() },
     { kind: 'sep' },
-    ...stampMenu(h),
+    // The check and cross stamps are the same thing as the marks above, so they are not offered twice.
+    ...stampMenu(h).filter((e) => !(e.kind === 'custom' && (e.id === 'builtin:check' || e.id === 'builtin:cross'))),
   ];
 }
 
