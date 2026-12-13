@@ -7,7 +7,9 @@
   import EmptyState from './EmptyState.svelte';
   import Icon from './Icon.svelte';
   import FieldAuthorPanel from './FieldAuthorPanel.svelte';
+  import FillPanel from './FillPanel.svelte';
   import SmartFillPanel from './SmartFillPanel.svelte';
+  import { HIGHLIGHT_COLORS } from '@folio/services';
   import { colorToHex, hexToColor, png, rgb } from './raster.ts';
 
   let { session }: { session: DocumentSession } = $props();
@@ -16,8 +18,30 @@
   const mode = $derived(dep(v, session.mode));
   const sel = $derived(dep(v, session.selection));
   const smartOn = $derived(dep(v, m.smart.stage !== 'idle'));
-  /** Saved signatures and initials, listed in the Fill & Sign panel to place from there. */
-  const library = $derived((void v, [...sign.of('signature'), ...sign.of('initials')]));
+  const tool = $derived(dep(v, m.tools.tool));
+  const opts = $derived(dep(v, m.tools.options));
+  const HL = Object.values(HIGHLIGHT_COLORS).map(colorToHex);
+  // fixed: user-chosen ink colours written into the PDF; they must not change with the app theme.
+  const INK = ['#d32f2f', '#2563eb', '#16803c', '#171a20', '#a15c00'];
+  const MARKUP = ['highlight', 'underline', 'strikeout', 'squiggly'];
+  /** Which tool's details replace the main view, if any: the active tool's options (alternative view, with Back). */
+  const toolView = $derived<null | 'markup' | 'ink' | 'whiteout' | 'addText' | 'mark'>(
+    mode === 'annotate'
+      ? MARKUP.includes(tool)
+        ? 'markup'
+        : ['note', 'textbox', 'rect', 'ellipse', 'line', 'arrow', 'polyline'].includes(tool)
+          ? 'ink'
+          : null
+      : mode === 'edit'
+        ? tool === 'whiteout'
+          ? 'whiteout'
+          : tool === 'add-text'
+            ? 'addText'
+            : null
+        : mode === 'fill' && ['cover-type', 'check', 'cross'].includes(tool)
+          ? 'mark'
+          : null,
+  );
   const authoring = $derived(dep(v, mode === 'fill' && m.author.active));
   let annot = $state<Annotation | null>(null);
   let image = $state<PageObject | null>(null);
@@ -163,6 +187,7 @@
     <div class="ins-s">
       <h4>{t('ui.selection')}</h4>
       <div class="kv"><span>{t('ui.selection')}</span><b>{t('ui.selected', { count: sel.kind === 'pages' ? sel.pages.length : 0 })}</b></div>
+      <button class="btn sm" onclick={() => m.organise.selectAll()}>{t('ui.selectAll')}</button>
       <p class="note">{t('ui.organiseHint')}</p>
     </div>
     <div class="ins-s">
@@ -249,43 +274,29 @@
       <button class="btn" onclick={extractImage}><Icon name="download" />{t('ui.extractImage')}</button>
       <button class="btn danger" onclick={() => m.tools.deleteSelection()}><Icon name="trash-2" />{t('action.delete')}</button>
     </div>
-  {:else if mode === 'fill'}
-    {@render head(t('tool.fillForm'), 'text-cursor-input')}
+  {:else if toolView}
+    {@render head(t('ui.toolOptions'), 'sliders-horizontal')}
     <div class="ins-s">
-      <h4>{t('form.fields')}</h4>
-      <div class="kv"><span>{t('form.fields')}</span><b>{m.form.fillableCount}</b></div>
-      <div class="kv"><span>{t('form.filled')}</span><b>{filled} / {m.form.fillableCount}</b></div>
-      <button class="btn" onclick={() => m.smart.start('inspector')} data-smartfill-origin="inspector"><Icon name="sparkles" />{t('banner.autoFill')}</button>
-      <button class="btn" aria-pressed={m.form.highlight} class:on={m.form.highlight} onclick={() => m.form.toggleHighlight()}><Icon name="scan-line" />{t('tool.highlightFields')}</button>
-      {#if m.form.fillableCount > 0}
-        <div class="row"><button class="btn sm" onclick={() => m.form.exportJson()}>{t('form.export')}</button><button class="btn sm" onclick={() => m.form.importJson()}>{t('form.import')}</button></div>
-        <button class="btn sm danger" onclick={() => m.form.reset()}>{t('form.reset')}</button>
-      {/if}
-    </div>
-    <div class="ins-s"><p class="note">{t('ui.profileHint')}</p><button class="btn sm" onclick={() => ui.openDialog('profiles')}><Icon name="contact" />{t('cmd.profiles')}</button></div>
-    <div class="ins-s" role="group" aria-label={t('sign.library')}>
-      <h4>{t('sign.library')}</h4>
-      {#if library.length}
-        <ul class="siglib">
-          {#each library as sig (sig.id)}
-            <li>
-              <button class="sigprev" onclick={() => void sign.place(m.tools, sig)} aria-label="{t('sign.placeNamed')} {sig.name}" title={t('sign.placeNamed') + ' ' + sig.name}>
-                <img use:png={sig.png} alt="" />
-                <span class="sname">{sig.name}</span>
-              </button>
-              <button class="ib" onclick={async () => (await app.prompts.confirm({ key: 'confirm.removeSignature' }, { danger: true, confirmLabel: { key: 'action.delete' } })) && sign.remove(sig.id)} aria-label="{t('action.delete')} {sig.name}"><Icon name="trash-2" /></button>
-            </li>
-          {/each}
-        </ul>
+      <button class="btn sm" onclick={() => m.tools.setTool('select')}><Icon name="arrow-left" />{t('ui.back')}</button>
+      {#if toolView === 'markup'}
+        <h4>{t('ui.colour')}</h4>
+        {@render swatches(colorToHex(opts.highlightColor), (c) => m.tools.setOptions({ highlightColor: hexToColor(c) }), HL)}
+      {:else if toolView === 'ink'}
+        <h4>{t('ui.colour')}</h4>
+        {@render swatches(colorToHex(opts.color), (c) => m.tools.setOptions({ color: hexToColor(c), textColor: hexToColor(c) }), INK)}
+        {#if tool === 'textbox'}<p class="note">{t('tool.textboxHint')}</p>{/if}
+      {:else if toolView === 'whiteout'}
+        <label class="row"><input type="checkbox" checked={opts.removeUnderWhiteout} onchange={(e) => m.tools.setOptions({ removeUnderWhiteout: e.currentTarget.checked })} />{t('tool.removeUnder')}</label>
+        <p class="note">{t('tool.whiteoutHint')}</p>
+      {:else if toolView === 'addText'}
+        <label class="row"><input type="checkbox" checked={opts.addAsPageContent} onchange={(e) => m.tools.setOptions({ addAsPageContent: e.currentTarget.checked })} />{t('tool.asPageContent')}</label>
+        <p class="note">{t('tool.addTextHint')}</p>
       {:else}
-        <p class="note">{t('sign.libraryEmpty')}</p>
+        <p class="note">{t(tool === 'cover-type' ? 'tool.coverHint' : 'fillpanel.markHint')}</p>
       {/if}
-      <div class="row" style="flex-wrap:wrap">
-        <button class="btn sm" onclick={() => (sign.openCreate('signature'), ui.openDialog('signature'))}><Icon name="plus" />{library.length ? t('sign.createNew') : t('sign.createFirst')}</button>
-        <button class="btn sm" onclick={() => (sign.openCreate('initials'), ui.openDialog('signature'))}><Icon name="pen-line" />{t('sign.createInitials')}</button>
-      </div>
-      <p class="note">{t('sign.autoFillNote')}</p>
     </div>
+  {:else if mode === 'fill'}
+    <FillPanel {session} />
   {:else}
     {@render head(t('ui.document'), 'file-text')}
     <div class="ins-s">

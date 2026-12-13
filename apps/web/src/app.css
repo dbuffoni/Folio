@@ -615,3 +615,18 @@ body.edit #canvas .run:hover{outline:1px dashed #2563eb;outline-offset:1px;curso
   .tile small{display:none}
   .tile .ti{width:30px;height:30px;flex:none}
 }
+
+/* Fill & Sign panel: steps from a scan to a filled form, and the field list (0.1.9) */
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.steps li{display:flex;gap:10px;align-items:flex-start}
+.steps .n{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--color-surface-2);color:var(--color-fg-3)}
+.steps li.cur .n{background:var(--color-accent);color:var(--color-accent-fg)}
+.steps li.done .n{background:var(--color-ok);color:var(--color-accent-fg)}
+.steps li.done b,.steps li.todo b{color:var(--color-fg-3)}
+.steps .note{margin:2px 0 6px}
+.fieldlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.fieldlist .fl{display:flex;align-items:center;gap:8px;width:100%;padding:6px 4px;border:0;background:none;color:inherit;text-align:left;border-radius:6px;cursor:pointer;min-height:30px}
+.fieldlist .fl:hover{background:var(--color-surface-2)}
+.fieldlist .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fieldlist .st{font-size:12px;color:var(--color-fg-3)}
+.fieldlist .st.ok{color:var(--color-ok)}

@@ -30,6 +30,7 @@
     <select id="sfp" value={sf.profile?.id} onchange={(e) => (sf.setProfile(e.currentTarget.value), void sf.analyse(false))}>
       {#each sf.profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
     </select>
+    <button class="link" style="white-space:nowrap" onclick={() => ui.openSettings('profiles')}>{t('smartfill.manageProfiles')}</button>
   </div>
   <div class="row" role="radiogroup" aria-label={t('export.pages')}>
     <label style="width:auto"><input type="radio" name="sfs" checked={sf.scope === 'current'} onchange={() => (sf.setScope('current'), void sf.analyse(false))} /> {t('smartfill.scope.current')}</label>
