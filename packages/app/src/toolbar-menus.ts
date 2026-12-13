@@ -193,18 +193,33 @@ export function saveMenu(h: ToolbarMenuHost): MenuEntry[] {
   ];
 }
 
-/** What the Fill & Sign "More" menu needs beyond the shared host (state the groups depend on). */
+/** What the Fill & Sign "Form data" and "More" menus need beyond the shared host (state the groups depend on). */
 export interface FillMoreHost extends ToolbarMenuHost {
   activeTool(): ToolId;
   canFlatten(): boolean;
   addImage(): void;
   flattenForm(): void;
-  editForm(): void;
+  /** Whether the document has fillable fields (export, import and reset need them). */
+  hasFields(): boolean;
+  exportForm(): void;
+  importForm(): void;
+  resetForm(): void;
+}
+
+/** Export, import and reset the values of the form (card 206: moved out of the side panel). */
+export function formDataMenu(h: FillMoreHost): MenuEntry[] {
+  const off = !h.hasFields();
+  return [
+    { icon: 'file-down', label: h.t('form.export'), disabled: off, run: () => h.exportForm() },
+    { icon: 'file-up', label: h.t('form.import'), disabled: off, run: () => h.importForm() },
+    { kind: 'sep' },
+    { icon: 'rotate-ccw', label: h.t('form.reset'), disabled: off, run: () => h.resetForm() },
+  ];
 }
 
 /**
  * Fill & Sign groups that give way to a "More" menu when the window is narrow (card 185): the flat-PDF marks,
- * the image, finishing and editing the form. Fill and Sign, the two things people come for, stay on the bar.
+ * the image, finishing and the form data. Fill and Sign, the two things people come for, stay on the bar.
  */
 export function fillMoreMenu(h: FillMoreHost): MenuEntry[] {
   const active = h.activeTool();
@@ -215,17 +230,16 @@ export function fillMoreMenu(h: FillMoreHost): MenuEntry[] {
     run: () => h.pickTool(id),
   });
   return [
-    { kind: 'head', label: h.t('fill.group.mark') },
     mark('cover-type', 'type', 'tool.coverType'),
     mark('check', 'check', 'tool.check'),
     mark('cross', 'x', 'tool.cross'),
     { kind: 'sep' },
     { icon: 'image', label: h.t('tool.image'), run: () => h.addImage() },
-    { kind: 'head', label: h.t('fill.group.finish') },
+    { kind: 'sep' },
     { icon: 'layers', label: h.t('tool.flattenForm'), disabled: !h.canFlatten(), run: () => h.flattenForm() },
     { icon: 'badge-check', label: h.t('cmd.digitalSign'), run: () => h.run('sign.digital') },
     { icon: 'shield-check', label: h.t('cmd.verifySignatures'), run: () => h.run('sign.verify') },
     { kind: 'sep' },
-    { icon: 'pencil-ruler', label: h.t('author.editForm'), run: () => h.editForm() },
+    ...formDataMenu(h),
   ];
 }

@@ -3,12 +3,12 @@
   import { describePageSize, formatBytes, parsePdfDate, ptToIn, ptToMm } from '@folio/core';
   import type { Annotation, Color, PageObject } from '@folio/ports';
   import { t } from '#lib/i18n/index.ts';
-  import { dep, app, models, run, services, sign, track, trackPage, ui } from '#lib/state.svelte.ts';
+  import { dep, app, models, run, services, track, trackPage, ui } from '#lib/state.svelte.ts';
   import EmptyState from './EmptyState.svelte';
   import Icon from './Icon.svelte';
   import FieldAuthorPanel from './FieldAuthorPanel.svelte';
   import SmartFillPanel from './SmartFillPanel.svelte';
-  import { colorToHex, hexToColor, png, rgb } from './raster.ts';
+  import { colorToHex, hexToColor, rgb } from './raster.ts';
 
   let { session }: { session: DocumentSession } = $props();
   const m = $derived(models(session));
@@ -16,9 +16,7 @@
   const mode = $derived(dep(v, session.mode));
   const sel = $derived(dep(v, session.selection));
   const smartOn = $derived(dep(v, m.smart.stage !== 'idle'));
-  /** Saved signatures and initials, listed in the Fill & Sign panel to place from there. */
-  const library = $derived((void v, [...sign.of('signature'), ...sign.of('initials')]));
-  const authoring = $derived(dep(v, mode === 'fill' && m.author.active));
+  const authoring = $derived(dep(v, mode === 'edit' && m.author.active));
   let annot = $state<Annotation | null>(null);
   let image = $state<PageObject | null>(null);
   $effect(() => {
@@ -51,7 +49,6 @@
     const d = describePageSize(s);
     return `${d.name ? `${d.name} · ` : ''}${unit(s.width)} × ${unit(s.height)} ${app.settings.units}`;
   });
-  const filled = $derived(dep(v, m.form.fields.filter((f) => !f.readOnly && f.type !== 'button' && f.type !== 'signature' && f.value !== '' && f.value !== 'Off').length));
   const stampName = (a: Annotation): [string, string] => (a.type === 'stamp' ? (a.name === 'Signature' || a.name === 'Initials' ? ['ui.signature', 'signature'] : a.name === 'Date' ? ['ui.date', 'calendar'] : ['ui.stamp', 'stamp']) : (TITLE[a.type] ?? ['ui.other', 'paperclip']));
   async function setSize(key: 'width' | 'height', value: number, input: HTMLInputElement): Promise<void> {
     if (!annot) return;
@@ -154,7 +151,7 @@
 {/snippet}
 
 <aside id="inspector" aria-label={t('ui.inspector')}>
-  {#if mode === 'fill' && authoring}
+  {#if mode === 'edit' && authoring}
     <FieldAuthorPanel {session} />
   {:else if mode === 'fill' && smartOn}
     <SmartFillPanel {session} />
@@ -248,43 +245,6 @@
       <button class="btn" onclick={replaceImage}><Icon name="replace" />{t('ui.replaceImage')}</button>
       <button class="btn" onclick={extractImage}><Icon name="download" />{t('ui.extractImage')}</button>
       <button class="btn danger" onclick={() => m.tools.deleteSelection()}><Icon name="trash-2" />{t('action.delete')}</button>
-    </div>
-  {:else if mode === 'fill'}
-    {@render head(t('tool.fillForm'), 'text-cursor-input')}
-    <div class="ins-s">
-      <h4>{t('form.fields')}</h4>
-      <div class="kv"><span>{t('form.fields')}</span><b>{m.form.fillableCount}</b></div>
-      <div class="kv"><span>{t('form.filled')}</span><b>{filled} / {m.form.fillableCount}</b></div>
-      <button class="btn" onclick={() => m.smart.start('inspector')} data-smartfill-origin="inspector"><Icon name="sparkles" />{t('banner.autoFill')}</button>
-      <button class="btn" aria-pressed={m.form.highlight} class:on={m.form.highlight} onclick={() => m.form.toggleHighlight()}><Icon name="scan-line" />{t('tool.highlightFields')}</button>
-      {#if m.form.fillableCount > 0}
-        <div class="row"><button class="btn sm" onclick={() => m.form.exportJson()}>{t('form.export')}</button><button class="btn sm" onclick={() => m.form.importJson()}>{t('form.import')}</button></div>
-        <button class="btn sm danger" onclick={() => m.form.reset()}>{t('form.reset')}</button>
-      {/if}
-    </div>
-    <div class="ins-s"><p class="note">{t('ui.profileHint')}</p><button class="btn sm" onclick={() => ui.openDialog('profiles')}><Icon name="contact" />{t('cmd.profiles')}</button></div>
-    <div class="ins-s" role="group" aria-label={t('sign.library')}>
-      <h4>{t('sign.library')}</h4>
-      {#if library.length}
-        <ul class="siglib">
-          {#each library as sig (sig.id)}
-            <li>
-              <button class="sigprev" onclick={() => void sign.place(m.tools, sig)} aria-label="{t('sign.placeNamed')} {sig.name}" title={t('sign.placeNamed') + ' ' + sig.name}>
-                <img use:png={sig.png} alt="" />
-                <span class="sname">{sig.name}</span>
-              </button>
-              <button class="ib" onclick={async () => (await app.prompts.confirm({ key: 'confirm.removeSignature' }, { danger: true, confirmLabel: { key: 'action.delete' } })) && sign.remove(sig.id)} aria-label="{t('action.delete')} {sig.name}"><Icon name="trash-2" /></button>
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p class="note">{t('sign.libraryEmpty')}</p>
-      {/if}
-      <div class="row" style="flex-wrap:wrap">
-        <button class="btn sm" onclick={() => (sign.openCreate('signature'), ui.openDialog('signature'))}><Icon name="plus" />{library.length ? t('sign.createNew') : t('sign.createFirst')}</button>
-        <button class="btn sm" onclick={() => (sign.openCreate('initials'), ui.openDialog('signature'))}><Icon name="pen-line" />{t('sign.createInitials')}</button>
-      </div>
-      <p class="note">{t('sign.autoFillNote')}</p>
     </div>
   {:else}
     {@render head(t('ui.document'), 'file-text')}

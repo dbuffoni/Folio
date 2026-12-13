@@ -795,6 +795,48 @@ export class ToolController {
     if (t.kind === 'cover') this.emit();
     else this.done();
   }
+  /** Detected areas Tab can visit, in reading order (top to bottom, left to right within a row). */
+  private async typableAreas(page: PageIndex): Promise<DetectedArea[]> {
+    const top = (a: DetectedArea): number => a.rect.y + a.rect.height;
+    return (await this.detectedAreas(page))
+      .filter((a) => a.kind !== 'checkbox')
+      .sort((a, b) => (Math.abs(top(a) - top(b)) > 3 ? top(b) - top(a) : a.rect.x - b.rect.x));
+  }
+  private async openArea(page: PageIndex, area: DetectedArea): Promise<void> {
+    const c = { x: area.rect.x + area.rect.width / 2, y: area.rect.y + area.rect.height / 2 };
+    const box = this.services.forms.boxAt(c, [area], await this.session.text.layer(page));
+    this.typing = { page, rect: box.rect, fontSize: box.fontSize, kind: 'cover', area: box.area, auto: true };
+    this.emit();
+  }
+  /** Cover & type was just picked: put the cursor in the first detected area so typing can start at once. */
+  async focusFirstArea(page: PageIndex): Promise<boolean> {
+    if (this.tool !== 'cover-type' || this.typing || this.inlineEdit) return false;
+    const first = (await this.typableAreas(page))[0];
+    if (!first || this.tool !== 'cover-type' || this.typing) return false;
+    await this.openArea(page, first);
+    return true;
+  }
+  /**
+   * Tab (dir 1) or Shift+Tab (dir -1) in Cover & type: commits what was typed and opens the next (previous) detected
+   * area. At the last (first) area nothing moves, so Tab never leaves the form. Returns whether it moved.
+   */
+  async advanceTyping(text: string, dir: 1 | -1): Promise<boolean> {
+    const t = this.typing;
+    if (!t || t.kind !== 'cover') return false;
+    const areas = await this.typableAreas(t.page);
+    const at = areas.findIndex((a) => a.id === t.area?.id);
+    const next = areas[at < 0 ? (dir === 1 ? 0 : areas.length - 1) : at + dir];
+    if (!next) return false;
+    await this.commitTyping(text);
+    await this.openArea(t.page, next);
+    return true;
+  }
+  /** A click while the tool's own empty editor is open: close it so the click places normally. */
+  dropAutoTyping(): void {
+    if (!this.typing?.auto) return;
+    this.typing = null;
+    this.emit();
+  }
   /** Fillable areas detected on a page, cached until the page changes (FR-FRM-07 ghosts). */
   async detectedAreas(page: PageIndex): Promise<DetectedArea[]> {
     let list = this.areas.get(page);

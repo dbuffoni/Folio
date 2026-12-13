@@ -41,7 +41,7 @@ in `docs/screenshots/0.1.5`: tutorial slides, popover, shortcuts list.
 |---|---|---|
 | #174 Tab does not move between fields | FR-FRM-02 | `Canvas.svelte` hands the keyboard to the document when Fill & Sign is entered on a form, so the first Tab reaches the first field |
 | #175 One name for auto-fill | FR-AIF-03 | one label, "Auto-fill", for the toolbar button, the banner, the panel and its title; the tooltip says it also fills signature and date; "Smart Fill" stays only as the Settings section |
-| #178 Names for Fill and Edit form | FR-FRM-01, FR-FRM-08 | "Fill fields", "Create or edit fields" (last control of the toolbar) and "Done editing fields" |
+| #178 Names for Fill and Edit form | FR-FRM-01, FR-FRM-08 | "Fill fields", "Create or edit fields" (now in the Edit toolbar, card #204) and "Done editing fields" |
 | #179 Toolbar grouped by task | NFR-11 | groups Fill, On flat PDFs, Sign, Finish with captions down to 1180 px, icons only below it (the toolbar still wraps instead of hiding controls) |
 | #176 Certificate signing apart | FR-SIG-01, FR-SIG-04 | Sign menu holds image signatures only; "Digital signature" menu in Finish (also in the command palette and File) |
 | #177 One place for the date | FR-STM-05 | Date button with a formats arrow; the Sign and Stamp menus no longer repeat it |
@@ -186,6 +186,15 @@ Implemented but not verified where it matters
   text of the open document. Memory only; nothing is stored or sent.
 - **Visual baselines** are compared only on the machine that rendered them.
 - **Smart Fill accuracy** (≥ 85 %) is measured on the generated forms corpus, not on real-world forms.
+
+### Release 0.1.8: Fill & Sign clean-up
+
+| Card | Requirements | Where |
+|---|---|---|
+| #204 Toolbar clean-up | FR-FRM-01, FR-FRM-02, FR-FRM-17 | "Create or edit fields" moved from Fill & Sign to the Edit toolbar (leaving Edit ends field editing); group titles removed; "Highlight fields" is an on/off toggle at the end of the toolbar; export, import and reset of form data are in a "Form data" menu (inside More when narrow) |
+| #206 Panel only after Auto-fill | FR-AIF-03, FR-STM-01 | the Fill & Sign side panel appears only with Auto-fill results and holds no toolbar command; the signature library panel is gone (the Sign menu lists saved signatures); the form banner no longer repeats Highlight fields |
+| #207 Tab after Cover & type | FR-FRM-06, FR-FRM-02 | picking Cover & type opens the first detected area; Tab and Shift+Tab move across detected areas in reading order (`ToolController.focusFirstArea`, `advanceTyping`); a click with the empty auto-opened editor still places normally |
+| #209 Usability audit | NFR-11 | findings split: button labels at 1360 px and the status-bar panel toggle before Auto-fill are separate Candidate cards |
 
 Needs people
 

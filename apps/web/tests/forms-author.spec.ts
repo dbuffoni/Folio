@@ -2,7 +2,7 @@ import { expect, mode, openPdf, pageCount, qdf, qpdfCheck, save, test, tool } fr
 
 test('Edit form: draw a text field and a check box, name, save, fill again; qpdf clean @FR-FRM-08 @FR-FRM-11 @FR-FRM-17 @NFR-11', async ({ app }) => {
   await openPdf(app, 'text.pdf');
-  await mode(app, 'Fill & Sign');
+  await mode(app, 'Edit');
   await app.getByRole('button', { name: 'Create or edit fields', exact: true }).click();
   await expect(app.getByRole('button', { name: 'Done editing fields', exact: true })).toBeVisible();
 
@@ -36,6 +36,7 @@ test('Edit form: draw a text field and a check box, name, save, fill again; qpdf
   await expect.poll(async () => (await page.locator('.afld.sel').boundingBox())!.x).toBeGreaterThan(before.x + 5);
 
   await app.getByRole('button', { name: 'Done editing fields', exact: true }).click();
+  await mode(app, 'Fill & Sign');
   const field = page.getByRole('textbox', { name: 'Customer name' });
   await expect(field).toBeVisible();
   await field.fill('Ada Lovelace');
@@ -54,7 +55,7 @@ test('Edit form: draw a text field and a check box, name, save, fill again; qpdf
 
 async function editForm(app: import('@playwright/test').Page, file: string): Promise<void> {
   await openPdf(app, file);
-  await mode(app, 'Fill & Sign');
+  await mode(app, 'Edit');
   await app.getByRole('button', { name: 'Create or edit fields', exact: true }).click();
   await app.getByRole('button', { name: 'Detect fields', exact: true }).click();
 }
@@ -85,7 +86,7 @@ test('Detect fields: a vector form gets its fields, a plain paper scan gets them
 test('Detect fields on a form that is only a picture: read with OCR on this device, labelled like a native form, nothing sent @FR-FRM-15 @NFR-14', async ({ app, outbound }) => {
   test.setTimeout(180_000);
   await openPdf(app, 'scanned-labelled-form.pdf');
-  await mode(app, 'Fill & Sign');
+  await mode(app, 'Edit');
   await app.getByRole('button', { name: 'Create or edit fields', exact: true }).click();
   await app.getByRole('button', { name: 'Detect fields', exact: true }).click();
   const panel = app.getByRole('complementary', { name: 'Inspector' });

@@ -3,6 +3,7 @@ import {
   dateMenu,
   digitalMenu,
   fillMoreMenu,
+  formDataMenu,
   insertMenu,
   layoutMenu,
   saveMenu,
@@ -41,7 +42,10 @@ function host(over: Partial<FillMoreHost> = {}): FillMoreHost & { calls: string[
     canFlatten: () => true,
     addImage: () => calls.push('image'),
     flattenForm: () => calls.push('flatten'),
-    editForm: () => calls.push('editForm'),
+    hasFields: () => true,
+    exportForm: () => calls.push('exportForm'),
+    importForm: () => calls.push('importForm'),
+    resetForm: () => calls.push('resetForm'),
     ...over,
   };
   return Object.assign(h, { calls });
@@ -142,9 +146,17 @@ describe('toolbar menu view-models @NFR-13', () => {
     const spy = vi.fn();
     h.addImage = spy;
     m.find((e) => e.label === 'tool.image')!.run();
-    m.find((e) => e.label === 'author.editForm')!.run();
     expect(spy).toHaveBeenCalledOnce();
-    expect(h.calls).toEqual(['editForm']);
+    expect(m.some((e) => e.label === 'author.editForm')).toBe(false);
+  });
+
+  it('lists export, import and reset of the form data, off when there are no fields @FR-FRM-10', () => {
+    const h = host();
+    const m = items(formDataMenu(h));
+    m.forEach((e) => e.run());
+    expect(h.calls).toEqual(['exportForm', 'importForm', 'resetForm']);
+    const none = items(formDataMenu(host({ hasFields: () => false })));
+    expect(none.every((e) => e.disabled)).toBe(true);
   });
 });
 
