@@ -154,9 +154,9 @@ test('inspector: sliders show their value, preview while dragging and make one u
   await slider.focus();
   await app.keyboard.press('ArrowRight');
   await app.keyboard.press('ArrowRight');
-  await expect(ins.locator('output.val').first()).toHaveText('2 pt');
+  await expect(ins.locator('output.val').first()).toHaveText('3 pt'); // the shape default is 2 pt and one arrow step is 0.5 pt
   await app.keyboard.press('Control+z');
-  await expect(ins.locator('output.val').first()).not.toHaveText('2 pt');
+  await expect(ins.locator('output.val').first()).not.toHaveText('3 pt');
 });
 
 test('inspector: a font size outside 6 to 96 is flagged next to the field and not applied @FR-ANN-03', async ({

@@ -88,7 +88,8 @@
       return;
     }
     const target = e.target as HTMLElement;
-    const typing = !!target.closest('input, textarea, select, [contenteditable]');
+    // Range and checkbox inputs take no text, so Ctrl+Z there still undoes the document step.
+    const typing = !!target.closest('input:not([type=range]):not([type=checkbox]), textarea, select, [contenteditable]');
     const cmd = registry.match(e, commandContext(), { isMac, typing });
     if (!cmd) return;
     // Escape belongs to open menus, dialogs and editors first.
