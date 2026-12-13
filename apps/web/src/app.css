@@ -144,7 +144,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--color-accent)}
 .swatch.on{box-shadow:0 0 0 2px var(--color-accent)}
 .tbhint{color:var(--color-fg-3);font-size:12px;display:flex;align-items:center;gap:6px;white-space:nowrap;margin-right:6px}
 /* Labels collapse to icons but stay in the accessibility tree (WCAG 2.5.3). */
-@media (max-width:1400px){#toolbar.crowded .tool:not(.accent):not(.keeplbl) .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+/* Fill & Sign: the main actions keep their labels down to 1180 px; the secondary ones (.minor) fold to icons below 1560 px, where the bar would wrap (card 210). */
+@media (max-width:1560px){#toolbar.crowded .tool.minor:not(.keeplbl) .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 @media (max-width:1180px){.tool .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.tool.accent .lbl,.tool.keeplbl .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto}}
 
 /* main */
@@ -449,6 +450,7 @@ body.edit #canvas .run:hover{outline:1px dashed #2563eb;outline-offset:1px;curso
   body{font-size:calc(13px * var(--ui-scale,1))}
   svg.lucide{width:18px;height:18px;stroke-width:1.75;flex:none}
   button:disabled,.btn:disabled,.tool:disabled,.ib:disabled{opacity:.45;cursor:default;pointer-events:none}
+  .ib.dim{opacity:.45;cursor:default}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .splash{height:100%;display:grid;place-items:center;color:var(--color-fg-2)}
   .splash .box{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:420px;text-align:center}

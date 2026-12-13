@@ -82,6 +82,7 @@
     }
   });
 
+  const NON_TEXT_INPUTS = new Set(['range', 'checkbox', 'radio', 'button', 'color', 'file']);
   function onkeydown(e: KeyboardEvent): void {
     if (!boot.ready) return;
     // Hidden developer window: the AI requests of this session (not in the menus or the palette).
@@ -91,7 +92,9 @@
       return;
     }
     const target = e.target as HTMLElement;
-    const typing = !!target.closest('input, textarea, select, [contenteditable]');
+    // Only fields that take text keep their own Ctrl+Z; a slider or a checkbox has nothing to undo, so the document's undo applies.
+    const field = target.closest('input, textarea, select, [contenteditable]');
+    const typing = !!field && !(field instanceof HTMLInputElement && NON_TEXT_INPUTS.has(field.type));
     const cmd = registry.match(e, commandContext(), { isMac, typing });
     if (!cmd) return;
     // Escape belongs to open menus, dialogs and editors first.

@@ -301,6 +301,7 @@
  "cmd.split": "Split document…",
  "cmd.tableWholePage": "Extract table from this page…",
  "cmd.toggleInspector": "Toggle inspector",
+ "ui.panelAfterAutofill": "Appears after Auto-fill",
  "cmd.toggleSidebar": "Toggle sidebar",
  "cmd.toggleTheme": "Switch light / dark theme",
  "cmd.tutorial": "Tutorial",

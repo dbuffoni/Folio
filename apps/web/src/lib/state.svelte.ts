@@ -111,7 +111,7 @@ export function commandContext(): CommandContext {
   // Commands work on the models themselves, never on their reactive views.
   const session = raw(app).active;
   const m = session ? raw(models(session)) : null;
-  return { app: raw(app), ui: raw(ui), sign: raw(sign), session, tools: m?.tools ?? null, find: m?.find ?? null, organise: m?.organise ?? null };
+  return { app: raw(app), ui: raw(ui), sign: raw(sign), session, tools: m?.tools ?? null, find: m?.find ?? null, organise: m?.organise ?? null, smart: m?.smart ?? null };
 }
 /** Runs a registry command by id against the active tab. */
 export const run = (id: string): Promise<boolean> => registry.run(id, commandContext());

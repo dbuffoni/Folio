@@ -37,3 +37,53 @@ test('a click on the page while the first area is still empty places as usual @F
   await expect(editor).toBeVisible();
   await expect(editor).toBeFocused();
 });
+
+test('the status bar panel toggle and F5 do nothing in Fill & Sign until Auto-fill has results; other modes keep them @FR-VIEW-01 @FR-AIF-03', async ({ app }) => {
+  await openPdf(app, 'acroform.pdf');
+  const toggle = app.locator('#statusbar').getByRole('button', { name: 'Toggle inspector' });
+  // Annotate has a panel: the toggle is live and F5 closes it.
+  await mode(app, 'Annotate');
+  await expect(toggle).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await app.keyboard.press('F5');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  // Fill & Sign without Auto-fill results: nothing to show, so the toggle says so and neither it nor F5 changes anything.
+  await mode(app, 'Fill & Sign');
+  await expect(toggle).toHaveAttribute('aria-disabled', 'true');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.hover();
+  await expect(app.getByText('Appears after Auto-fill')).toBeVisible();
+  await toggle.click({ force: true });
+  await app.keyboard.press('F5');
+  await expect(app.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0);
+  await expect(toggle).toHaveAttribute('aria-disabled', 'true');
+  // Back in Annotate the panel is still open: the clicks above did not touch it.
+  await mode(app, 'Annotate');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Fill & Sign keeps its main button labels at 1360 px in one row and folds the secondary ones to icons @FR-FRM-01 @NFR-11', async ({ app }) => {
+  await openPdf(app, 'acroform.pdf');
+  await mode(app, 'Fill & Sign');
+  const bar = app.getByRole('toolbar');
+  const shown = (name: string) =>
+    bar.getByRole('button', { name, exact: true }).locator('.lbl').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 8 && r.height > 8;
+    });
+  for (const [w, h] of [[1360, 860], [1280, 800], [1181, 800]] as const) {
+    await app.setViewportSize({ width: w, height: h });
+    for (const name of ['Fill fields', 'Auto-fill', 'Cover & type', 'Check mark', 'Cross mark', 'Sign'])
+      expect(await shown(name), `${name} at ${w}px`).toBe(true);
+    // Secondary buttons are icons (their names stay for screen readers).
+    for (const name of ['Stamp', 'Form data', 'Highlight fields'])
+      expect(await shown(name), `${name} at ${w}px`).toBe(false);
+    expect((await bar.boundingBox())!.height, `one row at ${w}px`).toBeLessThan(60);
+  }
+  // Wide windows have room for every label.
+  await app.setViewportSize({ width: 1600, height: 900 });
+  for (const name of ['Stamp', 'Form data', 'Highlight fields']) expect(await shown(name)).toBe(true);
+  expect((await bar.boundingBox())!.height).toBeLessThan(60);
+});
