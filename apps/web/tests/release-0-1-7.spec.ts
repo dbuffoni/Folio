@@ -208,7 +208,7 @@ test('Fill & Sign: the short bar needs no More menu at 800 px; Add and Finish ho
     await expect(app.getByRole('menuitem', { name: item })).toBeVisible();
   await app.keyboard.press('Escape');
   await bar.getByRole('button', { name: 'Finish', exact: true }).click();
-  for (const item of [/Flatten/, /Sign with a certificate/, /Check digital signatures/])
+  for (const item of [/Flatten form/, /Flatten annotations/, /Sign with a certificate/, /Check digital signatures/])
     await expect(app.getByRole('menuitem', { name: item })).toBeVisible();
 });
 

@@ -1,4 +1,4 @@
-import type { Msg } from '@folio/core';
+import type { DateFormat, Msg } from '@folio/core';
 import type {
   Annotation,
   Color,
@@ -117,7 +117,13 @@ export interface Ghost {
   make: (rect: Rect, page: PageIndex) => { annotation: StampAnnotation } | { image: ImageSpec };
   /** Preview shown inside the ghost (PNG bytes), when available. */
   preview?: Uint8Array;
+  /** What is being placed, so the side panel can show its details (signature, date format, stamp). */
+  source?: GhostSource;
 }
+export type GhostSource =
+  | { kind: 'signature'; id: string }
+  | { kind: 'date'; format: DateFormat }
+  | { kind: 'stamp'; id: string };
 export interface Draft {
   tool: ToolId;
   page: PageIndex;

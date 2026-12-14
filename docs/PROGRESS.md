@@ -51,7 +51,8 @@ Built from `ui-reorg` proposal decisions of 2026-12-13 (Notion Folio Kanban, rel
 
 Removed: Fill fields, Highlight fields, Auto-fill, Edit form, More and group captions in the Fill & Sign toolbar; Print, zoom and Dark pages in the View toolbar;
 Comments, Flatten annotations and colour swatches in the Annotate toolbar; the form banner and, in Fill & Sign, the scan banner; the signature library list
-in the panel (saved signatures stay in the Sign menu). Flatten annotations stays in the command palette. Text (Fill & Sign), Text box (Annotate)
+in the panel (saved signatures stay in the Sign menu, each with a small X to delete it). Flatten annotations is in the Finish menu next to Flatten form, and in the command palette.
+Placing a signature, a date or a stamp shows its details in the panel (chosen signature, date format with a choice of formats, chosen stamp) as the alternative view with Back. Text (Fill & Sign), Text box (Annotate)
 and Add text (Edit) stay three tools with tooltips that say how they differ. Tests: `release-0-1-9.spec.ts`, `toolbar-menus.test.ts`, `screen-matrix.spec.ts`
 (all five modes and a flat PDF in Fill & Sign, four sizes, two themes).
 

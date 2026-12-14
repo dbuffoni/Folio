@@ -68,3 +68,57 @@ test('Fill & Sign panel: a flat PDF is declared flat, Detect fields previews bef
   await expect(panel(app).getByTestId('fieldlist').getByRole('listitem')).toHaveCount(6);
   await expect(panel(app).getByTestId('fieldlist').getByRole('button', { name: /Edit fields/ })).toBeVisible();
 });
+
+async function createSignature(app: import('@playwright/test').Page): Promise<void> {
+  await tool(app, 'Sign').click();
+  await app.getByRole('menuitem', { name: 'Create new signature…' }).click();
+  const dialog = app.getByRole('dialog');
+  const box = (await dialog.locator('canvas').first().boundingBox())!;
+  await app.mouse.move(box.x + 40, box.y + box.height / 2);
+  await app.mouse.down();
+  for (let i = 1; i <= 12; i++) await app.mouse.move(box.x + 40 + i * 18, box.y + box.height / 2 + Math.sin(i) * 25);
+  await app.mouse.up();
+  await dialog.getByRole('button', { name: 'Use now' }).click();
+  await expect(app.getByRole('dialog', { name: 'Create signature' })).toBeHidden();
+  const note = app.getByRole('dialog', { name: 'Sign' });
+  if (await note.isVisible().catch(() => false)) await note.getByRole('button').last().click();
+}
+
+test('a saved signature can be deleted from the Sign menu, and its details show in the panel @FR-STM-01 @FR-STM-03', async ({ app }) => {
+  await openPdf(app, 'text.pdf');
+  await mode(app, 'Fill & Sign');
+  await createSignature(app);
+  // Placing a signature shows its details in the panel (alternative view, with Back).
+  await expect(panel(app).locator('#place-details')).toBeVisible();
+  await expect(panel(app).getByRole('heading', { name: 'Signature to place' })).toBeVisible();
+  await panel(app).getByRole('button', { name: 'Back' }).click();
+  await expect(panel(app).locator('#place-details')).toHaveCount(0);
+  // Delete it with the small X, after a confirmation.
+  await tool(app, 'Sign').click();
+  await app.getByRole('button', { name: /^Delete / }).first().click();
+  await app.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await tool(app, 'Sign').click();
+  await expect(app.getByRole('menuitem', { name: 'No signature yet' })).toBeVisible();
+});
+
+test('Date shows its chosen format in the panel and the format can be changed there @FR-STM-05', async ({ app }) => {
+  await openPdf(app, 'text.pdf');
+  await mode(app, 'Fill & Sign');
+  await tool(app, 'Insert date').click();
+  await expect(panel(app).getByRole('heading', { name: 'Date format' })).toBeVisible();
+  const group = panel(app).getByRole('group', { name: 'Date format' });
+  await expect(group.getByRole('button', { pressed: true })).toHaveCount(1);
+  await group.getByRole('button', { pressed: false }).first().click();
+  await expect(group.getByRole('button', { pressed: true })).toHaveCount(1);
+  await expect(panel(app).locator('#place-details')).toBeVisible();
+  await panel(app).getByRole('button', { name: 'Back' }).click();
+});
+
+test('Finish holds Flatten annotations next to Flatten form @FR-ANN-09', async ({ app }) => {
+  await openPdf(app, 'text.pdf');
+  await mode(app, 'Fill & Sign');
+  await tool(app, 'Finish').click();
+  await expect(app.getByRole('menuitem', { name: /Flatten annotations/ })).toBeVisible();
+  await app.getByRole('menuitem', { name: /Flatten annotations/ }).click();
+  await expect(app.getByRole('dialog')).toContainText(/flatten/i);
+});

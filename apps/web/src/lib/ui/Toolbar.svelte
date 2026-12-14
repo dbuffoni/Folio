@@ -160,6 +160,10 @@
     );
   }
   const stampDef = (id: string) => [...sign.builtinStamps, ...sign.customStamps].find((s) => s.id === id);
+  async function removeSignature(id: string): Promise<void> {
+    if (await app.prompts.confirm({ key: 'confirm.removeSignature' }, { danger: true, confirmLabel: { key: 'action.delete' } }))
+      await sign.remove(id);
+  }
   const sigOf = (id: string) => sign.signatures.find((s) => s.id === id);
 </script>
 
@@ -347,14 +351,22 @@
       {@const sig = sigOf(id)}
       {@const def = stampDef(id)}
       {#if sig}
-        <button
-          class="sigprev"
-          style="width:calc(100% - 8px);padding:2px 8px"
-          onclick={() => ((menu = null), void sign.place(m.tools, sig))}
-          aria-label={sig.name}
-        >
-          <img use:png={sig.png} alt={sig.name} style="height:28px;max-width:200px;object-fit:contain" />
-        </button>
+        <div class="sigrow">
+          <button
+            class="sigprev"
+            style="flex:1;min-width:0;padding:2px 8px"
+            onclick={() => ((menu = null), void sign.place(m.tools, sig))}
+            aria-label={sig.name}
+          >
+            <img use:png={sig.png} alt={sig.name} style="height:28px;max-width:200px;object-fit:contain" />
+          </button>
+          <button
+            class="ib sigdel"
+            onclick={() => ((menu = null), void removeSignature(sig.id))}
+            use:tip={`${t('action.delete')} ${sig.name}`}
+            aria-label="{t('action.delete')} {sig.name}"><Icon name="x" /></button
+          >
+        </div>
       {:else if def}
         <button class="mi" role="menuitem" onclick={() => ((menu = null), sign.placeStamp(m.tools, def))}>
           {#if def.style}

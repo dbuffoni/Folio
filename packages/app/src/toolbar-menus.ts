@@ -260,6 +260,7 @@ export function addMenu(h: FillMenuHost): MenuEntry[] {
 export function finishMenu(h: FillMenuHost): MenuEntry[] {
   return [
     { icon: 'layers', label: h.t('tool.flattenForm'), disabled: !h.canFlatten(), run: () => h.flattenForm() },
+    { icon: 'layers-2', label: h.t('cmd.flattenAnnotations'), run: () => h.run('export.flattenAnnotations') },
     { kind: 'sep' },
     { icon: 'badge-check', label: h.t('cmd.digitalSign'), run: () => h.run('sign.digital') },
     { icon: 'shield-check', label: h.t('cmd.verifySignatures'), run: () => h.run('sign.verify') },

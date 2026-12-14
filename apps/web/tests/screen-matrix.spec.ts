@@ -113,6 +113,15 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(app.getByRole('toolbar', { name: 'Fill & Sign' })).toBeVisible();
       await noOverflow(app, 'Fill & Sign (flat PDF)');
       await capture(app, info, 'fill-sign-flat', size, theme);
+
+      // Placing the date: the panel shows the chosen format (details view, with Back)
+      await app.getByRole('toolbar').getByRole('button', { name: 'Insert date', exact: true }).click();
+      // Below 1100 px the panel is a drawer: open it to show the details.
+      if (size.w < 1100 && !(await app.locator('#place-details').isVisible()))
+        await app.getByRole('button', { name: 'Toggle inspector' }).click();
+      await expect(app.locator('#place-details')).toBeVisible();
+      await noOverflow(app, 'Fill & Sign (placing a date)');
+      await capture(app, info, 'fill-sign-place', size, theme);
     });
   }
 }

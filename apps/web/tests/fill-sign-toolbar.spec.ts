@@ -42,7 +42,7 @@ test('Fill & Sign toolbar holds only Sign, Date, Add and Finish; filling is the 
     await expect(bar.getByRole('button', { name: gone, exact: true })).toHaveCount(0);
   // Finish lists the steps that change the file, then the certificate steps.
   await tool(app, 'Finish').click();
-  await expect(app.getByRole('menuitem')).toHaveText([/Flatten form/, /Sign with a certificate|Digital signature/, /Check digital signatures/]);
+  await expect(app.getByRole('menuitem')).toHaveText([/Flatten form/, /Flatten annotations/, /Sign with a certificate|Digital signature/, /Check digital signatures/]);
   await app.keyboard.press('Escape');
   // Fields are always highlighted.
   await expect(app.locator('.fld.hl').first()).toBeVisible();

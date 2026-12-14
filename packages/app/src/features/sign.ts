@@ -151,6 +151,7 @@ export class SignModel extends ViewModel {
           SIGNATURE_HEIGHT_LIMITS,
         ),
       preview: sig.png,
+      source: { kind: 'signature', id: sig.id },
       make: (rect) => ({
         annotation: this.app.services.stamps.signatureAnnotation(
           this.app.services.signatures,
@@ -179,6 +180,10 @@ export class SignModel extends ViewModel {
     tools.beginPlacement({
       kind: 'stamp',
       size: { width: sample.rect.width, height: sample.rect.height },
+      source:
+        def.kind === 'date' && def.dateFormat
+          ? { kind: 'date', format: def.dateFormat }
+          : { kind: 'stamp', id: def.id },
       ...(def.kind === 'date'
         ? {
             scaleFor: async (page: PageIndex) =>

@@ -181,12 +181,18 @@ describe('toolbar menu view-models @NFR-13', () => {
     expect(addMenu(h).some((e) => e.kind === 'custom' && e.id === 'approved')).toBe(true);
   });
 
-  it('finishes with flatten (off without fields), then certificate signing and its check', () => {
+  it('finishes with flatten form (off without fields), flatten annotations, then certificate signing and its check', () => {
     const h = host({ canFlatten: () => false });
     const m = items(finishMenu(h));
-    expect(m.map((e) => e.label)).toEqual(['tool.flattenForm', 'cmd.digitalSign', 'cmd.verifySignatures']);
+    expect(m.map((e) => e.label)).toEqual([
+      'tool.flattenForm',
+      'cmd.flattenAnnotations',
+      'cmd.digitalSign',
+      'cmd.verifySignatures',
+    ]);
     expect(m[0]!.disabled).toBe(true);
+    expect(m[1]!.disabled).toBeFalsy();
     m.slice(1).forEach((e) => e.run());
-    expect(h.calls).toEqual(['run:sign.digital', 'run:sign.verify']);
+    expect(h.calls).toEqual(['run:export.flattenAnnotations', 'run:sign.digital', 'run:sign.verify']);
   });
 });

@@ -47,7 +47,7 @@
     el.querySelector<HTMLElement>('.mi:not([disabled])')?.focus();
   });
   function onkeydown(e: KeyboardEvent): void {
-    const list = [...(el?.querySelectorAll<HTMLElement>('.mi:not([disabled]), .sigprev, .swatch') ?? [])];
+    const list = [...(el?.querySelectorAll<HTMLElement>('.mi:not([disabled]), .sigprev, .sigdel, .swatch') ?? [])];
     const at = list.indexOf(document.activeElement as HTMLElement);
     if (e.key === 'Escape') onclose();
     else if (e.key === 'ArrowDown') list[(at + 1) % list.length]?.focus();

@@ -42,6 +42,12 @@
           ? 'mark'
           : null,
   );
+  /** Signature, date or stamp being placed (fill mode): its details are the alternative view, like the other tools. */
+  const placing = $derived(dep(v, mode === 'fill' && tool === 'place' ? (m.tools.ghost?.source ?? null) : null));
+  const placingSig = $derived(placing?.kind === 'signature' ? sign.signatures.find((x) => x.id === placing.id) : undefined);
+  const placingStamp = $derived(
+    placing?.kind === 'stamp' ? [...sign.builtinStamps, ...sign.customStamps].find((x) => x.id === placing.id) : undefined,
+  );
   const authoring = $derived(dep(v, mode === 'fill' && m.author.active));
   let annot = $state<Annotation | null>(null);
   let image = $state<PageObject | null>(null);
@@ -273,6 +279,33 @@
       <button class="btn" onclick={replaceImage}><Icon name="replace" />{t('ui.replaceImage')}</button>
       <button class="btn" onclick={extractImage}><Icon name="download" />{t('ui.extractImage')}</button>
       <button class="btn danger" onclick={() => m.tools.deleteSelection()}><Icon name="trash-2" />{t('action.delete')}</button>
+    </div>
+  {:else if placing}
+    {@render head(t(placing.kind === 'signature' ? 'ui.signature' : placing.kind === 'date' ? 'ui.date' : 'ui.stamp'), placing.kind === 'signature' ? 'signature' : placing.kind === 'date' ? 'calendar' : 'stamp')}
+    <div class="ins-s" id="place-details">
+      <button class="btn sm" onclick={() => m.tools.setTool('select')}><Icon name="arrow-left" />{t('ui.back')}</button>
+      {#if placing.kind === 'signature'}
+        <h4>{t('sign.chosen')}</h4>
+        <!-- fixed: signature ink is drawn for white paper, so its preview sits on white in both themes. -->
+        {#if placingSig}
+          <img use:png={placingSig.png} alt={placingSig.name} style="height:44px;max-width:100%;object-fit:contain;background:#fff;border-radius:6px;padding:4px" />
+          <div class="kv"><span>{t('sign.name')}</span><b>{placingSig.name}</b></div>
+        {/if}
+      {:else if placing.kind === 'date'}
+        <h4>{t('sign.dateFormat')}</h4>
+        <div class="col" role="group" aria-label={t('sign.dateFormat')}>
+          {#each sign.dateChoices() as c (c.format)}
+            <button class="btn sm" class:primary={c.format === placing.format} aria-pressed={c.format === placing.format} onclick={() => sign.placeDate(m.tools, c.format)}>{c.text}</button>
+          {/each}
+        </div>
+      {:else}
+        <h4>{t('sign.chosenStamp')}</h4>
+        {#if placingStamp}
+          <div class="kv"><span>{t('sign.name')}</span><b>{placingStamp.kind === 'builtin' ? t(placingStamp.name) : placingStamp.name}</b></div>
+          {#if placingStamp.style?.text}<div class="kv"><span>{t('ui.text')}</span><b>{placingStamp.style.text}</b></div>{/if}
+        {/if}
+      {/if}
+      <p class="note">{t('fillpanel.markHint')}</p>
     </div>
   {:else if toolView}
     {@render head(t('ui.toolOptions'), 'sliders-horizontal')}
