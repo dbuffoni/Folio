@@ -1,6 +1,6 @@
 // Fill & Sign toolbar and panel (release 0.1.5 cards 174-180): Tab into the form, one name for Auto-fill,
 // grouped toolbar, one Date control, certificate signing apart from signature images, signature library.
-import { expect, mode, openPdf, test, tool } from './helpers.ts';
+import { autoFillButton, expect, mode, openPdf, test, tool } from './helpers.ts';
 import type { Page } from '@playwright/test';
 
 async function drawSignature(app: Page): Promise<void> {
@@ -32,30 +32,27 @@ test('Tab goes from the mode switch straight into the form fields, not to the to
   await expect(field('p1.first')).toBeFocused();
 });
 
-test('Fill & Sign toolbar is grouped by task in the order fill, flat PDFs, sign, finish @FR-FRM-01 @FR-STM-05', async ({ app }) => {
+test('Fill & Sign toolbar holds only Sign, Date, Add and Finish; filling is the base behaviour @FR-FRM-01 @FR-STM-05', async ({ app }) => {
   await openPdf(app, 'acroform.pdf');
   await mode(app, 'Fill & Sign');
   const bar = app.getByRole('toolbar');
-  await expect(bar.getByRole('group')).toHaveText(/./, { useInnerText: false }).catch(() => undefined);
-  const names = await bar.getByRole('group').evaluateAll((g) => g.map((n) => n.getAttribute('aria-label')));
-  expect(names).toEqual(['Fill', 'On flat PDFs', 'Sign', 'Finish']);
-  const fill = bar.getByRole('group', { name: 'Fill', exact: true });
-  await expect(fill.getByRole('button')).toHaveText([/Fill fields/, /Highlight fields/, /Auto-fill/]);
-  await expect(bar.getByRole('group', { name: 'On flat PDFs' }).getByRole('button')).toHaveCount(3);
-  await expect(bar.getByRole('group', { name: 'Finish' }).getByRole('button', { name: 'Digital signature' })).toBeVisible();
-  // The authoring toggle is the last control, named for what it does.
-  await expect(bar.getByRole('button').last()).toHaveAccessibleName('Create or edit fields');
-  await expect(bar.getByRole('button', { name: 'Edit form' })).toHaveCount(0);
+  const names = await bar.getByRole('button').evaluateAll((b) => b.map((n) => n.getAttribute('aria-label')));
+  expect(names).toEqual(['Sign', 'Insert date', 'Date formats', 'Add', 'Finish']);
+  for (const gone of ['Fill fields', 'Highlight fields', 'Auto-fill', 'More', 'Image', 'Create or edit fields', 'Digital signature'])
+    await expect(bar.getByRole('button', { name: gone, exact: true })).toHaveCount(0);
+  // Finish lists the steps that change the file, then the certificate steps.
+  await tool(app, 'Finish').click();
+  await expect(app.getByRole('menuitem')).toHaveText([/Flatten form/, /Flatten annotations/, /Sign with a certificate|Digital signature/, /Check digital signatures/]);
+  await app.keyboard.press('Escape');
+  // Fields are always highlighted.
+  await expect(app.locator('.fld.hl').first()).toBeVisible();
 });
 
-test('one name for auto-fill in the toolbar and the panel; the form banner steps aside @FR-AIF-03', async ({ app }) => {
+test('Auto-fill is one step of the panel, with one name; the form banner is gone @FR-AIF-03', async ({ app }) => {
   await openPdf(app, 'acroform.pdf');
   await mode(app, 'Fill & Sign');
-  await expect(tool(app, 'Auto-fill')).toBeVisible();
-  await tool(app, 'Auto-fill').hover();
-  await expect(app.getByText('Fills fields, signature and date from your profile')).toBeVisible();
-  // Toolbar (the one primary button) and the open panel; the banner would repeat both, so it is not shown.
-  await expect(app.getByRole('button', { name: 'Auto-fill', exact: true })).toHaveCount(2);
+  await expect(autoFillButton(app)).toBeVisible();
+  await expect(app.getByRole('button', { name: 'Auto-fill', exact: true })).toHaveCount(1);
   await expect(app.locator('#banner')).toHaveCount(0);
   await expect(app.getByRole('button', { name: /Smart Fill|Auto-fill with my data/ })).toHaveCount(0);
 });
@@ -76,23 +73,17 @@ test('the Date button places today at once; its arrow lists the formats; Stamp a
   await expect(app.locator('.pghost')).toBeVisible();
 });
 
-test('saved signatures are listed in the panel and placed from there @FR-STM-01 @FR-STM-05', async ({ app }) => {
+test('saved signatures are listed in the Sign menu and placed from there @FR-STM-01 @FR-STM-05', async ({ app }) => {
   await openPdf(app, 'text.pdf');
   await mode(app, 'Fill & Sign');
-  const library = app.getByRole('group', { name: 'Signature library' });
-  await expect(library.getByText('No saved signatures yet.')).toBeVisible();
-  await expect(library.getByRole('button', { name: 'Create your first signature' })).toBeVisible();
+  await tool(app, 'Sign').click();
+  await expect(app.getByRole('menuitem', { name: 'No signature yet' })).toBeVisible();
+  await app.keyboard.press('Escape');
   await drawSignature(app);
-  await expect(library.getByRole('button', { name: /^Place / })).toHaveCount(1);
-  await expect(library.getByText('Auto-fill signs signature lines for you; use these to sign anywhere else.')).toBeVisible();
-  await library.getByRole('button', { name: /^Place / }).click();
+  await tool(app, 'Sign').click();
+  await app.locator('.sigprev').first().click();
   await expect(app.getByRole('status').filter({ hasText: 'Click the page to place it' })).toBeVisible();
   const page = (await app.locator('.pv').first().boundingBox())!;
   await app.mouse.move(page.x + 200, page.y + 300);
   await expect(app.locator('.pghost')).toBeVisible();
-  // Delete asks first and empties the list.
-  await app.keyboard.press('Escape');
-  await library.getByRole('button', { name: /^Delete / }).click();
-  await app.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
-  await expect(library.getByText('No saved signatures yet.')).toBeVisible();
 });

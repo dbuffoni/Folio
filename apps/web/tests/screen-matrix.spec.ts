@@ -74,7 +74,29 @@ for (const theme of ['light', 'dark'] as const) {
       ).toBeLessThanOrEqual(100);
       await capture(app, info, 'view', size, theme);
 
-      // Fill & Sign
+      // Organise
+      await mode(app, 'Organise');
+      await expect(app.getByRole('toolbar', { name: 'Organise' })).toBeVisible();
+      await noOverflow(app, 'Organise');
+      expect((await app.locator('#toolbar').boundingBox())!.height, 'Organise toolbar stays on at most two rows').toBeLessThanOrEqual(100);
+      await capture(app, info, 'organise', size, theme);
+
+      // Annotate, with a tool active so the panel shows its options
+      await mode(app, 'Annotate');
+      await expect(app.getByRole('toolbar', { name: 'Annotate' })).toBeVisible();
+      await app.getByRole('toolbar').getByRole('button', { name: 'Note', exact: true }).click();
+      await noOverflow(app, 'Annotate');
+      expect((await app.locator('#toolbar').boundingBox())!.height, 'Annotate toolbar stays on at most two rows').toBeLessThanOrEqual(100);
+      await capture(app, info, 'annotate', size, theme);
+
+      // Edit
+      await mode(app, 'Edit');
+      await expect(app.getByRole('toolbar', { name: 'Edit' })).toBeVisible();
+      await noOverflow(app, 'Edit');
+      expect((await app.locator('#toolbar').boundingBox())!.height, 'Edit toolbar stays on at most two rows').toBeLessThanOrEqual(100);
+      await capture(app, info, 'edit', size, theme);
+
+      // A form in Fill & Sign: the panel lists its fields
       await mode(app, 'Fill & Sign');
       await expect(app.getByRole('toolbar', { name: 'Fill & Sign' })).toBeVisible();
       await noOverflow(app, 'Fill & Sign');
@@ -83,6 +105,23 @@ for (const theme of ['light', 'dark'] as const) {
         'Fill & Sign toolbar stays on at most two rows',
       ).toBeLessThanOrEqual(100);
       await capture(app, info, 'fill-sign', size, theme);
+
+      // A flat PDF in Fill & Sign: the panel declares it and offers the steps
+      await openPdf(app, 'flat-form.pdf');
+      await dismissCoach(app);
+      await mode(app, 'Fill & Sign');
+      await expect(app.getByRole('toolbar', { name: 'Fill & Sign' })).toBeVisible();
+      await noOverflow(app, 'Fill & Sign (flat PDF)');
+      await capture(app, info, 'fill-sign-flat', size, theme);
+
+      // Placing the date: the panel shows the chosen format (details view, with Back)
+      await app.getByRole('toolbar').getByRole('button', { name: 'Insert date', exact: true }).click();
+      // Below 1100 px the panel is a drawer: open it to show the details.
+      if (size.w < 1100 && !(await app.locator('#place-details').isVisible()))
+        await app.getByRole('button', { name: 'Toggle inspector' }).click();
+      await expect(app.locator('#place-details')).toBeVisible();
+      await noOverflow(app, 'Fill & Sign (placing a date)');
+      await capture(app, info, 'fill-sign-place', size, theme);
     });
   }
 }

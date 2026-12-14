@@ -24,8 +24,11 @@ test('viewer: pages, zoom, find and page themes @FR-VIEW-01 @FR-VIEW-04 @FR-VIEW
   await expect(status(app).getByRole('textbox', { name: 'Page number' })).toHaveValue('3');
   await app.keyboard.press('Escape');
 
-  await tool(app, 'Dark pages').click();
-  await expect(tool(app, 'Dark pages')).toHaveAttribute('aria-pressed', 'true');
+  await tool(app, 'Layout and page colours').click();
+  await app.getByRole('menuitem', { name: 'Dark pages' }).click();
+  await tool(app, 'Layout and page colours').click();
+  await expect(app.getByRole('menuitem', { name: 'Dark pages' }).locator('svg')).toHaveCount(2);
+  await app.keyboard.press('Escape');
 });
 
 test('organise: delete with undo, rotate, save @FR-ORG-02 @FR-ORG-04 @FR-ORG-05', async ({ app }) => {
@@ -53,6 +56,7 @@ test('annotate: highlight selected text and add a note @FR-ANN-01 @FR-ANN-02', a
   await openPdf(app, 'text.pdf');
   await mode(app, 'Annotate');
   await tool(app, 'Highlight').click();
+  await app.getByRole('menuitem', { name: /^Highlight/ }).click();
   const page = (await firstPage(app).boundingBox())!;
   // Drag across the heading "Page 1 of 3".
   await app.mouse.move(page.x + 100, page.y + 88);

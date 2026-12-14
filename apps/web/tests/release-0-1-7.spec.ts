@@ -154,9 +154,9 @@ test('inspector: sliders show their value, preview while dragging and make one u
   await slider.focus();
   await app.keyboard.press('ArrowRight');
   await app.keyboard.press('ArrowRight');
-  await expect(ins.locator('output.val').first()).toHaveText('2 pt');
+  await expect(ins.locator('output.val').first()).toHaveText('3 pt'); // the shape default is 2 pt and one arrow step is 0.5 pt
   await app.keyboard.press('Control+z');
-  await expect(ins.locator('output.val').first()).not.toHaveText('2 pt');
+  await expect(ins.locator('output.val').first()).not.toHaveText('3 pt');
 });
 
 test('inspector: a font size outside 6 to 96 is flagged next to the field and not applied @FR-ANN-03', async ({
@@ -194,30 +194,22 @@ test('status bar below 900 px keeps 32 px controls and folds the save text into 
   expect((await st.locator('.stx').boundingBox())!.width).toBeLessThanOrEqual(2);
 });
 
-test('Fill & Sign: below 1024 px the lower groups go into a labelled More menu @FR-FRM-01', async ({
+test('Fill & Sign: the short bar needs no More menu at 800 px; Add and Finish hold the rest @FR-FRM-01', async ({
   app,
 }) => {
   await app.setViewportSize({ width: 800, height: 600 });
   await openPdf(app, 'acroform.pdf');
   await mode(app, 'Fill & Sign');
   const bar = app.getByRole('toolbar');
-  await expect(bar.getByRole('button', { name: 'More', exact: true })).toBeVisible();
-  await expect(bar.getByRole('button', { name: 'Auto-fill' })).toBeVisible();
-  await expect(bar.getByRole('button', { name: 'Image', exact: true })).toHaveCount(0);
-  await bar.getByRole('button', { name: 'More', exact: true }).click();
-  for (const item of [
-    /Cover & type/,
-    /Check mark/,
-    /^Image/,
-    /Flatten/,
-    /Sign with a certificate/,
-    /Create or edit fields/,
-  ])
+  for (const name of ['Sign', 'Add', 'Finish']) await expect(bar.getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+  await bar.getByRole('button', { name: 'Add', exact: true }).click();
+  for (const item of [/Cover & type/, /Check mark/, /Cross mark/, /^Image/])
     await expect(app.getByRole('menuitem', { name: item })).toBeVisible();
   await app.keyboard.press('Escape');
-  await app.setViewportSize({ width: 1360, height: 860 });
-  await expect(bar.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
-  await expect(bar.getByRole('button', { name: 'Image', exact: true })).toBeVisible();
+  await bar.getByRole('button', { name: 'Finish', exact: true }).click();
+  for (const item of [/Flatten form/, /Flatten annotations/, /Sign with a certificate/, /Check digital signatures/])
+    await expect(app.getByRole('menuitem', { name: item })).toBeVisible();
 });
 
 for (const [w, h] of [
@@ -256,17 +248,18 @@ test('dialogs: Enter in a text field runs the primary action, Escape cancels, Ca
   await expect(dlg).toBeHidden();
 });
 
-test('Fill & Sign: one Auto-fill button at a time, Highlight fields stays reachable @FR-AIF-03', async ({
+test('Fill & Sign: one Auto-fill button, in the panel; no banner when the panel is closed @FR-AIF-03', async ({
   app,
 }) => {
   await openPdf(app, 'acroform.pdf');
   await mode(app, 'Fill & Sign');
-  await expect(app.locator('#banner')).toHaveCount(0); // the side panel is open and lists the fields
+  await expect(app.locator('#banner')).toHaveCount(0);
   const panel = app.getByRole('complementary', { name: 'Inspector' });
-  await expect(panel.getByRole('button', { name: 'Highlight fields' })).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Auto-fill' })).not.toHaveClass(/primary/);
-  await app.keyboard.press('F5'); // close the panel: the banner takes over, without a second Auto-fill
-  await expect(app.locator('#banner')).toBeVisible();
-  await expect(app.locator('#banner').getByRole('button', { name: 'Auto-fill' })).toHaveCount(0);
-  await expect(app.locator('#banner').getByRole('button', { name: 'Highlight fields' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Auto-fill', exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Highlight fields' })).toHaveCount(0); // fields are always highlighted
+  await app.keyboard.press('F5');
+  await expect(panel).toBeHidden();
+  await expect(app.locator('#banner')).toHaveCount(0);
+  await app.keyboard.press('F5');
+  await expect(panel).toBeVisible();
 });

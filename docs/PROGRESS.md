@@ -35,6 +35,27 @@ Verification: `pnpm test` 711, `test:conformance` 175, `test:interop` 32, `cargo
 `files.rs`, `scope.rs` and `http.rs`, and `apps/web/tests/release-0-1-5.spec.ts`. Screenshots (two themes, four window sizes)
 in `docs/screenshots/0.1.5`: tutorial slides, popover, shortcuts list.
 
+### Release 0.1.9, menus, toolbars and one right panel (cards #213 and six more)
+
+Built from `ui-reorg` proposal decisions of 2026-12-13 (Notion Folio Kanban, release 0.1.9). One home per action; the rest are shortcuts.
+
+| Card | Requirements | Where |
+|---|---|---|
+| Menus: Save of 5 items, Tools block | NFR-11 | `saveMenu` in `toolbar-menus.ts` (Save, Save as, Save a copy, Flattened copy, Print); main menu has a Tools heading over the tasks, digital signature and its check |
+| Toolbars of View, Organise, Annotate, Edit | NFR-11, FR-ANN-01, FR-ORG-01 | View: Select, Snapshot, Table, Layout and page colours; Organise: Insert and Extract menus; Annotate: Highlight menu (four markers, Alt+H keeps working), Note, Text box, Shape; Edit: Image menu |
+| Fill & Sign toolbar | FR-FRM-01, FR-STM-05 | Sign, Date, Add (Cover & type, check, cross, image, stamps), Finish (flatten, certificate signing and its check); fields are always highlighted |
+| Right panel in every mode | NFR-11 | Inspector shows tool options (colours, whiteout, as page content) as an alternative view with Back; below 1100 px it is the drawer opened with F5 or the status bar |
+| Fill & Sign panel: document type and steps | FR-FRM-15, FR-AIF-03 | `FillPanel.svelte`: Form, Flat PDF, Scan or XFA is declared; steps OCR, Detect fields (preview in the editor panel), Auto-fill (profile choice and review in `SmartFillPanel`), Sign and finish |
+| Field list and Edit fields | FR-FRM-08 | the list of fillable fields with names; Edit fields opens the editor in the panel; "Draw fields by hand" is the manual way when a document has no fields |
+| Auto-fill and profiles, Form data | FR-AIF-03 | Auto-fill is the panel step; the review panel offers the profile and "Manage profiles"; Export, Import and Reset form data are in the panel |
+
+Removed: Fill fields, Highlight fields, Auto-fill, Edit form, More and group captions in the Fill & Sign toolbar; Print, zoom and Dark pages in the View toolbar;
+Comments, Flatten annotations and colour swatches in the Annotate toolbar; the form banner and, in Fill & Sign, the scan banner; the signature library list
+in the panel (saved signatures stay in the Sign menu, each with a small X to delete it). Flatten annotations is in the Finish menu next to Flatten form, and in the command palette.
+Placing a signature, a date or a stamp shows its details in the panel (chosen signature, date format with a choice of formats, chosen stamp) as the alternative view with Back. Text (Fill & Sign), Text box (Annotate)
+and Add text (Edit) stay three tools with tooltips that say how they differ. Tests: `release-0-1-9.spec.ts`, `toolbar-menus.test.ts`, `screen-matrix.spec.ts`
+(all five modes and a flat PDF in Fill & Sign, four sizes, two themes).
+
 ### Release 0.1.5, Fill & Sign follow-up (cards #174 to #180)
 
 | Card | Requirements | Where |

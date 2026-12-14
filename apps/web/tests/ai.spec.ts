@@ -1,6 +1,6 @@
 // AI settings against a simulated local server (Ollama on localhost:11434), answered by Playwright.
 import type { Page, Route } from '@playwright/test';
-import { expect, mode, openPdf, test, tool } from './helpers.ts';
+import { autoFillButton, expect, mode, openPdf, test } from './helpers.ts';
 
 interface ChatBody {
   response_format?: { type: string };
@@ -100,7 +100,7 @@ test('Ollama preset: no key, Test connection, capabilities, and Smart Fill throu
 
   await openPdf(app, 'flat-form.pdf');
   await mode(app, 'Fill & Sign');
-  await tool(app, 'Auto-fill').click();
+  await autoFillButton(app).click();
   const preflight = app.getByRole('dialog', { name: 'Before anything is sent' });
   await expect(
     preflight.getByText(

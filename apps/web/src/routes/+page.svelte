@@ -44,8 +44,6 @@
   const dialog = $derived(dep(v, ui.dialog));
   const m = $derived(session ? models(session) : null);
   const tablesOpen = $derived(dep(v, !!m && m.tables.open));
-  const banner = $derived(dep(v, m && session?.mode === 'fill' ? m.form.banner : null));
-  let bannerOff = $state<string | null>(null);
   let ocrBannerOff = $state<string | null>(null);
   const scanBanner = $derived(dep(v, !!m && m.ocr.available && m.ocr.scannedHere));
   $effect(() => {
@@ -90,7 +88,8 @@
       return;
     }
     const target = e.target as HTMLElement;
-    const typing = !!target.closest('input, textarea, select, [contenteditable]');
+    // Range and checkbox inputs take no text, so Ctrl+Z there still undoes the document step.
+    const typing = !!target.closest('input:not([type=range]):not([type=checkbox]), textarea, select, [contenteditable]');
     const cmd = registry.match(e, commandContext(), { isMac, typing });
     if (!cmd) return;
     // Escape belongs to open menus, dialogs and editors first.
@@ -152,22 +151,7 @@
           {#if ui.sidebarOpen && session.mode !== 'organise'}<Sidebar {session} />{/if}
           <div id="canvaswrap">
             <UpdateBanner />
-            <!-- One Auto-fill button at a time: in Fill & Sign the toolbar has it, and the open side panel already lists the fields. -->
-            {#if banner && banner.kind !== 'none' && bannerOff !== session.id && !(session.mode === 'fill' && ui.inspectorOpen)}
-              <div id="banner" role="status">
-                <Icon name="text-cursor-input" />
-                <b>{banner.kind === 'xfa' && banner.count === 0 ? t('banner.xfaOnly') : t('banner.form', { count: banner.count })}</b>
-                <span class="grow note">{banner.kind === 'xfa' ? t('banner.xfa') : t('banner.formHint')}</span>
-                {#if banner.count > 0}
-                  <button class="btn sm" aria-pressed={m.form.highlight} onclick={() => m.form.toggleHighlight()}><Icon name="scan-line" />{t('tool.highlightFields')}</button>
-                  {#if session.mode !== 'fill'}
-                    <button class="btn sm primary" onclick={() => (!ui.inspectorOpen && ui.toggleInspector(), void m.smart.start('banner'))} data-smartfill-origin="banner"><Icon name="sparkles" />{t('banner.autoFill')}</button>
-                  {/if}
-                {/if}
-                <button class="ib" onclick={() => (bannerOff = session.id)} aria-label={t('action.dismiss')}><Icon name="x" /></button>
-              </div>
-            {/if}
-            {#if scanBanner && ocrBannerOff !== session.id}
+            {#if scanBanner && ocrBannerOff !== session.id && session.mode !== 'fill'}
               <div id="ocrbanner" role="status">
                 <Icon name="scan-text" />
                 <b>{t('ocr.banner')}</b>

@@ -3,23 +3,26 @@
     MODES,
     SHAPE_TOOLS,
     aiGates,
-    digitalMenu as digitalMenuOf,
+    addMenu as addMenuOf,
     dateMenu as dateMenuOf,
-    fillMoreMenu,
+    extractMenu as extractMenuOf,
+    finishMenu as finishMenuOf,
     formatChord,
+    imageMenu as imageMenuOf,
     insertMenu as insertMenuOf,
+    MARKUP_TOOLS,
+    markupMenu as markupMenuOf,
     layoutMenu as layoutMenuOf,
     saveMenu as saveMenuOf,
     shapeMenu as shapeMenuOf,
     signMenu as signMenuOf,
     stampMenu as stampMenuOf,
     type DocumentSession,
-    type FillMoreHost,
+    type FillMenuHost,
     type Mode,
     type ToolId,
   } from '@folio/app';
   import { FIELD_TOOLS } from '@folio/services';
-  import { HIGHLIGHT_COLORS } from '@folio/services';
   import { t } from '#lib/i18n/index.ts';
   import {
     dep,
@@ -37,14 +40,13 @@
   } from '#lib/state.svelte.ts';
   import Icon from './Icon.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
-  import { colorToHex, hexToColor, png } from './raster.ts';
+  import { png } from './raster.ts';
   import { tip } from './tip.ts';
 
   let { session }: { session: DocumentSession } = $props();
   const m = $derived(models(session));
   const mode = $derived(dep(track(), session.mode));
   const tool = $derived(dep(track(), m.tools.tool));
-  const opts = $derived(dep(track(), m.tools.options));
   const hs = $derived(dep(track(), session.historyState));
   const selCount = $derived(
     dep(track(), session.selection.kind === 'pages' ? session.selection.pages.length : 0),
@@ -68,9 +70,6 @@
     fill: 'pen-line',
     edit: 'file-pen',
   };
-  const HL = Object.values(HIGHLIGHT_COLORS).map(colorToHex);
-  // fixed: user-chosen ink colours written into the PDF; they must not change with the app theme.
-  const INK = ['#d32f2f', '#2563eb', '#16803c', '#171a20', '#a15c00'];
 
   let menu = $state<{ items: MenuItem[]; x: number; y: number } | null>(null);
   function open(e: MouseEvent, items: MenuItem[]): void {
@@ -91,7 +90,7 @@
   const toolWhy = (id: ToolId): string | undefined => why(`tool.${id}`);
 
   // Menu content lives in @folio/app (toolbar-menus.ts, unit-tested); this component only renders it.
-  const host: FillMoreHost = {
+  const host: FillMenuHost & { activeTool(): ToolId; addImage(): void; replaceImage(): void; imageSelected(): boolean } = {
     t: (key) => t(key),
     chord: k,
     commandChord: shortcutOf,
@@ -115,27 +114,21 @@
     canFlatten: () => m.form.fillableCount > 0,
     addImage: () => void addImage(),
     flattenForm: () => m.form.flatten(),
-    editForm: () => m.author.toggle(),
+    replaceImage: () => void replaceImage(),
+    imageSelected: () => session.selection.kind === 'object',
   };
   const layoutMenu = (): MenuItem[] => layoutMenuOf(host);
   const shapeMenu = (): MenuItem[] => shapeMenuOf(host);
   const insertMenu = (): MenuItem[] => insertMenuOf(host);
   const signMenu = (): MenuItem[] => signMenuOf(host);
-  const digitalMenu = (): MenuItem[] => digitalMenuOf(host);
   const dateMenu = (): MenuItem[] => dateMenuOf(host);
   const stampMenu = (): MenuItem[] => stampMenuOf(host);
   const saveMenu = (): MenuItem[] => saveMenuOf(host);
-  const moreMenu = (): MenuItem[] => fillMoreMenu(host);
-
-  /** Below 1024 px the lower-priority Fill & Sign groups move into the More menu (card 185). */
-  let narrow = $state(false);
-  $effect(() => {
-    const mq = window.matchMedia('(max-width: 1023px)');
-    narrow = mq.matches;
-    const on = (e: MediaQueryListEvent): void => void (narrow = e.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  });
+  const addMenu = (): MenuItem[] => addMenuOf(host);
+  const finishMenu = (): MenuItem[] => finishMenuOf(host);
+  const extractMenu = (): MenuItem[] => extractMenuOf(host);
+  const markupMenu = (): MenuItem[] => markupMenuOf(host);
+  const imageMenu = (): MenuItem[] => imageMenuOf(host);
   async function addImage(): Promise<void> {
     const [ref] = await services.platform.files.pickOpen({ accept: ['image'] });
     if (!ref) return;
@@ -167,6 +160,10 @@
     );
   }
   const stampDef = (id: string) => [...sign.builtinStamps, ...sign.customStamps].find((s) => s.id === id);
+  async function removeSignature(id: string): Promise<void> {
+    if (await app.prompts.confirm({ key: 'confirm.removeSignature' }, { danger: true, confirmLabel: { key: 'action.delete' } }))
+      await sign.remove(id);
+  }
   const sigOf = (id: string) => sign.signatures.find((s) => s.id === id);
 </script>
 
@@ -197,12 +194,13 @@
     <Icon name={icon} /><span class="lbl">{label ?? t(c.title)}</span>
   </button>
 {/snippet}
-{#snippet menuBtn(icon: string, label: string, items: () => MenuItem[], shortcut?: string, on = false)}
+{#snippet menuBtn(icon: string, label: string, items: () => MenuItem[], shortcut?: string, on = false, reason?: string)}
   <button
     class="tool"
     class:on
-    onclick={(e) => open(e, items())}
-    use:tip={[label, shortcut]}
+    aria-disabled={reason ? 'true' : undefined}
+    onclick={(e) => !reason && open(e, items())}
+    use:tip={[reason ?? label, shortcut]}
     aria-label={label}
     aria-haspopup="menu"
   >
@@ -280,91 +278,37 @@
   </div>
 </div>
 
-<div id="toolbar" class:crowded={mode === 'fill'} role="toolbar" aria-label={t(`mode.${mode}`)}>
+<div id="toolbar" class:short={mode !== 'organise' && !(mode === 'fill' && m.author.active)} role="toolbar" aria-label={t(`mode.${mode}`)}>
   {#if mode === 'view'}
     {@render toolBtn('select', 'mouse-pointer-2', t('tool.select'), k('Alt+V'))}
     {@render toolBtn('snapshot', 'camera', t('tool.snapshot'))}
     {@render toolBtn('table', 'table', t('tool.table'))}
     <span class="vsep"></span>
     {@render menuBtn('columns-2', t('tool.layout'), layoutMenu)}
-    {@render cmdBtn('view.zoomOut', 'zoom-out')}
-    {@render cmdBtn('view.zoomIn', 'zoom-in')}
-    {@render cmdBtn('view.fitWidth', 'move-horizontal')}
-    <span class="vsep"></span>
-    <button
-      class="tool"
-      class:on={session.view.theme === 'dark'}
-      aria-pressed={session.view.theme === 'dark'}
-      onclick={() => session.setTheme(session.view.theme === 'dark' ? 'normal' : 'dark')}
-      use:tip={t('tool.darkPages')}
-    >
-      <Icon name="moon" /><span class="lbl">{t('tool.darkPages')}</span>
-    </button>
-    {@render cmdBtn('file.print', 'printer')}
     {#if session.view.rotation !== 0}{@render cmdBtn('view.applyRotation', 'rotate-cw-square')}{/if}
   {:else if mode === 'organise'}
     {@render cmdBtn('pages.rotateCcw', 'rotate-ccw', t('tool.rotateLeft'))}
     {@render cmdBtn('pages.rotateCw', 'rotate-cw', t('tool.rotateRight'))}
-    {@render cmdBtn('edit.delete', 'trash-2')}
     {@render cmdBtn('pages.duplicate', 'copy', t('tool.duplicate'))}
-    {@render cmdBtn('pages.extract', 'file-output', t('tool.extract'))}
+    {@render cmdBtn('edit.delete', 'trash-2')}
     <span class="vsep"></span>
     {@render menuBtn('file-plus', t('tool.insert'), insertMenu)}
-    {@render cmdBtn('pages.replace', 'replace', t('tool.replace'))}
-    <span class="vsep"></span>
+    {@render menuBtn('file-output', t('tool.extract'), extractMenu)}
     {@render cmdBtn('task.merge', 'files', t('tool.merge'))}
-    {@render cmdBtn('task.split', 'scissors', t('tool.split'))}
-    <span class="grow"></span>
-    <span class="chip acc">{t('ui.selected', { count: selCount })}</span>
-    <button class="btn sm" onclick={() => m.organise.selectAll()}>{t('ui.selectAll')}</button>
   {:else if mode === 'annotate'}
     {@render toolBtn('select', 'mouse-pointer-2', t('tool.select'), k('Alt+V'))}
     <span class="vsep"></span>
-    {@render toolBtn('highlight', 'highlighter', t('tool.highlight'), k('Alt+H'), t('tool.sticky'))}
-    {@render toolBtn('underline', 'underline', t('tool.underline'))}
-    {@render toolBtn('strikeout', 'strikethrough', t('tool.strikeout'))}
-    {@render toolBtn('squiggly', 'spline', t('tool.squiggly'))}
+    {@render menuBtn('highlighter', t('tool.markup'), markupMenu, k('Alt+H'), (MARKUP_TOOLS as string[]).includes(tool), toolWhy('highlight'))}
     {@render toolBtn('note', 'message-square', t('tool.note'), k('Alt+N'))}
-    {@render toolBtn('textbox', 'type', t('tool.textbox'), k('Alt+T'))}
+    {@render toolBtn('textbox', 'type', t('tool.textbox'), k('Alt+T'), t('tool.textboxHint'))}
     {@render menuBtn('square', t('tool.shapes'), shapeMenu, 'S', (SHAPE_TOOLS as string[]).includes(tool))}
-    <span class="vsep"></span>
-    <button
-      class="tool"
-      onclick={() => (session.setSidebarTab('annotations'), !ui.sidebarOpen && ui.toggleSidebar())}
-      use:tip={t('tool.comments')}
-      ><Icon name="messages-square" /><span class="lbl">{t('tool.comments')}</span></button
-    >
-    {@render cmdBtn('export.flattenAnnotations', 'layers', t('tool.flatten'))}
-    <span class="grow"></span>
-    <span class="tbhint">{t('tool.colour')}</span>
-    {#if ['highlight'].includes(tool) || tool === 'select'}
-      {#each HL as c (c)}
-        <button
-          class="swatch"
-          class:on={colorToHex(opts.highlightColor) === c}
-          style="background:{c}"
-          aria-label={c}
-          onclick={() => m.tools.setOptions({ highlightColor: hexToColor(c) })}
-        ></button>
-      {/each}
-    {:else}
-      {#each INK as c (c)}
-        <button
-          class="swatch"
-          class:on={colorToHex(opts.color) === c}
-          style="background:{c}"
-          aria-label={c}
-          onclick={() => m.tools.setOptions({ color: hexToColor(c), textColor: hexToColor(c) })}
-        ></button>
-      {/each}
-    {/if}
   {:else if mode === 'fill' && m.author.active}
     <button
       class="tool on"
       aria-pressed="true"
       onclick={() => m.author.toggle()}
       use:tip={t('author.fillForm')}
-      ><Icon name="text-cursor-input" /><span class="lbl">{t('author.fillForm')}</span></button
+      ><Icon name="check" /><span class="lbl">{t('author.fillForm')}</span></button
     >
     <span class="vsep"></span>
     {#each FIELD_TOOLS as ft (ft)}
@@ -377,141 +321,27 @@
         ><Icon name={FIELD_ICON[ft] ?? 'square'} /><span class="lbl">{t(`author.tool.${ft}`)}</span></button
       >
     {/each}
-    <span class="vsep"></span>
-    <button
-      class="tool"
-      disabled={m.author.detecting}
-      onclick={() => m.author.detect([session.view.page])}
-      use:tip={t('author.detect')}
-      ><Icon name="scan-line" /><span class="lbl">{t('author.detect')}</span></button
-    >
-    {#if aiAvailable}
-      <button
-        class="tool"
-        disabled={m.author.detecting}
-        onclick={() => m.author.detect([session.view.page], true)}
-        use:tip={t('author.detectAi')}
-        ><Icon name="sparkles" /><span class="lbl">{t('author.detectAi')}</span></button
-      >
-    {/if}
   {:else if mode === 'fill'}
-    <div class="tgrp" role="group" aria-label={t('fill.group.fill')}>
-      {@render group(t('fill.group.fill'))}
-      {@render toolBtn('select', 'text-cursor-input', t('tool.fillForm'), 'Tab')}
-      <button
-        class="tool"
-        class:on={m.form.highlight}
-        aria-pressed={m.form.highlight}
-        onclick={() => m.form.toggleHighlight()}
-        use:tip={t('tool.highlightFields')}
-        ><Icon name="scan-line" /><span class="lbl">{t('tool.highlightFields')}</span></button
-      >
-      <button
-        class="tool accent"
-        onclick={() => (!ui.inspectorOpen && ui.toggleInspector(), void m.smart.start('toolbar'))}
-        data-smartfill-origin="toolbar"
-        use:tip={`${t('tool.smartFill')} · ${t('tool.autoFillHint')}`}
-        aria-label={t('tool.smartFill')}
-        ><Icon name="sparkles" /><span class="lbl">{t('tool.smartFill')}</span></button
-      >
-    </div>
-    {#if !narrow}
-      <span class="vsep"></span>
-      <div class="tgrp" role="group" aria-label={t('fill.group.mark')}>
-        {@render group(t('fill.group.mark'))}
-        {@render toolBtn('cover-type', 'type', t('tool.coverType'), undefined, t('tool.coverHint'))}
-        {@render toolBtn('check', 'check', t('tool.check'))}
-        {@render toolBtn('cross', 'x', t('tool.cross'))}
-      </div>
-    {/if}
-    <span class="vsep"></span>
-    <div class="tgrp" role="group" aria-label={t('fill.group.sign')}>
-      {@render group(t('fill.group.sign'))}
-      {@render menuBtn('signature', t('cmd.sign'), signMenu, k('Alt+G'))}
-      {@render splitBtn(
-        'calendar',
-        t('cmd.insertDate'),
-        () => void run('sign.date'),
-        dateMenu,
-        t('tool.dateFormats'),
-        k('Mod+Shift+D'),
-      )}
-      {@render menuBtn('stamp', t('tool.stamp'), stampMenu)}
-      {#if !narrow}
-        <button class="tool" onclick={addImage} use:tip={t('tool.image')}
-          ><Icon name="image" /><span class="lbl">{t('tool.image')}</span></button
-        >
-      {/if}
-    </div>
-    {#if !narrow}
-      <span class="vsep"></span>
-      <div class="tgrp" role="group" aria-label={t('fill.group.finish')}>
-        {@render group(t('fill.group.finish'))}
-        <button
-          class="tool"
-          disabled={m.form.fillableCount === 0}
-          onclick={() => m.form.flatten()}
-          use:tip={t('tool.flattenForm')}
-          ><Icon name="layers" /><span class="lbl">{t('tool.flattenForm')}</span></button
-        >
-        {@render menuBtn('badge-check', t('tool.digitalSignature'), digitalMenu)}
-      </div>
-    {:else}
-      <span class="vsep"></span>
-      <button
-        class="tool keeplbl"
-        onclick={(e) => open(e, moreMenu())}
-        use:tip={t('tool.moreHint')}
-        aria-label={t('tool.more')}
-        aria-haspopup="menu"
-      >
-        <Icon name="ellipsis" /><span class="lbl">{t('tool.more')}</span><span class="chev"
-          ><Icon name="chevron-down" /></span
-        >
-      </button>
-    {/if}
+    {@render menuBtn('signature', t('cmd.sign'), signMenu, k('Alt+G'))}
+    {@render splitBtn(
+      'calendar',
+      t('cmd.insertDate'),
+      () => void run('sign.date'),
+      dateMenu,
+      t('tool.dateFormats'),
+      k('Mod+Shift+D'),
+    )}
+    {@render menuBtn('plus', t('tool.add'), addMenu, undefined, ['cover-type', 'check', 'cross'].includes(tool))}
     <span class="grow"></span>
-    {#if !narrow}
-      <button class="tool" onclick={() => m.author.toggle()} use:tip={t('author.editForm')}
-        ><Icon name="pencil-ruler" /><span class="lbl">{t('author.editForm')}</span></button
-      >
-    {/if}
+    {@render menuBtn('circle-check', t('tool.finish'), finishMenu)}
   {:else}
     {@render toolBtn('select', 'mouse-pointer-2', t('tool.select'), k('Alt+V'))}
     {@render toolBtn('edit-text', 'text-cursor', t('tool.editText'), k('Alt+E'))}
-    {@render toolBtn('add-text', 'type', t('tool.addText'))}
+    {@render toolBtn('add-text', 'type', t('tool.addText'), undefined, t('tool.addTextHint'))}
     {@render toolBtn('whiteout', 'eraser', t('tool.whiteout'), undefined, t('tool.whiteoutHint'))}
     <span class="vsep"></span>
-    <button class="tool" onclick={addImage} use:tip={t('tool.addImage')}
-      ><Icon name="image-plus" /><span class="lbl">{t('tool.addImage')}</span></button
-    >
-    <button
-      class="tool"
-      disabled={session.selection.kind !== 'object'}
-      onclick={replaceImage}
-      use:tip={t('tool.replaceImage')}
-      ><Icon name="replace" /><span class="lbl">{t('tool.replaceImage')}</span></button
-    >
+    {@render menuBtn('image', t('tool.image'), imageMenu)}
     {@render cmdBtn('edit.delete', 'trash-2')}
-    <span class="grow"></span>
-    {#if tool === 'whiteout'}
-      <label class="tbhint"
-        ><input
-          type="checkbox"
-          checked={opts.removeUnderWhiteout}
-          onchange={(e) => m.tools.setOptions({ removeUnderWhiteout: e.currentTarget.checked })}
-        />{t('tool.removeUnder')}</label
-      >
-      <span class="tbhint"><Icon name="info" />{t('tool.whiteoutHint')}</span>
-    {:else if tool === 'add-text'}
-      <label class="tbhint"
-        ><input
-          type="checkbox"
-          checked={opts.addAsPageContent}
-          onchange={(e) => m.tools.setOptions({ addAsPageContent: e.currentTarget.checked })}
-        />{t('tool.asPageContent')}</label
-      >
-    {/if}
   {/if}
 </div>
 
@@ -521,14 +351,22 @@
       {@const sig = sigOf(id)}
       {@const def = stampDef(id)}
       {#if sig}
-        <button
-          class="sigprev"
-          style="width:calc(100% - 8px);padding:2px 8px"
-          onclick={() => ((menu = null), void sign.place(m.tools, sig))}
-          aria-label={sig.name}
-        >
-          <img use:png={sig.png} alt={sig.name} style="height:28px;max-width:200px;object-fit:contain" />
-        </button>
+        <div class="sigrow">
+          <button
+            class="sigprev"
+            style="flex:1;min-width:0;padding:2px 8px"
+            onclick={() => ((menu = null), void sign.place(m.tools, sig))}
+            aria-label={sig.name}
+          >
+            <img use:png={sig.png} alt={sig.name} style="height:28px;max-width:200px;object-fit:contain" />
+          </button>
+          <button
+            class="ib sigdel"
+            onclick={() => ((menu = null), void removeSignature(sig.id))}
+            use:tip={`${t('action.delete')} ${sig.name}`}
+            aria-label="{t('action.delete')} {sig.name}"><Icon name="x" /></button
+          >
+        </div>
       {:else if def}
         <button class="mi" role="menuitem" onclick={() => ((menu = null), sign.placeStamp(m.tools, def))}>
           {#if def.style}

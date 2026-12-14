@@ -560,7 +560,7 @@
         {@const w = f.widgets[stop.widget]!}
         {@const r = vr(w.rect)}
         {@const style = `left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px;font-size:${fieldFont(f, w.rect)}px`}
-        {@const cls = `fld${m.form.highlight ? ' hl' : ''}`}
+        {@const cls = 'fld hl'}
         {#if f.type === 'text' && f.multiline}
           <textarea
             class={cls}

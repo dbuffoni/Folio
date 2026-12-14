@@ -3,7 +3,7 @@ import { expect, mode, openPdf, pageCount, qdf, qpdfCheck, save, test, tool } fr
 test('Edit form: draw a text field and a check box, name, save, fill again; qpdf clean @FR-FRM-08 @FR-FRM-11 @FR-FRM-17 @NFR-11', async ({ app }) => {
   await openPdf(app, 'text.pdf');
   await mode(app, 'Fill & Sign');
-  await app.getByRole('button', { name: 'Create or edit fields', exact: true }).click();
+  await app.locator('#inspector').getByRole('button', { name: 'Draw fields by hand', exact: true }).click();
   await expect(app.getByRole('button', { name: 'Done editing fields', exact: true })).toBeVisible();
 
   const page = app.locator('.pv').first();
@@ -55,8 +55,7 @@ test('Edit form: draw a text field and a check box, name, save, fill again; qpdf
 async function editForm(app: import('@playwright/test').Page, file: string): Promise<void> {
   await openPdf(app, file);
   await mode(app, 'Fill & Sign');
-  await app.getByRole('button', { name: 'Create or edit fields', exact: true }).click();
-  await app.getByRole('button', { name: 'Detect fields', exact: true }).click();
+  await app.locator('#inspector').getByRole('button', { name: 'Detect fields', exact: true }).click();
 }
 
 test('Detect fields: a vector form gets its fields, a plain paper scan gets them from the image, a page with none says so @FR-FRM-15', async ({ app }) => {
@@ -86,8 +85,7 @@ test('Detect fields on a form that is only a picture: read with OCR on this devi
   test.setTimeout(180_000);
   await openPdf(app, 'scanned-labelled-form.pdf');
   await mode(app, 'Fill & Sign');
-  await app.getByRole('button', { name: 'Create or edit fields', exact: true }).click();
-  await app.getByRole('button', { name: 'Detect fields', exact: true }).click();
+  await app.locator('#inspector').getByRole('button', { name: 'Detect fields', exact: true }).click();
   const panel = app.getByRole('complementary', { name: 'Inspector' });
   // The first reading shows its progress and can be cancelled; the AI is not offered when it is not set up.
   await expect(app.getByRole('button', { name: 'Improve with AI' })).toHaveCount(0);

@@ -148,6 +148,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--color-accent)}
 @media (max-width:1400px){#toolbar.crowded .tool:not(.accent):not(.keeplbl) .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 @media (max-width:1180px){.glbl{display:none}}
 @media (max-width:1180px){.tool .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.tool.accent .lbl,.tool.keeplbl .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto}}
+/* The short bars (0.1.9) have room for their labels at every size. */
+@media (max-width:1180px){#toolbar.short .tool .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:nowrap}}
 
 /* main */
 #main{display:flex;min-height:0;position:relative}
@@ -615,3 +617,24 @@ body.edit #canvas .run:hover{outline:1px dashed #2563eb;outline-offset:1px;curso
   .tile small{display:none}
   .tile .ti{width:30px;height:30px;flex:none}
 }
+
+/* Fill & Sign panel: steps from a scan to a filled form, and the field list (0.1.9) */
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;flex:none}
+.steps li{display:flex;gap:10px;align-items:flex-start}
+.steps .n{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--color-surface-2);color:var(--color-fg-3)}
+.steps li.cur .n{background:var(--color-accent);color:var(--color-accent-fg)}
+.steps li.done .n{background:var(--color-ok);color:var(--color-accent-fg)}
+.steps li.done b,.steps li.todo b{color:var(--color-fg-3)}
+.steps .note{margin:2px 0 6px}
+.fieldlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;flex:none}
+.fieldlist li{flex:none}
+.fieldlist .frow{display:flex;align-items:center;gap:8px;width:100%;padding:6px 4px;border:0;background:none;color:inherit;text-align:left;border-radius:6px;cursor:pointer;min-height:30px}
+.fieldlist .frow:hover{background:var(--color-surface-2)}
+.fieldlist .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fieldlist .st{font-size:12px;color:var(--color-fg-3)}
+.fieldlist .st.ok{color:var(--color-ok)}
+#inspector>.ins-s,#inspector>.ins-h{flex:none}
+
+.sigrow{display:flex;align-items:center;padding-right:4px}
+.sigrow .ib{flex:none}
+#inspector .col{display:flex;flex-direction:column;gap:4px}

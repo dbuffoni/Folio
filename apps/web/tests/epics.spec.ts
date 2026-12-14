@@ -1,6 +1,6 @@
 // UI-level acceptance of the epics in SPEC §17 against the web build. Each scenario was accepted at
 // service level first (packages/app/src/epics.test.ts); here only the binding of the screens counts.
-import { tabs, choose, downloads, expect, firstPage, menu, mode, openPdf, pageCount, qdf, qpdfCheck, save, test, textOf, tool } from './helpers.ts';
+import { autoFillButton, tabs, choose, downloads, expect, firstPage, menu, mode, openPdf, pageCount, qdf, qpdfCheck, save, test, textOf, tool } from './helpers.ts';
 
 test('E1 merge two open files in a chosen order @FR-MRG-01 @FR-MRG-02', async ({ app }) => {
   await openPdf(app, 'text.pdf', 'invoice.pdf');
@@ -163,7 +163,7 @@ test('E5 Smart Fill without a key maps a flat form on the device @FR-AIF-07 @FR-
 
   await openPdf(app, 'flat-form.pdf');
   await mode(app, 'Fill & Sign');
-  await tool(app, 'Auto-fill').click();
+  await autoFillButton(app).click();
   const panel = app.getByRole('complementary', { name: 'Inspector' });
   const apply = panel.getByRole('button', { name: /^Apply selected/ });
   await expect(apply).toBeEnabled();
