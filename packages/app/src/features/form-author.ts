@@ -30,6 +30,7 @@ export class FormAuthoringModel extends ViewModel {
     super();
     session.invalidated.on((inv) => {
       if (inv.kind === 'form' || inv.kind === 'all' || inv.kind === 'structure') {
+        for (const id of [...this.pending.keys()]) if (this.cached.some((f) => f.id === id)) this.pending.delete(id);
         if (this.selected && !this.fields.some((f) => f.id === this.selected!.id)) this.selected = null;
         this.emit();
       }
@@ -40,15 +41,19 @@ export class FormAuthoringModel extends ViewModel {
   }
   /** Last list of fields; kept here so the model has no await in getters. */
   cached: FormField[] = [];
+  /** Fields drawn but not yet written to the document (they appear at once, the command runs behind them). */
+  private pending = new Map<string, FormField>();
   get fields(): FormField[] {
-    return this.cached;
+    if (this.pending.size === 0) return this.cached;
+    const known = new Set(this.cached.map((f) => f.id));
+    return [...this.cached, ...[...this.pending.values()].filter((f) => !known.has(f.id))];
   }
   async refresh(): Promise<void> {
     this.cached = await this.session.fields();
     this.emit();
   }
   get field(): FormField | null {
-    return this.selected ? (this.cached.find((f) => f.id === this.selected!.id) ?? null) : null;
+    return this.selected ? (this.fields.find((f) => f.id === this.selected!.id) ?? null) : null;
   }
   get blocked(): 'xfa' | 'encrypted' | null {
     return this.service.blocked(this.session.meta);
@@ -93,7 +98,7 @@ export class FormAuthoringModel extends ViewModel {
     return !!ok;
   }
   private taken(): Set<string> {
-    return new Set(this.cached.map((f) => f.name));
+    return new Set(this.fields.map((f) => f.name));
   }
 
   /** A click or drag on a page with a tool: creates the field with an automatic name (FR-FRM-08). */
@@ -107,10 +112,16 @@ export class FormAuthoringModel extends ViewModel {
     // A radio button drawn next to an existing group joins it when the user names it the same later; a
     // new one starts its own group with its own name.
     const spec = this.service.spec(this.tool, name, page, rect);
+    // Optimistic: the field is drawn and selected now; writing it into the document (a save and reload of the
+    // whole file) happens behind it and takes as long as the document is big. Later edits queue after it.
+    this.pending.set(name, this.service.preview(spec));
+    this.selected = { id: name, widget: 0 };
+    this.tool = 'select';
+    this.emit();
     const ok = await this.run(this.service.create([spec]));
-    if (ok) {
-      this.selected = { id: name, widget: 0 };
-      this.tool = 'select';
+    if (!ok) {
+      this.pending.delete(name);
+      if (this.selected?.id === name) this.selected = null;
     }
     this.emit();
     return ok;

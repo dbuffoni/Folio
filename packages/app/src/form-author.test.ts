@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { applyToRect, pageToViewMatrix, rotatedSize } from '@folio/core';
 import { FakeAiProvider } from '@folio/ai';
 import { FakeOcrEngine, flatFormDoc, ocrLinesForScannedForm, scannedFormDoc } from '@folio/testkit';
@@ -43,6 +43,35 @@ describe('Edit form mode @FR-FRM-08 @FR-FRM-11 @FR-FRM-16 @FR-FRM-17', () => {
     expect(m.fields).toEqual([]);
     expect(await m.toggle()).toBe(true);
     expect(m.active).toBe(false);
+  });
+
+  it('a drawn field is on screen and selected before the document is rewritten; a failed write takes it away @FR-FRM-08 @NFR-02', async () => {
+    const t = await createTestApp();
+    const s = await t.open('invoice');
+    const m = t.author(s);
+    await m.toggle();
+    // Hold the write: creating a field saves and reloads the whole file, which takes as long as the file is big.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const run = s.run.bind(s);
+    s.run = ((cmd: Parameters<typeof run>[0]) => gate.then(() => run(cmd))) as typeof s.run;
+    m.setTool('text');
+    const done = m.createAt(0, { x: 380, y: 450 }, { x: 540, y: 472 });
+    await vi.waitFor(() => expect(m.selected).not.toBeNull());
+    expect(m.fields).toHaveLength(1);
+    expect(m.field).toMatchObject({ type: 'text', name: m.selected!.id });
+    expect(m.tool).toBe('select');
+    expect(await s.doc.listFormFields()).toEqual([]);
+    release();
+    expect(await done).toBe(true);
+    expect(m.fields).toHaveLength(1);
+    expect((await s.doc.listFormFields()).map((f) => f.name)).toEqual([m.selected!.id]);
+
+    s.run = (() => Promise.reject(new Error('disk full'))) as typeof s.run;
+    m.setTool('checkbox');
+    expect(await m.createAt(0, { x: 100, y: 300 }, null)).toBe(false);
+    expect(m.fields).toHaveLength(1);
+    expect(m.selected).toBeNull();
   });
 
   it('XFA and encrypted forms are not authored; a signed one asks first @FR-FRM-09 @FR-FRM-17', async () => {

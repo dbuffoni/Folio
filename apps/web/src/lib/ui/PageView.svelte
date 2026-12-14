@@ -90,8 +90,12 @@
   );
   // Effects name their dependencies first and do the work untracked: reading a live model inside
   // an effect would otherwise re-run it on every model change.
+  // A re-render caused by an edit of this page (a placed mark, stamp or signature) starts at once; the delay below
+  // only coalesces the renders of zooming and scrolling.
+  let drawnTick = 0;
   $effect(() => {
-    void renderTick;
+    const edited = renderTick !== drawnTick;
+    drawnTick = renderTick;
     const rotation = viewRot;
     const target = canvas;
     const pageInfo = info;
@@ -117,7 +121,7 @@
             .then((img) => !ac.signal.aborted && paintSoon(target, img, () => ac.signal.aborted))
             .catch((e) => (e as { code?: string }).code !== 'cancelled' && app.reportError(e));
         },
-        scrolling ? 70 : 40,
+        edited ? 0 : scrolling ? 70 : 40,
       );
     });
     return () => (clearTimeout(timer), ac.abort());

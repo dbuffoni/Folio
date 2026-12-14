@@ -90,6 +90,26 @@ export class FormAuthoringService {
     };
   }
 
+  /** What a field will look like once created, for showing it before the document has been rewritten. */
+  preview(spec: FieldSpec): FormField {
+    return {
+      id: spec.name,
+      name: spec.name,
+      type: spec.type,
+      ...(spec.tooltip ? { label: spec.tooltip } : {}),
+      value: spec.value ?? (spec.type === 'checkbox' || spec.type === 'radio' ? 'Off' : ''),
+      ...(spec.options ? { options: spec.options } : {}),
+      widgets: [{ page: spec.page, rect: spec.rect, ...(spec.exportValue ? { exportValue: spec.exportValue } : {}) }],
+      readOnly: spec.readOnly ?? false,
+      required: spec.required ?? false,
+      multiline: spec.multiline ?? false,
+      password: spec.password ?? false,
+      comb: spec.comb ?? false,
+      multiSelect: false,
+      ...(spec.maxLength ? { maxLength: spec.maxLength } : {}),
+    };
+  }
+
   private command(title: string, apply: (doc: import('@folio/ports').PdfDocument) => Promise<unknown>): Command<void> {
     return checkpointCommand(label(title), 'form', async ({ doc }) => void (await apply(doc)), { kind: 'form' });
   }
