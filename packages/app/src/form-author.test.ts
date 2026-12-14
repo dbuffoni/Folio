@@ -89,6 +89,61 @@ describe('Edit form mode @FR-FRM-08 @FR-FRM-11 @FR-FRM-16 @FR-FRM-17', () => {
     expect(t.prompts.asked).toContain('confirm:signed.editConfirm');
   });
 
+  it('panel flow: arming a type turns editing on, a drawn field is fresh and selected, Back ends editing @FR-FRM-08 @FR-FRM-11', async () => {
+    const t = await createTestApp();
+    const s = await t.open('invoice');
+    const m = t.author(s);
+    expect(m.active).toBe(false);
+    expect(await m.armType('text')).toBe(true);
+    expect(m.active).toBe(true);
+    expect(m.tool).toBe('text');
+    await m.createAt(0, { x: 380, y: 450 }, { x: 540, y: 472 });
+    expect(m.fresh).toBe(m.selected!.id);
+    // Leaving the properties with nothing armed or proposed ends editing by itself.
+    await m.closeDetails();
+    expect(m.selected).toBeNull();
+    expect(m.active).toBe(false);
+    // A field of the list is picked by name, renamed and deleted without an edit mode of its own.
+    await m.refresh();
+    const id = m.fields[0]!.id;
+    m.selectField(id);
+    expect(m.field?.id).toBe(id);
+    expect(await m.rename('Amount')).toBe(true);
+    expect(m.field!.name).toBe('Amount');
+    expect(await m.remove()).toBe(true);
+    await m.refresh();
+    expect(m.fields).toEqual([]);
+  });
+
+  it('candidates: picked one is tracked, can be named before creation and the name becomes the field name @FR-FRM-15 @FR-FRM-07', async () => {
+    const t = await createTestApp();
+    t.files.put('/flat.pdf', (await flatFormDoc()).pdf);
+    const s = (await t.app.openRef(t.files.ref('/flat.pdf')))!;
+    const m = t.author(s);
+    // Detecting turns editing on by itself.
+    expect(await m.detect([0])).toBeGreaterThanOrEqual(5);
+    expect(m.active).toBe(true);
+    const [a, b] = m.proposals;
+    m.selectProposal(a!.id);
+    expect(m.selectedProposal).toBe(a!.id);
+    m.selectProposal(b!.id);
+    expect(m.selectedProposal).toBe(b!.id);
+    m.renameProposal(a!.id, '  Surname  ');
+    expect(m.proposals.find((p) => p.id === a!.id)!.label).toBe('Surname');
+    // An empty name goes back to the automatic one (no label).
+    m.renameProposal(b!.id, '');
+    expect(m.proposals.find((p) => p.id === b!.id)!.label).toBeUndefined();
+    // Two candidates with the same name: the second one is made unique.
+    m.renameProposal(b!.id, 'Surname');
+    m.acceptAll(false);
+    m.toggleProposal(a!.id, true);
+    m.toggleProposal(b!.id, true);
+    expect(await m.createProposals()).toBe(2);
+    expect(m.selectedProposal).toBeNull();
+    const names = (await s.doc.listFormFields()).map((f) => f.name).sort();
+    expect(names).toEqual(['Surname', 'Surname_2']);
+  });
+
   it('Detect fields on a vector form: no network, ghosts become fields in one step @FR-FRM-15 @FR-FRM-07', async () => {
     const ai = new FakeAiProvider();
     const t = await createTestApp({ ai });

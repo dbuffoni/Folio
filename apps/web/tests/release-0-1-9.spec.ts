@@ -57,16 +57,16 @@ test('Fill & Sign panel: a flat PDF is declared flat, Detect fields previews bef
   await openPdf(app, 'flat-form.pdf');
   await mode(app, 'Fill & Sign');
   await expect(panel(app).getByTestId('doctype')).toContainText('Flat PDF');
-  await expect(panel(app).getByTestId('journey')).toContainText('Detect the fields');
+  await expect(panel(app).getByTestId('tools')).toContainText('Auto-fill');
   await panel(app).getByRole('button', { name: 'Detect fields', exact: true }).click();
   await expect(panel(app).getByText('6 fields proposed')).toBeVisible();
   await expect(app.locator('.afld')).toHaveCount(0); // nothing is created until it is confirmed
   await panel(app).getByRole('button', { name: 'Create 6 fields' }).click();
   await expect(app.locator('.afld')).toHaveCount(6);
-  await app.getByRole('button', { name: 'Done editing fields' }).click();
+  await panel(app).getByRole('button', { name: 'Done editing fields' }).click();
   await expect(panel(app).getByTestId('doctype')).toContainText('Form with fields');
   await expect(panel(app).getByTestId('fieldlist').getByRole('listitem')).toHaveCount(6);
-  await expect(panel(app).getByTestId('fieldlist').getByRole('button', { name: /Edit fields/ })).toBeVisible();
+  await expect(panel(app).getByTestId('fieldlist').getByRole('button', { name: 'Add field' })).toBeVisible();
 });
 
 async function createSignature(app: import('@playwright/test').Page): Promise<void> {

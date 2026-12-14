@@ -6,7 +6,6 @@
   import { dep, app, models, run, services, sign, track, trackPage, ui } from '#lib/state.svelte.ts';
   import EmptyState from './EmptyState.svelte';
   import Icon from './Icon.svelte';
-  import FieldAuthorPanel from './FieldAuthorPanel.svelte';
   import FillPanel from './FillPanel.svelte';
   import SmartFillPanel from './SmartFillPanel.svelte';
   import { HIGHLIGHT_COLORS } from '@folio/services';
@@ -48,7 +47,6 @@
   const placingStamp = $derived(
     placing?.kind === 'stamp' ? [...sign.builtinStamps, ...sign.customStamps].find((x) => x.id === placing.id) : undefined,
   );
-  const authoring = $derived(dep(v, mode === 'fill' && m.author.active));
   let annot = $state<Annotation | null>(null);
   let image = $state<PageObject | null>(null);
   $effect(() => {
@@ -184,9 +182,7 @@
 {/snippet}
 
 <aside id="inspector" aria-label={t('ui.inspector')}>
-  {#if mode === 'fill' && authoring}
-    <FieldAuthorPanel {session} />
-  {:else if mode === 'fill' && smartOn}
+  {#if mode === 'fill' && smartOn}
     <SmartFillPanel {session} />
   {:else if mode === 'organise'}
     {@render head(t('home.tile.organise'), 'layout-grid')}
