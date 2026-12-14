@@ -7,8 +7,10 @@ test('extract table: draw a rectangle, check the grid, edit a cell, save CSV and
   const box = (await app.locator('.pv').first().boundingBox())!;
   const z = box.width / 612;
   const at = (x: number, y: number) => ({ x: box.x + x * z, y: box.y + (792 - y) * z });
-  const a = at(60, 720);
-  const b = at(480, 560);
+  // A margin around the table on every side: the drawn rectangle must not depend on the exact zoom, which
+  // follows the width of the window and of the right panel.
+  const a = at(50, 730);
+  const b = at(500, 550);
   await app.mouse.move(a.x, a.y);
   await app.mouse.down();
   await app.mouse.move(b.x, b.y, { steps: 5 });
