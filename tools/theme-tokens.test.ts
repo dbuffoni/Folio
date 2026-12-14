@@ -1,10 +1,11 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
 
 // Card 188: a hex colour in a component is either a theme token or marked `fixed:` with the reason.
-const ui = new URL('../apps/web/src/lib/ui/', import.meta.url).pathname;
-const routes = new URL('../apps/web/src/routes/', import.meta.url).pathname;
+const ui = fileURLToPath(new URL('../apps/web/src/lib/ui/', import.meta.url));
+const routes = fileURLToPath(new URL('../apps/web/src/routes/', import.meta.url));
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
