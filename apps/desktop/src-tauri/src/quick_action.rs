@@ -6,6 +6,9 @@
 //! never touches anything outside that one folder. The content is built on every platform so it is tested
 //! on Linux; only the writing is macOS-specific.
 
+// The content is built (and tested) on every platform, but only macOS installs it: elsewhere clippy sees it unused.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+
 use std::path::Path;
 
 pub const WORKFLOW_NAME: &str = "Auto-fill with Folio.workflow";
