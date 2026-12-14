@@ -150,3 +150,35 @@ test('candidates: rename before creating, the selected one stands out on the pag
   await cands.getByRole('button', { name: /^Create \d+ fields?$/ }).click();
   await expect(panel(app).getByTestId('fieldlist').getByText('Surname', { exact: true })).toBeVisible();
 });
+
+// Not a check: writes the panel screenshots (4 sizes x 2 themes) when FOLIO_SHOTS_DIR is set.
+for (const theme of ['light', 'dark'] as const) {
+  for (const size of SIZES) {
+    test(`panel screenshots ${size.width}x${size.height} ${theme} @NFR-11`, async ({ app }) => {
+      test.skip(!process.env.FOLIO_SHOTS_DIR, 'set FOLIO_SHOTS_DIR to write the screenshots');
+      const dir = process.env.FOLIO_SHOTS_DIR!;
+      await app.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      await app.setViewportSize(size);
+      const shot = async (name: string): Promise<void> => {
+        expect(await clipped(app), `${name} is not clipped`).toEqual([]);
+        await app.waitForTimeout(350);
+        await app.screenshot({ path: `${dir}/${name}-${size.width}x${size.height}-${theme}.png`, animations: 'disabled' });
+      };
+      await openPdf(app, 'flat-form.pdf');
+      await mode(app, 'Fill & Sign');
+      await openPanel(app);
+      await shot('panel-flat');
+      await panel(app).getByRole('button', { name: 'Detect fields', exact: true }).click();
+      await expect(panel(app).getByText('6 fields proposed')).toBeVisible();
+      await panel(app).getByTestId('proposals').getByRole('listitem').nth(1).getByRole('button', { name: /·/ }).click();
+      await shot('panel-candidates-selected');
+      await panel(app).getByRole('button', { name: 'Create 6 fields' }).click();
+      await expect(panel(app).getByTestId('fieldlist').getByRole('listitem')).toHaveCount(6);
+      await panel(app).getByTestId('fieldlist').getByRole('button', { name: /^Rename / }).first().click();
+      await shot('panel-rename');
+      await app.keyboard.press('Escape');
+      await panel(app).getByRole('button', { name: /^Edit properties of/ }).first().click();
+      await shot('panel-field-details');
+    });
+  }
+}
