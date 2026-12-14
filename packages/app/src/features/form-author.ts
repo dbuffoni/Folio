@@ -20,6 +20,10 @@ export class FormAuthoringModel extends ViewModel {
   tool: FieldTool | 'select' = 'select';
   selected: { id: string; widget: number } | null = null;
   proposals: FieldProposal[] = [];
+  /** The candidate picked in the list (or on the page): drawn in its own colour, with a thicker outline. */
+  selectedProposal: string | null = null;
+  /** A field just drawn: its name is ready to type in the panel. */
+  fresh: string | null = null;
   notice: DetectionNotice | null = null;
   detecting = false;
 
@@ -69,6 +73,8 @@ export class FormAuthoringModel extends ViewModel {
       this.tool = 'select';
       this.selected = null;
       this.proposals = [];
+      this.selectedProposal = null;
+      this.fresh = null;
       this.emit();
       return true;
     }
@@ -87,7 +93,30 @@ export class FormAuthoringModel extends ViewModel {
   }
   select(sel: { id: string; widget: number } | null): void {
     this.selected = sel;
+    if (sel) this.selectedProposal = null;
+    if (this.fresh && this.fresh !== sel?.id) this.fresh = null;
     this.emit();
+  }
+  /** Picks a candidate (list row or click on the page); a picked field is let go. */
+  selectProposal(id: string | null): void {
+    this.selectedProposal = id;
+    if (id) this.selected = null;
+    this.emit();
+  }
+  /** Picks a field by its name, to edit or delete it from the panel list. */
+  selectField(id: string): void {
+    this.select({ id, widget: 0 });
+  }
+  /** Arms a field type from the panel: the page then takes a click or a drag (FR-FRM-08). Turns editing on. */
+  async armType(tool: FieldTool): Promise<boolean> {
+    if (!this.active && !(await this.toggle())) return false;
+    this.setTool(tool);
+    return true;
+  }
+  /** Leaves the properties of a field; editing ends by itself when nothing is armed or proposed. */
+  async closeDetails(): Promise<void> {
+    this.select(null);
+    if (this.active && this.tool === 'select' && this.proposals.length === 0) await this.toggle();
   }
   private async run(cmd: ReturnType<typeof this.service.create>): Promise<boolean> {
     const ok = await this.app.guard(async () => {
@@ -116,6 +145,8 @@ export class FormAuthoringModel extends ViewModel {
     // whole file) happens behind it and takes as long as the document is big. Later edits queue after it.
     this.pending.set(name, this.service.preview(spec));
     this.selected = { id: name, widget: 0 };
+    this.selectedProposal = null;
+    this.fresh = name;
     this.tool = 'select';
     this.emit();
     const ok = await this.run(this.service.create([spec]));
@@ -133,17 +164,19 @@ export class FormAuthoringModel extends ViewModel {
   async rename(name: string): Promise<boolean> {
     const f = this.field;
     if (!f) return false;
+    const widget = this.selected?.widget ?? 0;
     const ok = await this.app.guard(async () => {
       await this.session.run(this.service.rename(f, name, this.taken()));
       await this.refresh();
       return true;
     });
-    if (ok)
+    // The selection follows the new name, unless the user already moved on (Back, another field).
+    if (ok && this.selected?.id === f.id)
       this.selected = {
         id: f.name.includes('.')
           ? `${f.name.slice(0, f.name.lastIndexOf('.') + 1)}${name.trim()}`
           : name.trim(),
-        widget: this.selected!.widget,
+        widget,
       };
     this.emit();
     return !!ok;
@@ -190,6 +223,7 @@ export class FormAuthoringModel extends ViewModel {
    * page and session), and with the vision model only when `forceAi` ("Improve with AI") merges its findings.
    */
   async detect(pages: PageIndex[], forceAi = false): Promise<number> {
+    if (!this.active && !(await this.toggle())) return 0;
     this.detecting = true;
     this.notice = null;
     this.reading = null;
@@ -227,6 +261,16 @@ export class FormAuthoringModel extends ViewModel {
     this.emit();
     return res?.proposals.length ?? 0;
   }
+  /** Names a candidate before it is created; an empty name goes back to the automatic one. */
+  renameProposal(id: string, label: string): void {
+    const text = label.trim();
+    this.proposals = this.proposals.map((p) => {
+      if (p.id !== id) return p;
+      const { label: _old, ...rest } = p;
+      return text ? { ...rest, label: text } : rest;
+    });
+    this.emit();
+  }
   toggleProposal(id: string, accepted: boolean): void {
     this.proposals = this.proposals.map((p) => (p.id === id ? { ...p, accepted } : p));
     this.emit();
@@ -260,11 +304,13 @@ export class FormAuthoringModel extends ViewModel {
     const ok = await this.run(this.service.create(specs, 'cmd.createFields'));
     if (!ok) return 0;
     this.proposals = [];
+    this.selectedProposal = null;
     this.emit();
     return specs.length;
   }
   cancelProposals(): void {
     this.proposals = [];
+    this.selectedProposal = null;
     this.notice = null;
     this.emit();
   }

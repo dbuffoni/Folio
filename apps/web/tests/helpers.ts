@@ -163,3 +163,9 @@ export const tmpFile = (name: string, data: Uint8Array | string): string => {
 
 /** Page box of the first rendered page, for pointer work in page coordinates (CSS px from its top-left). */
 export const firstPage = (page: Page): Locator => page.locator('.pv').first();
+
+/** Fill & Sign panel: Add field, then the field type from its menu; the page then takes the drawing. */
+export async function addField(page: Page, type: string): Promise<void> {
+  await page.locator('#inspector').getByRole('button', { name: 'Add field', exact: true }).click();
+  await page.getByRole('menuitem', { name: type, exact: true }).click();
+}

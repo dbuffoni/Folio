@@ -3,7 +3,7 @@
 // frame whose DOM shows the new object, so it is what the user feels, not what the model reports.
 import { appendFileSync, mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { choose, expect, mode, openPdf, test, tool } from './helpers.ts';
+import { addField, choose, expect, mode, openPdf, test, tool } from './helpers.ts';
 
 const results: Record<string, number> = {};
 // Workers restart after a failure, so each result is also appended to a file the report can collect.
@@ -80,8 +80,7 @@ test.describe('click to visible @NFR-02', () => {
     test(`field tool ${name}`, async ({ app }) => {
       await openPdf(app, process.env.FOLIO_LAT_FILE ?? 'invoice.pdf');
       await mode(app, 'Fill & Sign');
-      await app.locator('#inspector').getByRole('button', { name: 'Draw fields by hand', exact: true }).click();
-      await app.getByRole('button', { name, exact: true }).click();
+      await addField(app, name);
       await arm(app, '.afld');
       await click(app, 140, 330);
       const ms = await read(app);

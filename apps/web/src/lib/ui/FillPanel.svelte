@@ -1,10 +1,12 @@
 <script lang="ts">
   import { aiGates, type DocumentSession } from '@folio/app';
   import type { FormField } from '@folio/ports';
-  import { isFillable } from '@folio/services';
+  import { FIELD_TOOLS, isFillable } from '@folio/services';
   import { t } from '#lib/i18n/index.ts';
   import { dep, app, models, track, ui } from '#lib/state.svelte.ts';
   import Icon from './Icon.svelte';
+  import Menu, { type MenuItem } from './Menu.svelte';
+  import FieldAuthorPanel from './FieldAuthorPanel.svelte';
 
   /**
    * The Fill & Sign panel, main view: what the document is, the steps from a scan or flat PDF to a filled form,
@@ -34,19 +36,84 @@
   /** A field always has a name: the last part of its qualified name, else its type and number. */
   const nameOf = (f: FormField, i: number): string => f.label?.trim() || f.name.split('.').pop()?.trim() || `${t(`author.type.${f.type}`)} ${i + 1}`;
   const isFilled = (f: FormField): boolean => f.value !== '' && f.value !== 'Off';
+  const author = $derived(dep(v, m.author));
+  const proposals = $derived(dep(v, author.proposals));
+  const accepted = $derived(proposals.filter((p) => p.accepted).length);
+  const blocked = $derived(dep(v, author.blocked));
+  const details = $derived(dep(v, author.active && author.field !== null));
+  /** A form that already has fields is not offered detection again (it only finds what is missing). */
+  const showDetect = $derived(type !== 'form' || proposals.length > 0 || detecting);
+  const editing = $derived(dep(v, author.active));
+  const FIELD_ICON: Record<string, string> = { text: 'text-cursor-input', multiline: 'align-left', checkbox: 'square-check', radio: 'circle-dot', dropdown: 'chevrons-up-down', listbox: 'list', signature: 'signature', button: 'rectangle-horizontal' };
   async function detect(ai: boolean): Promise<void> {
-    if (!m.author.active && !(await m.author.toggle())) return;
-    await m.author.detect([session.view.page], ai);
+    await author.detect([session.view.page], ai);
   }
   function goTo(f: FormField): void {
     const w = f.widgets[0];
     if (w) session.goToPage(w.page);
   }
-  const step = (done: boolean, current: boolean): string => (done ? 'done' : current ? 'cur' : 'todo');
-  const detectDone = $derived(fields.length > 0);
-  const ocrDone = $derived(type !== 'scan');
+  function pick(f: FormField): void {
+    goTo(f);
+    author.selectField(f.id);
+  }
+  function pickProposal(id: string, page: number): void {
+    session.goToPage(page);
+    author.selectProposal(id);
+  }
+  /** Inline rename: a field of the document or a candidate. Enter confirms, Esc cancels. */
+  let renaming = $state<{ kind: 'field' | 'cand'; id: string } | null>(null);
+  let draftName = $state('');
+  function startRename(kind: 'field' | 'cand', id: string, current: string): void {
+    renaming = { kind, id };
+    draftName = current;
+  }
+  async function commitRename(): Promise<void> {
+    const r = renaming;
+    renaming = null;
+    if (!r) return;
+    if (r.kind === 'cand') return author.renameProposal(r.id, draftName);
+    const f = fields.find((x) => x.id === r.id);
+    if (f && draftName.trim() && draftName.trim() !== f.name.split('.').pop()) {
+      author.selectField(r.id);
+      await author.rename(draftName);
+    }
+  }
+  function renameKeys(e: KeyboardEvent): void {
+    if (e.key === 'Enter') (e.preventDefault(), void commitRename());
+    else if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), (renaming = null));
+  }
+  const focusOnMount = (n: HTMLInputElement): void => (n.focus(), n.select());
+  async function editField(f: FormField): Promise<void> {
+    if (!author.active && !(await author.toggle())) return;
+    goTo(f);
+    author.selectField(f.id);
+  }
+  async function removeField(f: FormField): Promise<void> {
+    author.selectField(f.id);
+    await author.remove();
+  }
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  function openAdd(e: MouseEvent): void {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const closeDrawer = (): void => {
+      if (window.innerWidth < 1100 && ui.inspectorOpen) ui.toggleInspector();
+    };
+    menu = {
+      x: r.left,
+      y: r.bottom + 4,
+      items: FIELD_TOOLS.map((ft) => ({
+        icon: FIELD_ICON[ft] ?? 'square',
+        label: t(`author.tool.${ft}`),
+        run: () => void author.armType(ft).then((ok) => ok && closeDrawer()),
+      })),
+    };
+  }
+  const candName = (p: { label?: string; type: string }, i: number): string => p.label?.trim() || `${t(`author.type.${p.type}`)} ${i + 1}`;
 </script>
 
+{#if details}
+  <FieldAuthorPanel {session} />
+{:else}
 <div class="ins-h"><Icon name="pen-line" /><span class="grow">{t('mode.fill')}</span><button class="ib" onclick={() => ui.toggleInspector()} aria-label={t('cmd.toggleInspector')}><Icon name="panel-right-close" /></button></div>
 
 <div class="ins-s" data-testid="doctype">
@@ -61,78 +128,111 @@
 </div>
 
 {#if type !== 'xfa'}
-  <div class="ins-s" data-testid="journey">
-    <h4>{t('fillpanel.steps')}</h4>
-    <ol class="steps">
-      {#if type === 'scan' || type === 'flat'}
-        {#if type === 'scan'}
-        <li class={step(ocrDone, true)}>
-          <span class="n">{ocrDone ? '✓' : '1'}</span>
+  <div class="ins-s" data-testid="tools">
+    <h4>{t('fillpanel.tools')}</h4>
+    <ul class="tools">
+      {#if type === 'scan'}
+        <li>
+          <Icon name="scan-text" size={16} />
           <div class="grow">
             <b>{t('fillpanel.step.ocr')}</b>
-            {#if !ocrDone}
-              <p class="note">{t('fillpanel.step.ocrHint')}</p>
-              <button class="btn sm primary" onclick={() => ui.openDialog('ocr')}><Icon name="scan-text" />{t('ocr.bannerAction')}</button>
-            {/if}
-          </div>
-        </li>
-        {/if}
-        <li class={step(detectDone, type === 'flat')}>
-          <span class="n">{detectDone ? '✓' : type === 'scan' ? '2' : '1'}</span>
-          <div class="grow">
-            <b>{t('fillpanel.step.detect')}</b>
-            {#if !detectDone}
-              <p class="note">{t('fillpanel.step.detectHint')}</p>
-              <div class="row">
-                <button class="btn sm primary" disabled={detecting} onclick={() => detect(false)}><Icon name="scan-line" />{t('author.detect')}</button>
-                {#if aiAvailable}<button class="btn sm" disabled={detecting} onclick={() => detect(true)}><Icon name="sparkles" />{t('author.detectAi')}</button>{/if}
-              </div>
-              <button class="link" onclick={() => m.author.toggle()}>{t('fillpanel.drawByHand')}</button>
-            {/if}
+            <p class="note">{t('fillpanel.step.ocrHint')}</p>
+            <button class="btn sm" onclick={() => ui.openDialog('ocr')}>{t('ocr.bannerAction')}</button>
           </div>
         </li>
       {/if}
-      <li class={step(false, fields.length > 0)}>
-        <span class="n">{type === 'form' ? '1' : type === 'scan' ? '3' : '2'}</span>
+      <li>
+        <Icon name="sparkles" size={16} />
         <div class="grow">
           <b>{t('fillpanel.step.autofill')}</b>
           <p class="note">{t('fillpanel.step.autofillHint')}</p>
-          <button class="btn sm primary" data-smartfill-origin="inspector" onclick={() => m.smart.start('inspector')}><Icon name="sparkles" />{t('banner.autoFill')}</button>
+          <button class="btn sm" data-smartfill-origin="inspector" onclick={() => m.smart.start('inspector')}>{t('banner.autoFill')}</button>
         </div>
       </li>
-      <li class="todo">
-        <span class="n">{type === 'form' ? '2' : type === 'scan' ? '4' : '3'}</span>
-        <div class="grow"><b>{t('fillpanel.step.finish')}</b><p class="note">{t('fillpanel.step.finishHint')}</p></div>
-      </li>
-    </ol>
+    </ul>
   </div>
+
+  <div class="ins-s" style="gap:8px" data-testid="fieldlist">
+    <h4>{t('form.fields')}</h4>
+    <div class="row wrap">
+      <button class="btn sm" disabled={!!blocked} aria-haspopup="menu" onclick={openAdd}><Icon name="plus" />{t('fillpanel.addField')}</button>
+      {#if showDetect}<button class="btn sm" disabled={detecting || !!blocked} onclick={() => detect(false)}><Icon name="scan-line" />{t('author.detect')}</button>{/if}
+      {#if showDetect && aiAvailable}<button class="btn sm" disabled={detecting || !!blocked} onclick={() => detect(true)}><Icon name="sparkles" />{t('author.detectAi')}</button>{/if}
+    </div>
+    {#if editing}
+      <div class="row wrap"><button class="btn sm primary" onclick={() => author.toggle()}><Icon name="check" />{t('author.fillForm')}</button></div>
+      {#if author.tool !== 'select'}<p class="note" role="status">{t('fillpanel.drawHint', { type: t(`author.tool.${author.tool}`) })}</p>{/if}
+    {/if}
+    {#if author.detecting && author.reading}
+      <div class="callout" role="status"><Icon name="scan-text" /><span>{author.reading.total > 1 ? t('author.reading', { done: author.reading.done + 1, total: author.reading.total }) : t('author.readingPage')}</span><button class="link" onclick={() => author.cancelReading()}>{t('action.cancel')}</button></div>
+    {/if}
+    {#if author.notice}
+      <div class="callout"><Icon name="info" /><span>{t(`author.notice.${author.notice}`)}</span></div>
+    {/if}
+
+    {#if proposals.length}
+      <div data-testid="proposals">
+        <div class="kv" style="padding-bottom:6px"><span>{t('author.proposals', { count: proposals.length })}</span>
+          <button class="link" onclick={() => author.acceptAll(accepted < proposals.length)}>{accepted < proposals.length ? t('author.selectAll') : t('author.selectNone')}</button></div>
+        <ul class="fieldlist cands" aria-label={t('author.proposals', { count: proposals.length })}>
+          {#each proposals as p, i (p.id)}
+            <li class:sel={author.selectedProposal === p.id}>
+              <input type="checkbox" checked={p.accepted} aria-label={t('author.accept', { name: candName(p, i) })} onchange={(e) => author.toggleProposal(p.id, e.currentTarget.checked)} />
+              {#if renaming?.kind === 'cand' && renaming.id === p.id}
+                <input class="rn" type="text" bind:value={draftName} aria-label={t('fillpanel.rename')} placeholder={`${t(`author.type.${p.type}`)} ${i + 1}`} onkeydown={renameKeys} onblur={commitRename} use:focusOnMount />
+              {:else}
+                <button class="frow" aria-pressed={author.selectedProposal === p.id} onclick={() => pickProposal(p.id, p.page)}>
+                  <span class="conf {p.confidence >= 0.85 ? 'h' : p.confidence >= 0.6 ? 'm' : 'l'}"></span>
+                  <span class="nm" class:unnamed={!p.label}>{candName(p, i)} · {t(`author.type.${p.type}`)}{p.source === 'ai' ? ' · AI' : ''}</span>
+                </button>
+                <button class="ib sm" aria-label={t('fillpanel.renameName', { name: candName(p, i) })} title={t('fillpanel.rename')} onclick={() => startRename('cand', p.id, p.label ?? '')}><Icon name="pencil" size={14} /></button>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+        <div class="row wrap" style="margin-top:8px">
+          <button class="btn primary" disabled={accepted === 0} onclick={() => author.createProposals()}>{t('author.createN', { count: accepted })}</button>
+          <button class="btn" onclick={() => author.cancelProposals()}>{t('action.cancel')}</button>
+        </div>
+      </div>
+    {/if}
+
+    {#if fields.length > 0}
+      <ul class="fieldlist" aria-label={t('form.fields')}>
+        {#each fields as f, i (f.id)}
+          <li class:sel={author.selected?.id === f.id}>
+            {#if renaming?.kind === 'field' && renaming.id === f.id}
+              <input class="rn" type="text" bind:value={draftName} aria-label={t('fillpanel.rename')} onkeydown={renameKeys} onblur={commitRename} use:focusOnMount />
+            {:else}
+              <button class="frow" aria-pressed={author.selected?.id === f.id} onclick={() => pick(f)} ondblclick={() => startRename('field', f.id, f.name.split('.').pop() ?? '')} use:titleOf={f.label}>
+                <Icon name={ICON[f.type] ?? 'square'} size={14} />
+                <span class="nm">{nameOf(f, i)}</span>
+                <span class="st" class:ok={isFilled(f)}>{isFilled(f) ? t('fillpanel.field.filled') : t('fillpanel.field.empty')}</span>
+              </button>
+              <button class="ib sm" aria-label={t('fillpanel.renameName', { name: nameOf(f, i) })} title={t('fillpanel.rename')} onclick={() => startRename('field', f.id, f.name.split('.').pop() ?? '')}><Icon name="pencil" size={14} /></button>
+              <button class="ib sm" aria-label={t('fillpanel.editName', { name: nameOf(f, i) })} title={t('fillpanel.edit')} disabled={!!blocked} onclick={() => editField(f)}><Icon name="sliders-horizontal" size={14} /></button>
+              <button class="ib sm" aria-label={t('fillpanel.deleteName', { name: nameOf(f, i) })} title={t('action.delete')} disabled={!!blocked} onclick={() => removeField(f)}><Icon name="trash-2" size={14} /></button>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {:else if proposals.length === 0}
+      <p class="note">{t('fillpanel.noFields')}</p>
+    {/if}
+  </div>
+  {#if fields.length > 0}
+    <div class="ins-s" data-testid="formdata">
+      <h4>{t('fillpanel.formData')}</h4>
+      <div class="row wrap"><button class="btn sm" onclick={() => m.form.exportJson()}>{t('form.export')}</button><button class="btn sm" onclick={() => m.form.importJson()}>{t('form.import')}</button></div>
+      <button class="btn sm danger" onclick={() => m.form.reset()}>{t('form.reset')}</button>
+    </div>
+  {/if}
 {:else}
   <div class="ins-s"><p class="note">{t('fillpanel.xfaHint')}</p></div>
 {/if}
-
-{#if fields.length > 0}
-  <div class="ins-s" style="gap:0" data-testid="fieldlist">
-    <div class="kv" style="padding-bottom:6px"><h4 style="margin:0">{t('form.fields')}</h4>
-      <button class="btn sm" onclick={() => m.author.toggle()}><Icon name="pencil-ruler" />{t('fillpanel.editFields')}</button></div>
-    <ul class="fieldlist" aria-label={t('form.fields')}>
-      {#each fields as f, i (f.id)}
-        <li>
-          <button class="frow" onclick={() => goTo(f)} use:titleOf={f.label}>
-            <Icon name={ICON[f.type] ?? 'square'} size={14} />
-            <span class="nm">{nameOf(f, i)}</span>
-            <span class="st" class:ok={isFilled(f)}>{isFilled(f) ? t('fillpanel.field.filled') : t('fillpanel.field.empty')}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-  </div>
-  <div class="ins-s" data-testid="formdata">
-    <h4>{t('fillpanel.formData')}</h4>
-    <div class="row"><button class="btn sm" onclick={() => m.form.exportJson()}>{t('form.export')}</button><button class="btn sm" onclick={() => m.form.importJson()}>{t('form.import')}</button></div>
-    <button class="btn sm danger" onclick={() => m.form.reset()}>{t('form.reset')}</button>
-  </div>
-{/if}
 {#if session.meta.hasSignatures}<div class="ins-s"><div class="callout"><Icon name="triangle-alert" /><span>{t('banner.signed')}</span></div></div>{/if}
+{#if menu}<Menu items={menu.items} anchor={menu} onclose={() => (menu = null)} />{/if}
+{/if}
 
 <script module lang="ts">
   /** Native tooltip with the field's own hint when it has one. */

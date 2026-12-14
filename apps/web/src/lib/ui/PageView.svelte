@@ -271,6 +271,12 @@
   const smart = $derived(dep(v, m.smart));
   const author = $derived(dep(v, m.author));
   const authoring = $derived(mode === 'fill' && author.active);
+  /** The candidate picked in the panel list scrolls into view when it is on this page. */
+  $effect(() => {
+    const id = author.selectedProposal;
+    if (!id || !overlay) return;
+    overlay.querySelector<HTMLElement>(`[data-proposal="${id}"]`)?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  });
   const located = $derived(
     smart.located ? smart.suggestions.find((s) => s.ref === smart.located && s.page === page) : undefined,
   );
@@ -792,11 +798,13 @@
         <button
           class="aprop"
           class:off={!p.accepted}
+          class:sel={author.selectedProposal === p.id}
+          data-proposal={p.id}
           style={css(p.rect)}
           aria-pressed={p.accepted}
           aria-label={`${p.label ?? p.type}`}
           onpointerdown={(e) => e.stopPropagation()}
-          onclick={() => author.toggleProposal(p.id, !p.accepted)}
+          onclick={() => (author.selectProposal(p.id), author.toggleProposal(p.id, !p.accepted))}
           ><span class="atag">{p.label ?? p.type}</span></button
         >
       {/each}
@@ -804,6 +812,13 @@
           class="draft"
           style={css(rectFromPoints(authorDraft.a, authorDraft.b))}
         ></div>{/if}
+    {/if}
+    {#if !authoring && mode === 'fill' && upright && author.selected}
+      {#each author.fields.filter((f) => f.id === author.selected?.id) as f (f.id)}
+        {#each f.widgets as w, wi (wi)}
+          {#if w.page === page}<div class="fhl" data-highlight={f.id} style={css(w.rect)}></div>{/if}
+        {/each}
+      {/each}
     {/if}
     {#if draft}
       {#if draft.tool === 'line' || draft.tool === 'arrow' || draft.tool === 'polyline'}

@@ -22,7 +22,6 @@
     type Mode,
     type ToolId,
   } from '@folio/app';
-  import { FIELD_TOOLS } from '@folio/services';
   import { t } from '#lib/i18n/index.ts';
   import {
     dep,
@@ -52,16 +51,6 @@
     dep(track(), session.selection.kind === 'pages' ? session.selection.pages.length : 0),
   );
   const k = (s?: string): string | undefined => (s ? formatChord(s, isMac) : undefined);
-  const FIELD_ICON: Record<string, string> = {
-    text: 'text-cursor-input',
-    multiline: 'align-left',
-    checkbox: 'square-check',
-    radio: 'circle-dot',
-    dropdown: 'chevrons-up-down',
-    listbox: 'list',
-    button: 'rectangle-horizontal',
-    signature: 'signature',
-  };
   const aiAvailable = $derived(app.settings.ai.enabled && aiGates(app.settings.ai).vision);
   const MODE_ICON: Record<Mode, string> = {
     view: 'eye',
@@ -278,7 +267,7 @@
   </div>
 </div>
 
-<div id="toolbar" class:short={mode !== 'organise' && !(mode === 'fill' && m.author.active)} role="toolbar" aria-label={t(`mode.${mode}`)}>
+<div id="toolbar" class:short={mode !== 'organise'} role="toolbar" aria-label={t(`mode.${mode}`)}>
   {#if mode === 'view'}
     {@render toolBtn('select', 'mouse-pointer-2', t('tool.select'), k('Alt+V'))}
     {@render toolBtn('snapshot', 'camera', t('tool.snapshot'))}
@@ -302,25 +291,6 @@
     {@render toolBtn('note', 'message-square', t('tool.note'), k('Alt+N'))}
     {@render toolBtn('textbox', 'type', t('tool.textbox'), k('Alt+T'), t('tool.textboxHint'))}
     {@render menuBtn('square', t('tool.shapes'), shapeMenu, 'S', (SHAPE_TOOLS as string[]).includes(tool))}
-  {:else if mode === 'fill' && m.author.active}
-    <button
-      class="tool on"
-      aria-pressed="true"
-      onclick={() => m.author.toggle()}
-      use:tip={t('author.fillForm')}
-      ><Icon name="check" /><span class="lbl">{t('author.fillForm')}</span></button
-    >
-    <span class="vsep"></span>
-    {#each FIELD_TOOLS as ft (ft)}
-      <button
-        class="tool"
-        class:on={m.author.tool === ft}
-        aria-pressed={m.author.tool === ft}
-        onclick={() => m.author.setTool(m.author.tool === ft ? 'select' : ft)}
-        use:tip={t(`author.tool.${ft}`)}
-        ><Icon name={FIELD_ICON[ft] ?? 'square'} /><span class="lbl">{t(`author.tool.${ft}`)}</span></button
-      >
-    {/each}
   {:else if mode === 'fill'}
     {@render menuBtn('signature', t('cmd.sign'), signMenu, k('Alt+G'))}
     {@render splitBtn(

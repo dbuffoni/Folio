@@ -46,7 +46,7 @@ Built from `ui-reorg` proposal decisions of 2026-12-13 (Notion Folio Kanban, rel
 | Fill & Sign toolbar | FR-FRM-01, FR-STM-05 | Sign, Date, Add (Cover & type, check, cross, image, stamps), Finish (flatten, certificate signing and its check); fields are always highlighted |
 | Right panel in every mode | NFR-11 | Inspector shows tool options (colours, whiteout, as page content) as an alternative view with Back; below 1100 px it is the drawer opened with F5 or the status bar |
 | Fill & Sign panel: document type and steps | FR-FRM-15, FR-AIF-03 | `FillPanel.svelte`: Form, Flat PDF, Scan or XFA is declared; steps OCR, Detect fields (preview in the editor panel), Auto-fill (profile choice and review in `SmartFillPanel`), Sign and finish |
-| Field list and Edit fields | FR-FRM-08 | the list of fillable fields with names; Edit fields opens the editor in the panel; "Draw fields by hand" is the manual way when a document has no fields |
+| Field list and Edit fields | FR-FRM-08 | the Fill & Sign panel holds the whole field experience (0.1.10): Add field menu, Detect fields, one list with rename, edit properties and delete per row, candidates with inline rename and a distinct highlight on the page; the toolbar has no field tools |
 | Auto-fill and profiles, Form data | FR-AIF-03 | Auto-fill is the panel step; the review panel offers the profile and "Manage profiles"; Export, Import and Reset form data are in the panel |
 
 Removed: Fill fields, Highlight fields, Auto-fill, Edit form, More and group captions in the Fill & Sign toolbar; Print, zoom and Dark pages in the View toolbar;
@@ -62,7 +62,7 @@ and Add text (Edit) stay three tools with tooltips that say how they differ. Tes
 |---|---|---|
 | #174 Tab does not move between fields | FR-FRM-02 | `Canvas.svelte` hands the keyboard to the document when Fill & Sign is entered on a form, so the first Tab reaches the first field |
 | #175 One name for auto-fill | FR-AIF-03 | one label, "Auto-fill", for the toolbar button, the banner, the panel and its title; the tooltip says it also fills signature and date; "Smart Fill" stays only as the Settings section |
-| #178 Names for Fill and Edit form | FR-FRM-01, FR-FRM-08 | "Fill fields", "Create or edit fields" (last control of the toolbar) and "Done editing fields" |
+| #178 Names for Fill and Edit form | FR-FRM-01, FR-FRM-08 | "Fill fields", "Create or edit fields" and "Done editing fields" (since 0.1.10 the editing starts from the panel: Add field, Detect fields, Edit properties) |
 | #179 Toolbar grouped by task | NFR-11 | groups Fill, On flat PDFs, Sign, Finish with captions down to 1180 px, icons only below it (the toolbar still wraps instead of hiding controls) |
 | #176 Certificate signing apart | FR-SIG-01, FR-SIG-04 | Sign menu holds image signatures only; "Digital signature" menu in Finish (also in the command palette and File) |
 | #177 One place for the date | FR-STM-05 | Date button with a formats arrow; the Sign and Stamp menus no longer repeat it |
