@@ -260,11 +260,13 @@ export async function pdfsig(pdf: Uint8Array): Promise<PdfsigRow[]> {
   });
 }
 
+/** `FOLIO_OPENSSL` names the OpenSSL 3 binary to use (a Windows runner has OpenSSL 4 in front of every PATH). */
+const OPENSSL = process.env.FOLIO_OPENSSL || 'openssl';
 let opensslChecked = false;
 /** The certificate fixtures need OpenSSL 3 (`-legacy`, AES-protected PKCS#12); LibreSSL (macOS) and OpenSSL 1.x differ. */
 async function requireOpenssl3(): Promise<void> {
   if (opensslChecked) return;
-  const v = await exec('openssl', ['version']);
+  const v = await exec(OPENSSL, ['version']);
   if (!/^OpenSSL 3\./.test(v.stdout)) throw new Error(`These fixtures need OpenSSL 3, found: ${v.stdout.trim() || v.stderr.trim()}`);
   opensslChecked = true;
 }
@@ -278,9 +280,9 @@ export async function opensslPkcs12(opts: { cn: string; password: string; ec?: b
     const crt = join(dir, 'c.pem');
     const out = join(dir, 'o.p12');
     const keyArgs = opts.newkey ? ['-newkey', ...opts.newkey] : opts.ed25519 ? ['-newkey', 'ed25519'] : opts.ec || opts.curve ? ['-newkey', 'ec', '-pkeyopt', `ec_paramgen_curve:${opts.curve ?? 'prime256v1'}`] : ['-newkey', 'rsa:2048'];
-    const made = await exec('openssl', ['req', '-x509', ...keyArgs, '-nodes', '-keyout', key, '-out', crt, '-days', String(opts.days ?? 30), '-subj', `/CN=${opts.cn}/O=Folio`, '-addext', 'keyUsage=digitalSignature,nonRepudiation']);
+    const made = await exec(OPENSSL, ['req', '-x509', ...keyArgs, '-nodes', '-keyout', key, '-out', crt, '-days', String(opts.days ?? 30), '-subj', `/CN=${opts.cn}/O=Folio`, '-addext', 'keyUsage=digitalSignature,nonRepudiation']);
     if (made.code !== 0) throw new Error(`openssl req failed: ${made.stderr}`);
-    const exp = await exec('openssl', ['pkcs12', '-export', '-inkey', key, '-in', crt, '-out', out, '-passout', `pass:${opts.password}`, ...(opts.legacy ? ['-legacy'] : []), ...(opts.certOnly ? ['-nokeys'] : [])]);
+    const exp = await exec(OPENSSL, ['pkcs12', '-export', '-inkey', key, '-in', crt, '-out', out, '-passout', `pass:${opts.password}`, ...(opts.legacy ? ['-legacy'] : []), ...(opts.certOnly ? ['-nokeys'] : [])]);
     if (exp.code !== 0) throw new Error(`openssl pkcs12 failed: ${exp.stderr}`);
     return { p12: new Uint8Array(await readFile(out)), certPem: await readFile(crt, 'utf8') };
   } finally {
@@ -303,7 +305,7 @@ export async function opensslPkcs12Chain(opts: { cn: string; caCn: string; passw
       ['x509', '-req', '-in', f('l.csr'), '-CA', f('ca.pem'), '-CAkey', f('ca.key'), '-CAcreateserial', '-out', f('l.pem'), '-days', '30'],
     ];
     for (const a of steps) {
-      const r = await exec('openssl', a);
+      const r = await exec(OPENSSL, a);
       if (r.code !== 0) throw new Error(`openssl ${a[0]} failed: ${r.stderr}`);
     }
     let bundle = await readFile(f('ca.pem'), 'utf8');
@@ -315,13 +317,13 @@ export async function opensslPkcs12Chain(opts: { cn: string; caCn: string; passw
       ];
       await writeFile(f('m.ext'), 'basicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign,cRLSign\n');
       for (const a of mid) {
-        const r = await exec('openssl', a);
+        const r = await exec(OPENSSL, a);
         if (r.code !== 0) throw new Error(`openssl ${a[0]} failed: ${r.stderr}`);
       }
       bundle += await readFile(f('m.pem'), 'utf8');
     }
     if (opts.extraCa) {
-      const r = await exec('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', f('x.key'), '-out', f('x.pem'), '-days', '30', '-subj', '/CN=Unrelated']);
+      const r = await exec(OPENSSL, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', f('x.key'), '-out', f('x.pem'), '-days', '30', '-subj', '/CN=Unrelated']);
       if (r.code !== 0) throw new Error(`openssl req failed: ${r.stderr}`);
       bundle += await readFile(f('x.pem'), 'utf8');
     }
@@ -330,7 +332,7 @@ export async function opensslPkcs12Chain(opts: { cn: string; caCn: string; passw
     if (opts.friendly) args.push('-name', opts.friendly);
     if (opts.args) args.push(...opts.args);
     if (opts.triple) args.push('-keypbe', 'PBE-SHA1-3DES', '-certpbe', 'PBE-SHA1-3DES', '-macalg', 'sha1', '-legacy');
-    const exp = await exec('openssl', args);
+    const exp = await exec(OPENSSL, args);
     if (exp.code !== 0) throw new Error(`openssl pkcs12 failed: ${exp.stderr}`);
     return { p12: new Uint8Array(await readFile(f('o.p12'))), leafPem: await readFile(f('l.pem'), 'utf8'), caPem: await readFile(f('ca.pem'), 'utf8') };
   } finally {
