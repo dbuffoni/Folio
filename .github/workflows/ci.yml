@@ -327,6 +327,8 @@ jobs:
               if [ -x "$dir/openssl.exe" ] && "$dir/openssl.exe" version | grep -q '^OpenSSL 3\.'; then
                 echo "using $("$dir/openssl.exe" version) from $dir"
                 cygpath -w "$dir" >> "$GITHUB_PATH"
+                # Bash puts Git's own /usr/bin first whatever the PATH says, and that OpenSSL is 4: name the binary.
+                echo "FOLIO_OPENSSL=$(cygpath -m "$dir")/openssl.exe" >> "$GITHUB_ENV"
                 return 0
               fi
             done
@@ -341,7 +343,7 @@ jobs:
           for dir in "${dirs[@]}" "/c/Program Files/Git/mingw64/bin"; do [ -x "$dir/openssl.exe" ] && "$dir/openssl.exe" version; done
           exit 1
       - run: pdfcpu version
-      - run: openssl version
+      - run: '"${FOLIO_OPENSSL:-openssl}" version'
       - run: pnpm test
       - run: pnpm test:conformance
       - run: pnpm test:interop
