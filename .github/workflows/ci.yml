@@ -286,20 +286,29 @@ jobs:
         run: |
           brew install openssl@3
           echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
-      # The runner image now puts OpenSSL 4 first on the PATH; the certificate fixtures need 3 (-legacy, AES).
-      # Git for Windows ships a 3.x build: use the first OpenSSL 3 found and fail with the list when there is none.
+      # The runner image has OpenSSL 4 on the PATH, also the one bundled with Git; the certificate fixtures need 3
+      # (-legacy, AES). Use an OpenSSL 3 that is already there (MSYS2), else install the newest 3.x from Chocolatey.
       - name: OpenSSL 3 (Windows)
         if: runner.os == 'Windows'
         run: |
-          for dir in "/c/Program Files/Git/mingw64/bin" "/c/Program Files/Git/usr/bin" "/c/Program Files/OpenSSL-Win64/bin"; do
-            if [ -x "$dir/openssl.exe" ] && "$dir/openssl.exe" version | grep -q '^OpenSSL 3\.'; then
-              echo "using $("$dir/openssl.exe" version) from $dir"
-              cygpath -w "$dir" >> "$GITHUB_PATH"
-              exit 0
-            fi
-          done
+          dirs=("/c/msys64/usr/bin" "/c/msys64/mingw64/bin" "/c/Program Files/OpenSSL-Win64/bin" "/c/Program Files/OpenSSL/bin")
+          find3() {
+            for dir in "${dirs[@]}"; do
+              if [ -x "$dir/openssl.exe" ] && "$dir/openssl.exe" version | grep -q '^OpenSSL 3\.'; then
+                echo "using $("$dir/openssl.exe" version) from $dir"
+                cygpath -w "$dir" >> "$GITHUB_PATH"
+                return 0
+              fi
+            done
+            return 1
+          }
+          find3 && exit 0
+          ver=$(choco search openssl --exact --all-versions --limit-output | awk -F'|' '$2 ~ /^3\.[0-9.]+$/ {print $2}' | sort -V | tail -1)
+          echo "newest OpenSSL 3 on Chocolatey: ${ver:-none}"
+          [ -n "$ver" ] && choco install -y openssl --version "$ver"
+          find3 && exit 0
           echo "::error::no OpenSSL 3 found on this runner"
-          for dir in "/c/Program Files/Git/mingw64/bin" "/c/Program Files/Git/usr/bin" "/c/Program Files/OpenSSL-Win64/bin"; do [ -x "$dir/openssl.exe" ] && "$dir/openssl.exe" version; done
+          for dir in "${dirs[@]}" "/c/Program Files/Git/mingw64/bin"; do [ -x "$dir/openssl.exe" ] && "$dir/openssl.exe" version; done
           exit 1
       # The unit suites validate their output with qpdf, so the oracles come first.
       - name: PDF oracles
