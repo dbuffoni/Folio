@@ -1,9 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
 
 // Card 189: every suppressed Svelte warning says why it stays; decorative images are hidden from assistive technology.
-const web = new URL('../apps/web/src/', import.meta.url).pathname;
+const web = fileURLToPath(new URL('../apps/web/src/', import.meta.url));
 const svelte = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? svelte(join(dir, e.name)) : e.name.endsWith('.svelte') ? [join(dir, e.name)] : [],

@@ -321,16 +321,19 @@ jobs:
       - name: OpenSSL 3 (Windows)
         if: runner.os == 'Windows'
         run: |
-          dirs=("/c/msys64/usr/bin" "/c/msys64/mingw64/bin" "/c/Program Files/OpenSSL-Win64/bin" "/c/Program Files/OpenSSL/bin")
+          dirs=("/c/Program Files/OpenSSL-Win64/bin" "/c/Program Files/OpenSSL/bin" "/c/msys64/usr/bin" "/c/msys64/mingw64/bin")
+          # The legacy provider (PKCS#12 with SHA-1 / 3DES) is a separate DLL some builds leave out: it must be there.
           find3() {
             for dir in "${dirs[@]}"; do
-              if [ -x "$dir/openssl.exe" ] && "$dir/openssl.exe" version | grep -q '^OpenSSL 3\.'; then
-                echo "using $("$dir/openssl.exe" version) from $dir"
-                cygpath -w "$dir" >> "$GITHUB_PATH"
-                # Bash puts Git's own /usr/bin first whatever the PATH says, and that OpenSSL is 4: name the binary.
-                echo "FOLIO_OPENSSL=$(cygpath -m "$dir")/openssl.exe" >> "$GITHUB_ENV"
-                return 0
-              fi
+              [ -x "$dir/openssl.exe" ] && "$dir/openssl.exe" version | grep -q '^OpenSSL 3\.' || continue
+              legacy=$(find "$(dirname "$dir")" -name 'legacy.dll' 2>/dev/null | head -1)
+              echo "OpenSSL 3 in $dir, legacy provider: ${legacy:-missing}"
+              [ -n "$legacy" ] || continue
+              cygpath -w "$dir" >> "$GITHUB_PATH"
+              # Bash puts Git's own /usr/bin first whatever the PATH says, and that OpenSSL is 4: name the binary.
+              echo "FOLIO_OPENSSL=$(cygpath -m "$dir")/openssl.exe" >> "$GITHUB_ENV"
+              echo "OPENSSL_MODULES=$(cygpath -m "$(dirname "$legacy")")" >> "$GITHUB_ENV"
+              return 0
             done
             return 1
           }

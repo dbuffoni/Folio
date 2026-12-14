@@ -1,9 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
 
 // Card 197: every dialog footer reads Cancel, then the primary action on the right; a destructive primary is `danger`.
-const ui = new URL('../apps/web/src/lib/ui/', import.meta.url).pathname;
+const ui = fileURLToPath(new URL('../apps/web/src/lib/ui/', import.meta.url));
 const files = [
   ...readdirSync(join(ui, 'dialogs')).map((f) => join(ui, 'dialogs', f)),
   join(ui, 'PromptHost.svelte'),
