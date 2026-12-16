@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { aiGates, type DocumentSession } from '@folio/app';
+  import { aiGates, CHOOSABLE_DOC_TYPES, guessDocType, type DocumentSession } from '@folio/app';
   import type { FormField } from '@folio/ports';
   import { FIELD_TOOLS, isFillable } from '@folio/services';
   import { t } from '#lib/i18n/index.ts';
@@ -7,6 +7,8 @@
   import Icon from './Icon.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
   import FieldAuthorPanel from './FieldAuthorPanel.svelte';
+  import EditStrip from './EditStrip.svelte';
+  import { onMount } from 'svelte';
 
   /**
    * The Fill & Sign panel, main view: what the document is, the steps from a scan or flat PDF to a filled form,
@@ -19,9 +21,31 @@
   const filled = $derived(dep(v, fields.filter((f) => f.value !== '' && f.value !== 'Off').length));
   const xfaOnly = $derived(dep(v, m.form.banner.kind === 'xfa' && m.form.banner.count === 0));
   const scanned = $derived(dep(v, m.ocr.available && m.ocr.scannedHere));
-  const type = $derived<'form' | 'xfa' | 'scan' | 'flat'>(
-    xfaOnly ? 'xfa' : fields.length > 0 ? 'form' : scanned ? 'scan' : 'flat',
-  );
+  /** What Folio thinks the document is, and what the user chose instead (kept per document while the app runs). */
+  const guess = $derived<DocType>(guessDocType({ fieldCount: fields.length, xfaOnly, scanned }));
+  let choices = $state<Record<string, DocType>>({ ...CHOSEN });
+  let changing = $state(false);
+  const sid = $derived(session.id);
+  const type = $derived<DocType>(guess === 'xfa' ? 'xfa' : (choices[sid] ?? guess));
+  const confirmed = $derived(type === 'xfa' || choices[sid] !== undefined);
+  function choose(t: DocType): void {
+    choices[sid] = CHOSEN[sid] = t;
+    changing = false;
+  }
+  /** Collapsible sections remember their state; without a choice the one that matters for this document is open. */
+  let folded = $state<Record<string, boolean>>(loadFolded());
+  const isOpen = (id: string, dflt: boolean): boolean => folded[id] ?? dflt;
+  function fold(id: string, dflt: boolean): void {
+    folded[id] = !isOpen(id, dflt);
+    try {
+      localStorage.setItem(FOLD_KEY, JSON.stringify(folded));
+    } catch {
+      /* storage unavailable: the choice lasts until the app closes */
+    }
+  }
+  const profiles = $derived(dep(v, m.smart.profiles));
+  const profileId = $derived(dep(v, m.smart.profile?.id ?? ''));
+  onMount(() => void m.smart.loadProfiles());
   const detecting = $derived(dep(v, m.author.detecting));
   const aiAvailable = $derived(dep(v, app.settings.ai.enabled && aiGates(app.settings.ai).vision));
   const ICON: Record<string, string> = {
@@ -111,26 +135,45 @@
   const candName = (p: { label?: string; type: string }, i: number): string => p.label?.trim() || `${t(`author.type.${p.type}`)} ${i + 1}`;
 </script>
 
+{#snippet sec(id: string, dflt: boolean, title: string, extra?: string)}
+  <h4 class="sec-t"><button class="sec-h" aria-expanded={isOpen(id, dflt)} aria-controls="sec-{id}" onclick={() => fold(id, dflt)}>
+    <Icon name={isOpen(id, dflt) ? 'chevron-down' : 'chevron-right'} size={14} /><span class="grow">{title}</span>{#if extra}<span class="cnt">{extra}</span>{/if}
+  </button></h4>
+{/snippet}
+
 {#if details}
   <FieldAuthorPanel {session} />
 {:else}
 <div class="ins-h"><Icon name="pen-line" /><span class="grow">{t('mode.fill')}</span><button class="ib" onclick={() => ui.toggleInspector()} aria-label={t('cmd.toggleInspector')}><Icon name="panel-right-close" /></button></div>
+<EditStrip {session} />
 
-<div class="ins-s" data-testid="doctype">
-  <h4>{t('fillpanel.type')}</h4>
-  <div class="callout info" role="status"><Icon name={type === 'form' ? 'text-cursor-input' : type === 'scan' ? 'scan-text' : 'file-text'} />
-    <span>
-      <b>{t(`fillpanel.type.${type}`)}</b>
-      {#if type === 'form'}· {t('fillpanel.filled', { filled, count: fields.length })}{/if}
-      <br />{t(`fillpanel.type.${type}.hint`)}
-    </span>
-  </div>
+<div class="ins-s tight" data-testid="doctype">
+  {#if changing}
+    <div role="radiogroup" aria-label={t('fillpanel.guess.pick')} class="kinds">
+      <span class="note">{t('fillpanel.guess.pick')}</span>
+      {#each CHOOSABLE_DOC_TYPES as k (k)}
+        <button class="btn sm" role="radio" aria-checked={type === k} class:primary={type === k} onclick={() => choose(k)}>{t(`fillpanel.type.${k}`)}</button>
+      {/each}
+    </div>
+  {:else}
+    <div class="kindrow" role="status"><Icon name={type === 'form' ? 'text-cursor-input' : type === 'scan' ? 'scan-text' : 'file-text'} size={16} />
+      <span class="grow"><b>{t(`fillpanel.type.${type}`)}</b>{#if type === 'form'}{' '}· {t('fillpanel.filled', { filled, count: fields.length })}{/if}</span>
+      {#if type !== 'xfa'}<button class="link" onclick={() => (changing = true)}>{t('fillpanel.guess.change')}</button>{/if}
+    </div>
+    {#if !confirmed}
+      <p class="note">{t(`fillpanel.type.${type}.hint`)}</p>
+      <div class="row wrap"><span class="note grow">{t('fillpanel.guess')}</span><button class="btn sm" onclick={() => choose(type)}><Icon name="check" size={14} />{t('fillpanel.guess.yes')}</button></div>
+    {:else if type === 'xfa'}
+      <p class="note">{t('fillpanel.type.xfa.hint')}</p>
+    {/if}
+  {/if}
 </div>
 
 {#if type !== 'xfa'}
-  <div class="ins-s" data-testid="tools">
-    <h4>{t('fillpanel.tools')}</h4>
-    <ul class="tools">
+  <div class="ins-s sec" data-testid="tools">
+    {@render sec('tools', !editing, t('fillpanel.tools'))}
+    {#if isOpen('tools', !editing)}
+    <ul class="tools" id="sec-tools">
       {#if type === 'scan'}
         <li>
           <Icon name="scan-text" size={16} />
@@ -144,25 +187,30 @@
       <li>
         <Icon name="sparkles" size={16} />
         <div class="grow">
-          <b>{t('fillpanel.step.autofill')}</b>
-          <p class="note">{t('fillpanel.step.autofillHint')}</p>
-          <button class="btn sm" data-smartfill-origin="inspector" onclick={() => m.smart.start('inspector')}>{t('banner.autoFill')}</button>
+          <p class="note" style="margin-top:0">{t('fillpanel.step.autofillHint')}</p>
+          <div class="afrow">
+            <button class="btn sm" data-smartfill-origin="inspector" onclick={() => m.smart.start('inspector')}>{t('banner.autoFill')}</button>
+            {#if profiles.length > 0}
+              <label class="vh" for="fp-profile">{t('fillpanel.profile')}</label>
+              <select id="fp-profile" class="sm" value={profileId} title={t('fillpanel.profile')} onchange={(e) => m.smart.setProfile(e.currentTarget.value)}>
+                {#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+              </select>
+            {/if}
+          </div>
         </div>
       </li>
     </ul>
+    {/if}
   </div>
 
-  <div class="ins-s" style="gap:8px" data-testid="fieldlist">
-    <h4>{t('form.fields')}</h4>
-    <div class="row wrap">
-      <button class="btn sm" disabled={!!blocked} aria-haspopup="menu" onclick={openAdd}><Icon name="plus" />{t('fillpanel.addField')}</button>
+  <div class="ins-s sec" style="gap:8px" data-testid="fieldlist">
+    {@render sec('fields', true, t('form.fields'), fields.length ? String(fields.length) : undefined)}
+    {#if isOpen('fields', true)}
+    <div class="row wrap" id="sec-fields">
+      <button class="btn sm primary" class:grow={fields.length === 0} disabled={!!blocked} aria-haspopup="menu" onclick={openAdd}><Icon name="plus" />{t('fillpanel.addField')}</button>
       {#if showDetect}<button class="btn sm" disabled={detecting || !!blocked} onclick={() => detect(false)}><Icon name="scan-line" />{t('author.detect')}</button>{/if}
       {#if showDetect && aiAvailable}<button class="btn sm" disabled={detecting || !!blocked} onclick={() => detect(true)}><Icon name="sparkles" />{t('author.detectAi')}</button>{/if}
     </div>
-    {#if editing}
-      <div class="row wrap"><button class="btn sm primary" onclick={() => author.toggle()}><Icon name="check" />{t('author.fillForm')}</button></div>
-      {#if author.tool !== 'select'}<p class="note" role="status">{t('fillpanel.drawHint', { type: t(`author.tool.${author.tool}`) })}</p>{/if}
-    {/if}
     {#if author.detecting && author.reading}
       <div class="callout" role="status"><Icon name="scan-text" /><span>{author.reading.total > 1 ? t('author.reading', { done: author.reading.done + 1, total: author.reading.total }) : t('author.readingPage')}</span><button class="link" onclick={() => author.cancelReading()}>{t('action.cancel')}</button></div>
     {/if}
@@ -185,7 +233,7 @@
                   <span class="conf {p.confidence >= 0.85 ? 'h' : p.confidence >= 0.6 ? 'm' : 'l'}"></span>
                   <span class="nm" class:unnamed={!p.label}>{candName(p, i)} · {t(`author.type.${p.type}`)}{p.source === 'ai' ? ' · AI' : ''}</span>
                 </button>
-                <button class="ib sm" aria-label={t('fillpanel.renameName', { name: candName(p, i) })} title={t('fillpanel.rename')} onclick={() => startRename('cand', p.id, p.label ?? '')}><Icon name="pencil" size={14} /></button>
+                <span class="acts"><button class="ib sm" aria-label={t('fillpanel.renameName', { name: candName(p, i) })} title={t('fillpanel.rename')} onclick={() => startRename('cand', p.id, p.label ?? '')}><Icon name="pencil" size={14} /></button></span>
               {/if}
             </li>
           {/each}
@@ -198,7 +246,7 @@
     {/if}
 
     {#if fields.length > 0}
-      <ul class="fieldlist" aria-label={t('form.fields')}>
+      <ul class="fieldlist main" aria-label={t('form.fields')}>
         {#each fields as f, i (f.id)}
           <li class:sel={author.selected?.id === f.id}>
             {#if renaming?.kind === 'field' && renaming.id === f.id}
@@ -209,22 +257,26 @@
                 <span class="nm">{nameOf(f, i)}</span>
                 <span class="st" class:ok={isFilled(f)}>{isFilled(f) ? t('fillpanel.field.filled') : t('fillpanel.field.empty')}</span>
               </button>
-              <button class="ib sm" aria-label={t('fillpanel.renameName', { name: nameOf(f, i) })} title={t('fillpanel.rename')} onclick={() => startRename('field', f.id, f.name.split('.').pop() ?? '')}><Icon name="pencil" size={14} /></button>
-              <button class="ib sm" aria-label={t('fillpanel.editName', { name: nameOf(f, i) })} title={t('fillpanel.edit')} disabled={!!blocked} onclick={() => editField(f)}><Icon name="sliders-horizontal" size={14} /></button>
-              <button class="ib sm" aria-label={t('fillpanel.deleteName', { name: nameOf(f, i) })} title={t('action.delete')} disabled={!!blocked} onclick={() => removeField(f)}><Icon name="trash-2" size={14} /></button>
+              <span class="acts">
+                <button class="ib sm" aria-label={t('fillpanel.renameName', { name: nameOf(f, i) })} title={t('fillpanel.rename')} onclick={() => startRename('field', f.id, f.name.split('.').pop() ?? '')}><Icon name="pencil" size={14} /></button>
+                <button class="ib sm" aria-label={t('fillpanel.editName', { name: nameOf(f, i) })} title={t('fillpanel.edit')} disabled={!!blocked} onclick={() => editField(f)}><Icon name="sliders-horizontal" size={14} /></button>
+                <button class="ib sm" aria-label={t('fillpanel.deleteName', { name: nameOf(f, i) })} title={t('action.delete')} disabled={!!blocked} onclick={() => removeField(f)}><Icon name="trash-2" size={14} /></button>
+              </span>
             {/if}
           </li>
         {/each}
       </ul>
     {:else if proposals.length === 0}
-      <p class="note">{t('fillpanel.noFields')}</p>
+      <p class="note" data-testid="nofields">{t('fillpanel.noFields')}</p>
+    {/if}
     {/if}
   </div>
   {#if fields.length > 0}
-    <div class="ins-s" data-testid="formdata">
-      <h4>{t('fillpanel.formData')}</h4>
-      <div class="row wrap"><button class="btn sm" onclick={() => m.form.exportJson()}>{t('form.export')}</button><button class="btn sm" onclick={() => m.form.importJson()}>{t('form.import')}</button></div>
-      <button class="btn sm danger" onclick={() => m.form.reset()}>{t('form.reset')}</button>
+    <div class="ins-s sec" data-testid="formdata">
+      {@render sec('formdata', false, t('fillpanel.formData'))}
+      {#if isOpen('formdata', false)}
+      <div class="row wrap" id="sec-formdata"><button class="btn sm" onclick={() => m.form.exportJson()}>{t('form.export')}</button><button class="btn sm" onclick={() => m.form.importJson()}>{t('form.import')}</button><button class="btn sm danger" onclick={() => m.form.reset()}>{t('form.reset')}</button></div>
+      {/if}
     </div>
   {/if}
 {:else}
@@ -235,6 +287,17 @@
 {/if}
 
 <script module lang="ts">
+  import type { DocType } from '@folio/app';
+  /** The type each document was confirmed or changed to; lasts while the app runs. */
+  const CHOSEN: Record<string, DocType> = {};
+  const FOLD_KEY = 'folio.panel.sections';
+  function loadFolded(): Record<string, boolean> {
+    try {
+      return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '{}') as Record<string, boolean>;
+    } catch {
+      return {};
+    }
+  }
   /** Native tooltip with the field's own hint when it has one. */
   function titleOf(node: HTMLElement, text?: string): void {
     if (text) node.title = text;

@@ -14,6 +14,8 @@ export interface CommandContext {
   session: DocumentSession | null;
   tools: ToolController | null;
   find: FindModel | null;
+  /** Form authoring of the active session (Escape leaves field editing). Absent where the shell has none. */
+  author?: import('./features.ts').FormAuthoringModel | null;
   /** Organise actions of the active session, provided by the shell. */
   organise: import('./features.ts').OrganiseModel | null;
 }
@@ -416,8 +418,9 @@ export function createRegistry(): CommandRegistry<CommandContext> {
       group: 'edit',
       shortcut: 'Esc',
       when: doc,
-      run: ({ tools, find }) => {
+      run: async ({ tools, find, author }) => {
         if (find!.open) find!.toggle(false);
+        else if (author?.active) await author.escape();
         else tools!.cancel();
       },
     },

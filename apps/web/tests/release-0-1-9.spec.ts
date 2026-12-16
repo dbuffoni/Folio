@@ -48,6 +48,8 @@ test('Fill & Sign panel: a form is declared as a form, its fields are listed wit
   const list = panel(app).getByTestId('fieldlist');
   await expect(list.getByRole('listitem').first()).toBeVisible();
   for (const row of await list.getByRole('listitem').all()) await expect(row.locator('.nm')).not.toHaveText('');
+  // Form data is a collapsed section until it is opened.
+  await panel(app).getByTestId('formdata').getByRole('button', { name: 'Form data' }).click();
   await expect(panel(app).getByTestId('formdata').getByRole('button', { name: /Export/ })).toBeVisible();
   await expect(autoFillButton(app)).toBeVisible();
   await expect(panel(app).getByRole('button', { name: 'Detect fields' })).toHaveCount(0);
@@ -56,7 +58,7 @@ test('Fill & Sign panel: a form is declared as a form, its fields are listed wit
 test('Fill & Sign panel: a flat PDF is declared flat, Detect fields previews before creating, then fields are listed @FR-FRM-15', async ({ app }) => {
   await openPdf(app, 'flat-form.pdf');
   await mode(app, 'Fill & Sign');
-  await expect(panel(app).getByTestId('doctype')).toContainText('Flat PDF');
+  await expect(panel(app).getByTestId('doctype')).toContainText('Plain document');
   await expect(panel(app).getByTestId('tools')).toContainText('Auto-fill');
   await panel(app).getByRole('button', { name: 'Detect fields', exact: true }).click();
   await expect(panel(app).getByText('6 fields proposed')).toBeVisible();

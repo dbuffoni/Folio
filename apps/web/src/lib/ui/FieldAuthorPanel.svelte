@@ -3,6 +3,7 @@
   import { t } from '#lib/i18n/index.ts';
   import { dep, app, models, track, ui } from '#lib/state.svelte.ts';
   import Icon from './Icon.svelte';
+  import EditStrip from './EditStrip.svelte';
 
   let { session }: { session: DocumentSession } = $props();
   const m = $derived(models(session));
@@ -30,6 +31,7 @@
 </script>
 
 <div class="ins-h"><button class="ib" onclick={() => author.closeDetails()} aria-label={t('action.back')}><Icon name="arrow-left" /></button><span class="grow nm-h">{field?.name.split('.').pop()}</span><button class="ib" onclick={() => ui.toggleInspector()} aria-label={t('cmd.toggleInspector')}><Icon name="panel-right-close" /></button></div>
+<EditStrip {session} />
 
 {#if field}
   <div class="ins-s">
