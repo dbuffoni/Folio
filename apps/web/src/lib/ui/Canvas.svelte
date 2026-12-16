@@ -166,6 +166,31 @@
     e.preventDefault();
     session.setZoom('custom', wheelZoom(session.view.zoom, e.deltaY));
   }
+  /**
+   * The commit of the field just left rewrites the document, and the page may redraw its controls meanwhile. If the
+   * focus is dropped that way (nothing, or the document region, holds it) while the user has not clicked or typed since
+   * the Tab, it is put back on the field it was sent to (card 207).
+   */
+  function keepFocus(stop: { field: { id: string }; widget: number }): void {
+    const sel = `.fld[data-field="${CSS.escape(stop.field.id)}"][data-widget="${stop.widget}"]`;
+    const until = performance.now() + 1500;
+    let moved = false;
+    const stopGuard = (): void => {
+      moved = true;
+      removeEventListener('pointerdown', stopGuard, true);
+      removeEventListener('keydown', stopGuard, true);
+    };
+    addEventListener('pointerdown', stopGuard, true);
+    // The Tab that started this is still being delivered; any later key means the user moved on.
+    setTimeout(() => addEventListener('keydown', stopGuard, true), 0);
+    const check = (): void => {
+      if (moved || performance.now() > until) return void stopGuard();
+      const active = document.activeElement;
+      if ((!active || active === document.body || active === scroller) && scroller) scroller.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true });
+      requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  }
   /** Focuses the control of a form stop once its page is rendered, and brings it into view. */
   function focusStop(stop: { field: { id: string }; widget: number }): void {
     let tries = 0;
@@ -180,9 +205,10 @@
     };
     // A field that is already on screen takes focus at once, so keys typed right after Tab reach it; one on a page
     // that is not rendered yet is waited for.
-    if (attempt()) return;
+    if (attempt()) return void keepFocus(stop);
     const later = (): void => {
-      if (!attempt() && tries++ < 40) requestAnimationFrame(later);
+      if (attempt()) keepFocus(stop);
+      else if (tries++ < 40) requestAnimationFrame(later);
     };
     requestAnimationFrame(later);
   }
@@ -197,6 +223,15 @@
         e.preventDefault();
         focusStop(stop);
       }
+      return;
+    }
+    if (e.key === 'Tab' && session.mode === 'fill' && target.matches('textarea.typing') && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      // Text typed with Cover & type: Tab keeps it and goes to the next field after it; with none, the keyboard stays in the document.
+      e.preventDefault();
+      const at = m.tools.typing;
+      const stop = at ? m.form.tabFrom({ page: at.page, rect: at.rect }, e.shiftKey ? -1 : 1) : null;
+      if (stop) focusStop(stop);
+      else scroller?.focus({ preventScroll: true });
       return;
     }
     if (target.closest('input, textarea, select')) return;

@@ -1,6 +1,6 @@
 // Fill & Sign toolbar and panel (release 0.1.5 cards 174-180): Tab into the form, one name for Auto-fill,
 // grouped toolbar, one Date control, certificate signing apart from signature images, signature library.
-import { autoFillButton, expect, mode, openPdf, test, tool } from './helpers.ts';
+import { autoFillButton, expect, mode, openPdf, test, tool, insertDate } from './helpers.ts';
 import type { Page } from '@playwright/test';
 
 async function drawSignature(app: Page): Promise<void> {
@@ -32,13 +32,13 @@ test('Tab goes from the mode switch straight into the form fields, not to the to
   await expect(field('p1.first')).toBeFocused();
 });
 
-test('Fill & Sign toolbar holds only Sign, Date, Add and Finish; filling is the base behaviour @FR-FRM-01 @FR-STM-05', async ({ app }) => {
+test('Fill & Sign toolbar order: Cover & type, marks, Image, Date, Sign, Stamp, Form data, Finish @FR-FRM-01 @FR-STM-05', async ({ app }) => {
   await openPdf(app, 'acroform.pdf');
   await mode(app, 'Fill & Sign');
   const bar = app.getByRole('toolbar');
   const names = await bar.getByRole('button').evaluateAll((b) => b.map((n) => n.getAttribute('aria-label')));
-  expect(names).toEqual(['Sign', 'Insert date', 'Date formats', 'Add', 'Finish']);
-  for (const gone of ['Fill fields', 'Highlight fields', 'Auto-fill', 'More', 'Image', 'Create or edit fields', 'Digital signature'])
+  expect(names).toEqual(['Cover & type', 'Check mark', 'Cross mark', 'Image', 'Date', 'Sign', 'Stamp', 'Form data', 'Finish']);
+  for (const gone of ['Fill fields', 'Highlight fields', 'Auto-fill', 'More', 'Add', 'Create or edit fields', 'Digital signature'])
     await expect(bar.getByRole('button', { name: gone, exact: true })).toHaveCount(0);
   // Finish lists the steps that change the file, then the certificate steps.
   await tool(app, 'Finish').click();
@@ -57,17 +57,21 @@ test('Auto-fill is one step of the panel, with one name; the form banner is gone
   await expect(app.getByRole('button', { name: /Smart Fill|Auto-fill with my data/ })).toHaveCount(0);
 });
 
-test('the Date button places today at once; its arrow lists the formats; Stamp and Sign menus do not repeat it @FR-STM-05', async ({ app }) => {
+test('the Date menu lists the formats and places the default one; Stamp and Sign menus do not repeat it @FR-STM-05', async ({ app }) => {
   await openPdf(app, 'text.pdf');
   await mode(app, 'Fill & Sign');
   await tool(app, 'Sign').click();
   await expect(app.getByRole('menuitem', { name: 'Insert date' })).toHaveCount(0);
   await app.keyboard.press('Escape');
-  await tool(app, 'Date formats').click();
+  await tool(app, 'Stamp').click();
+  await expect(app.getByRole('menuitem', { name: /Date stamp/ })).toHaveCount(0);
+  await expect(app.getByRole('menuitem', { name: 'Manage stamps…' })).toBeVisible();
+  await app.keyboard.press('Escape');
+  await tool(app, 'Date').click();
   await expect(app.getByRole('menuitem').first()).toBeVisible();
   expect(await app.getByRole('menuitem').count()).toBeGreaterThan(1);
   await app.keyboard.press('Escape');
-  await tool(app, 'Insert date').click();
+  await insertDate(app);
   const page = (await app.locator('.pv').first().boundingBox())!;
   await app.mouse.move(page.x + 200, page.y + 300);
   await expect(app.locator('.pghost')).toBeVisible();

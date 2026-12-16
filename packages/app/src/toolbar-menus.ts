@@ -225,34 +225,36 @@ export function saveMenu(h: ToolbarMenuHost): MenuEntry[] {
   ];
 }
 
-/** What the Fill & Sign Add and Finish menus need beyond the shared host. */
+/** What the Fill & Sign Finish and Form data menus need beyond the shared host. */
 export interface FillMenuHost extends ToolbarMenuHost {
   activeTool(): ToolId;
   canFlatten(): boolean;
   addImage(): void;
   flattenForm(): void;
+  /** Form-level actions on the fields' values (card 235). */
+  formData?: { hasFields(): boolean; export(): void; import(): void; reset(): void };
 }
 
+/** Tools that are direct buttons in the Fill & Sign bar, in bar order (card 237). */
+export const FILL_BAR_TOOLS: ToolId[] = ['cover-type', 'check', 'cross'];
+
 /**
- * Fill & Sign "Add": everything the user puts on the sheet besides a signature and the date. Text covers the
- * printed line and types over it; the stamps follow the marks (decided 2026-12-13).
+ * Fill & Sign "Stamp": every stamp option including Manage stamps. The check and cross stamps are the same thing
+ * as the Check and Cross mark buttons in the bar, so they are not offered twice.
  */
-export function addMenu(h: FillMenuHost): MenuEntry[] {
-  const active = h.activeTool();
-  const mark = (id: ToolId, icon: string, key: string): MenuEntry => ({
-    icon,
-    label: h.t(key),
-    checked: active === id,
-    run: () => h.pickTool(id),
-  });
+export function fillStampMenu(h: ToolbarMenuHost): MenuEntry[] {
+  return stampMenu(h).filter((e) => !(e.kind === 'custom' && (e.id === 'builtin:check' || e.id === 'builtin:cross')));
+}
+
+/** Fill & Sign "Form data": export, import and reset the values of the form's fields. */
+export function formDataMenu(h: FillMenuHost): MenuEntry[] {
+  const d = h.formData;
+  const off = !d?.hasFields();
   return [
-    mark('cover-type', 'type', 'tool.coverType'),
-    mark('check', 'check', 'tool.check'),
-    mark('cross', 'x', 'tool.cross'),
-    { icon: 'image', label: h.t('tool.image'), run: () => h.addImage() },
+    { icon: 'download', label: h.t('form.export'), disabled: off, run: () => d?.export() },
+    { icon: 'upload', label: h.t('form.import'), disabled: off, run: () => d?.import() },
     { kind: 'sep' },
-    // The check and cross stamps are the same thing as the marks above, so they are not offered twice.
-    ...stampMenu(h).filter((e) => !(e.kind === 'custom' && (e.id === 'builtin:check' || e.id === 'builtin:cross'))),
+    { icon: 'rotate-ccw', label: h.t('form.reset'), disabled: off, danger: true, run: () => d?.reset() },
   ];
 }
 

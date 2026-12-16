@@ -245,6 +245,11 @@ body.edit #canvas .run:hover{outline:1px dashed #2563eb;outline-offset:1px;curso
 .page .run.editing{outline:1.5px solid #2563eb!important;outline-offset:2px;background:rgba(37,99,235,.06);border-radius:2px}
 .caret{display:inline-block;width:1.5px;height:12px;background:#2563eb;vertical-align:-2px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{display:inline-flex;animation:spin .9s linear infinite}
+.aibusy{display:inline-flex;align-items:center;gap:6px;flex:none;padding:0 10px;font-size:12px;color:var(--color-accent-text)}
+.aibusy[hidden]{display:none}
+.aiwork{display:flex;align-items:center;gap:8px}
 .page .fl{position:absolute;z-index:6;white-space:nowrap;font:12px/1 var(--font-ui);display:none}
 .page .fl.on{display:flex}
 .mini{align-items:center;gap:2px;padding:4px;background:var(--color-surface);color:var(--color-fg);border-radius:10px;box-shadow:var(--shadow-float);border:1px solid var(--color-border)}

@@ -137,7 +137,7 @@ export class AiSettingsModel {
         // Tests and builds with an injected provider: only the probes.
         return await this.probe(signal);
       }
-      const res = await provider.testConnection(signal);
+      const res = await this.app.services.aiActivity.track(() => provider.testConnection(signal));
       if (!res.ok) {
         this.result = { ok: false, message: this.failure(res.reason, res.local) };
         return false;

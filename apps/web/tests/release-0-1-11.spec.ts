@@ -52,7 +52,7 @@ test('field editing: an indicator is always shown, Esc and changing mode end it 
   await expect(app.getByTestId('editstrip')).toHaveCount(0);
   // The strip's own button is the visible way out.
   await addField(app, 'Text');
-  await app.getByTestId('editstrip').getByRole('button', { name: 'Done editing fields' }).click();
+  await panel(app).getByTestId('done-editing').getByRole('button', { name: 'Done editing fields' }).click();
   await expect(app.getByTestId('editstrip')).toHaveCount(0);
 });
 

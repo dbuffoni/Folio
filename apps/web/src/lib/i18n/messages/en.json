@@ -35,6 +35,7 @@
  "action.why": "Why?",
  "ai.gate.noJson": "This model can't return structured answers, so it can't be used for this. Choose another model in Settings ▸ Smart Fill.",
  "ai.gate.noVision": "This model can't read images. Choose a model with vision in Settings ▸ Smart Fill, or tick \"This model supports images\".",
+ "ai.working": "AI is working…",
  "aiDebug.clear": "Clear log",
  "aiDebug.copied": "Copied to the clipboard",
  "aiDebug.copy": "Copy",

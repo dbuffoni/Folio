@@ -194,19 +194,16 @@ test('status bar below 900 px keeps 32 px controls and folds the save text into 
   expect((await st.locator('.stx').boundingBox())!.width).toBeLessThanOrEqual(2);
 });
 
-test('Fill & Sign: the short bar needs no More menu at 800 px; Add and Finish hold the rest @FR-FRM-01', async ({
+test('Fill & Sign: the short bar needs no More menu at 800 px; every tool is a button or a menu of the bar @FR-FRM-01', async ({
   app,
 }) => {
   await app.setViewportSize({ width: 800, height: 600 });
   await openPdf(app, 'acroform.pdf');
   await mode(app, 'Fill & Sign');
   const bar = app.getByRole('toolbar');
-  for (const name of ['Sign', 'Add', 'Finish']) await expect(bar.getByRole('button', { name, exact: true })).toBeVisible();
+  for (const name of ['Cover & type', 'Check mark', 'Cross mark', 'Image', 'Date', 'Sign', 'Stamp', 'Form data', 'Finish'])
+    await expect(bar.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(bar.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
-  await bar.getByRole('button', { name: 'Add', exact: true }).click();
-  for (const item of [/Cover & type/, /Check mark/, /Cross mark/, /^Image/])
-    await expect(app.getByRole('menuitem', { name: item })).toBeVisible();
-  await app.keyboard.press('Escape');
   await bar.getByRole('button', { name: 'Finish', exact: true }).click();
   for (const item of [/Flatten form/, /Flatten annotations/, /Sign with a certificate/, /Check digital signatures/])
     await expect(app.getByRole('menuitem', { name: item })).toBeVisible();

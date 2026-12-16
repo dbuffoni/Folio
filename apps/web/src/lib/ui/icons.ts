@@ -143,6 +143,8 @@ import CircleAlert from '@lucide/svelte/icons/circle-alert';
 import CircleCheck from '@lucide/svelte/icons/circle-check';
 import Download from '@lucide/svelte/icons/download';
 import Upload from '@lucide/svelte/icons/upload';
+import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import Star from '@lucide/svelte/icons/star';
 import LocateFixed from '@lucide/svelte/icons/locate-fixed';
 
@@ -293,6 +295,8 @@ export const ICONS: Record<
   'circle-check': CircleCheck,
   download: Download,
   upload: Upload,
+  'clipboard-list': ClipboardList,
+  'loader-circle': LoaderCircle,
   star: Star,
   'locate-fixed': LocateFixed,
 };
