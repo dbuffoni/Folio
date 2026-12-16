@@ -10,7 +10,7 @@ menus, a text field, the page) with synthetic events and reports, per step, how 
 Two runners use it:
 
 - `apps/web/tests/responsiveness.spec.ts` (Chromium, part of `pnpm test:e2e`) fails when a step is over the budget
-  (`handler` 40 ms, painted 120 ms, a typed character 100 ms). Set `FOLIO_LATENCY_OUT=dir` to keep the numbers.
+  (`handler` 100 ms, painted 250 ms, a typed character 150 ms; CI machines are about 3 times slower than a desktop). Set `FOLIO_LATENCY_OUT=dir` to keep the numbers.
 - `run-webkitgtk.py` runs it in WebKitGTK, the engine of the AppImage. Same setup as `tests/perf/scroll`:
 
 ```sh

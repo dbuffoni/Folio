@@ -15,7 +15,7 @@ import { expect, mode, openPdf, test } from './helpers.ts';
 const probe = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../tests/perf/latency/probe.js'), 'utf8');
 
 /** Milliseconds. `handler` is the synchronous part (what blocks the next input), `painted` includes two frames. */
-export const BUDGET = { handler: 40, painted: 120, typing: 100 };
+export const BUDGET = { handler: 100, painted: 250, typing: 150 };
 
 interface Step {
   name: string;

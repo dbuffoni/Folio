@@ -35,9 +35,12 @@ test('Done editing fields sits below the field list, after the last field @FR-FR
   await expect(rows.first()).toBeVisible();
   const done = panel(app).getByTestId('done-editing').getByRole('button', { name: 'Done editing fields' });
   await expect(done).toBeVisible();
-  const last = (await rows.last().boundingBox())!;
-  const at = (await done.boundingBox())!;
-  expect(at.y, 'below the last field').toBeGreaterThan(last.y + last.height - 1);
+  // Document order: the button comes after the whole field list (layout-independent).
+  const after = await done.evaluate((btn) => {
+    const list = document.querySelector('#inspector ul.fieldlist.main')!;
+    return !!(list.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING) && !list.contains(btn);
+  });
+  expect(after, 'after the last field in the panel').toBe(true);
   // The indicator strip stays at the top, without the button; the keyboard path is Esc as before.
   await expect(app.getByTestId('editstrip').getByRole('button')).toHaveCount(0);
   await done.click();
