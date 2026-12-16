@@ -1,4 +1,5 @@
 name: CI
+# TEMP 0.1.12: this comment only makes the PR build the AppImage for testing; remove before merging.
 
 on:
   push:
