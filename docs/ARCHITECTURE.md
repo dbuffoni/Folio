@@ -51,9 +51,17 @@ at the input handler** and keep handlers under ~8 ms: no MuPDF text extraction, 
 * Icons: Lucide SVGs in `resources/icons` (add a file, re-run cmake; `icons::get("name")`). Colours follow the palette.
 
 ## UI rules
-Native widgets and the system style/palette: no stylesheets that hard-code colours, no custom title bar. Light/dark
-come from the platform. Every user-visible string is `tr()`; English only for now. Every action has a keyboard path and
-a tooltip with the shortcut. Dialogs use `QDialogButtonBox`. Destructive actions are undoable or confirmed.
+One look on every desktop: Fusion metrics plus Folio's own palette (`ui/theme.cpp`), light or dark. "System" follows the
+platform's light/dark preference; `FOLIO_THEME=light|dark` overrides it (screenshots, tests). The application style sheet
+is **generated from the active palette** (no colour literals in widgets): never call `setStyleSheet` with colours, use
+`palette(...)` roles or the objectNames styled in `theme.cpp`. Layout: document tabs, then the mode bar (View / Organise /
+Annotate / Fill & Sign / Edit, undo/redo, the one filled **Save** button), then the contextual toolbar, then canvas with
+the sidebar rail on the left and the inspector on the right, and a slim status bar (page, zoom).
+Toolbar buttons show **text labels**; when a bar is too narrow labels disappear one by one, least important first
+(`QAction` property `labelPriority`, default 5; `iconOnly=true` never shows one). Toolbar label = `QAction::iconText`
+(short form), menu text stays the full sentence. Every user-visible string is `tr()`; English only for now. Every action
+has a keyboard path and a tooltip with the shortcut. Dialogs use `QDialogButtonBox`. Destructive actions are undoable or confirmed.
+Icons: Lucide, stroke 1.75, painted in the text colour by `icons::get`.
 
 ## Tests (what "done" means for a feature)
 1. Unit tests in `tests/unit/test_<area>.cpp` for the core logic (QTEST_GUILESS_MAIN), tag test names with requirement
@@ -61,7 +69,8 @@ a tooltip with the shortcut. Dialogs use `QDialogButtonBox`. Destructive actions
 2. A GUI test in `tests/gui/test_<area>.cpp` driving the real `MainWindow` offscreen with QTest mouse/key events:
    user flow, undo, save + reopen. Verify saved PDFs with oracles where useful (`qpdf --check`, `mutool`, `pdftotext`).
 3. Latency: any new per-event path gets a p95 assertion.
-4. Screenshots at 800x600 / 1024x700 / 1360x860 / 1920x1080 via `QWidget::grab()` for the main screens of the feature.
+4. Screenshots at 800x600 / 1024x700 / 1360x860 / 1920x1080, light and dark, via `QWidget::grab()` for the main screens of the feature
+   (`FOLIO_THEME=dark FOLIO_SHOTS_DIR=/tmp/shots build/test_quality_layout screensAtAllSizes`).
 
 ## Build
 See docs/BUILDING.md. `cmake -G Ninja -B build && ninja -C build && ctest --test-dir build --output-on-failure`.

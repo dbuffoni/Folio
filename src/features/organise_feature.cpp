@@ -30,7 +30,6 @@ public:
     void install(MainWindow& w) override {
         m_win = &w;
         QToolBar* tb = w.toolbar(Mode::Organise);
-        tb->setToolButtonStyle(Qt::ToolButtonIconOnly);   // many page operations: icons with tooltips keep the bar within 1024 px
         QMenu* tools = w.menu("tools");
         QMenu* pages = tools->addMenu(QObject::tr("&Pages"));
         pages->setObjectName("menu-pages");
@@ -79,14 +78,17 @@ public:
         m_replace = w.addCommand("organise.replace", QObject::tr("Replace pages from a PDF…"), "replace", none, pages);
         QObject::connect(m_replace, &QAction::triggered, &w, [this] { replace(); });
         pages->addSeparator();
-        m_reverse = mk("organise.reverse", QObject::tr("Reverse page order"), "arrow-down", none, pages, [](OrganiseGrid* g) { g->reversePages(); });
-        m_crop = w.addCommand("organise.crop", QObject::tr("Crop pages…"), "scissors", none, pages);
+        m_reverse = mk("organise.reverse", QObject::tr("Reverse page order"), "chevrons-up-down", none, pages, [](OrganiseGrid* g) { g->reversePages(); });
+        m_crop = w.addCommand("organise.crop", QObject::tr("Crop pages…"), "crop", none, pages);
         QObject::connect(m_crop, &QAction::triggered, &w, [this] { crop(); });
         m_interleave = w.addCommand("organise.interleave", QObject::tr("Interleave two scans (front and back sides)…"), "layers", none, pages);
         QObject::connect(m_interleave, &QAction::triggered, &w, [this] { interleave(); });
 
         // Plain-letter shortcuts are handled by the grid itself (they must not fire anywhere else in the window).
         for (QAction* a : {m_rotCcw, m_rotCw, m_del, m_dup, m_earlier, m_later}) a->setShortcutContext(Qt::WidgetShortcut);
+        const std::pair<QAction*, const char*> shortNames[] = {{m_del, "Delete"}, {m_dup, "Duplicate"}, {m_blank, "Insert blank"}, {m_insert, "Insert from PDF"}, {m_extract, "Extract"},
+                                                               {m_replace, "Replace from PDF"}, {m_reverse, "Reverse order"}, {m_crop, "Crop"}};
+        for (const auto& sn : shortNames) sn.first->setIconText(QObject::tr(sn.second));   // short label on the toolbar, full text in the menu
         for (QAction* a : {m_rotCcw, m_rotCw}) tb->addAction(a);
         tb->addAction(m_del);
         tb->addAction(m_dup);

@@ -37,7 +37,6 @@ public:
             m_actions[k] = a;
             QObject::connect(a, &QAction::triggered, &w, [this, k] { choose(k); });
             tb->addAction(a);
-            if (auto* btn = qobject_cast<QToolButton*>(tb->widgetForAction(a))) btn->setToolButtonStyle(Qt::ToolButtonIconOnly);
             return a;
         };
         tool(Tool::Select, "select", QObject::tr("Select"), "mouse-pointer-2", Qt::Key_S, QObject::tr("Select, move and resize annotations"));
@@ -64,7 +63,7 @@ public:
 
         // colour menu
         auto* colourBtn = new QToolButton;
-        colourBtn->setIcon(icons::get("palette")); colourBtn->setPopupMode(QToolButton::InstantPopup);
+        colourBtn->setIcon(icons::get("palette")); colourBtn->setText(QObject::tr("Colour")); colourBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); colourBtn->setProperty("labelPriority", 7); colourBtn->setPopupMode(QToolButton::InstantPopup);
         colourBtn->setToolTip(QObject::tr("Colour of the selection or of the next annotation")); colourBtn->setAccessibleName(QObject::tr("Colour"));
         colourBtn->setObjectName("annot-colour-button");
         colourBtn->setAccessibleName(QObject::tr("Annotation colour"));
@@ -86,7 +85,7 @@ public:
         auto cmd = [&](const QString& id, const QString& text, const QString& icon, const QKeySequence& sc, QMenu* menu, std::function<void(AnnotController*)> fn, bool toolbar = false) {
             QAction* a = w.addCommand("annotate." + id, text, icon, sc, menu);
             QObject::connect(a, &QAction::triggered, &w, [this, fn] { if (auto* c = ctrl()) fn(c); });
-            if (toolbar) { tb->addAction(a); if (auto* btn = qobject_cast<QToolButton*>(tb->widgetForAction(a))) btn->setToolButtonStyle(Qt::ToolButtonIconOnly); }
+            if (toolbar) tb->addAction(a);
             return a;
         };
         edit->addSeparator();
@@ -108,7 +107,9 @@ public:
         QObject::connect(list, &QAction::triggered, &w, [&w] { if (auto* p = w.current()) { p->setSidebarVisible(true); p->showSidebarTab("annotations"); } });
         tb->addSeparator();
         tb->addAction(w.action("annotate.flatten"));
-        if (auto* fb = qobject_cast<QToolButton*>(tb->widgetForAction(w.action("annotate.flatten")))) fb->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        const std::pair<const char*, int> prio[] = {{"select", 9}, {"highlight", 9}, {"underline", 8}, {"strikeout", 8}, {"note", 8}, {"textbox", 8}, {"rect", 6}, {"ellipse", 5},
+            {"line", 4}, {"arrow", 5}, {"polyline", 3}, {"squiggly", 3}, {"pen", 7}, {"marker", 5}, {"link", 6}, {"delete", 4}, {"flatten", 3}};
+        for (const auto& pr : prio) if (QAction* a = w.action(QStringLiteral("annotate.") + QLatin1String(pr.first))) a->setProperty("labelPriority", pr.second);
         QObject::connect(&w, &MainWindow::currentChanged, &w, [this](DocumentPage*) { syncActions(); });
     }
 

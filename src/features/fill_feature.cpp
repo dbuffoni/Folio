@@ -115,11 +115,9 @@ public:
         for (QAction* a : {clear, reset, flat, imp, exp}) formMenu->addAction(a);
         formBtn->setMenu(formMenu);
         tb->addWidget(formBtn);
-        // compact toolbar: secondary buttons show their icon only (the tooltip names them)
-        for (QAction* a : {hi, prev, next, ccheck, ccross, areas, w.action("sign.initials"), w.action("sign.date"), w.action("profile.edit")})
-            if (a) if (auto* b = qobject_cast<QToolButton*>(tb->widgetForAction(a))) b->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        for (const QString& id : {QString("sign.initials"), QString("sign.date")})
-            if (QAction* a = w.action(id)) for (auto* b : tb->findChildren<QToolButton*>()) if (b->defaultAction() == a) b->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        // secondary buttons lose their label first when the window is narrow (the tooltip still names them)
+        for (QAction* a : {hi, prev, next}) a->setProperty("iconOnly", true);
+        for (QAction* a : {ccheck, ccross, areas, w.action("sign.initials"), w.action("sign.date"), w.action("profile.edit")}) if (a) a->setProperty("labelPriority", 2);
 
         // ---- field authoring on the Edit toolbar (own group only) ----
         QToolBar* eb = w.toolbar(Mode::Edit);
