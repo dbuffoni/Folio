@@ -18,4 +18,5 @@ namespace folio::opt {
 void showCompress(MainWindow& w);
 void showTables(MainWindow& w, int page, const QRectF& area);
 void showOcr(MainWindow& w);
+bool runOcr(MainWindow& w, DocumentPage* page, const QList<int>& pages, const QStringList& langs, int dpi);
 }

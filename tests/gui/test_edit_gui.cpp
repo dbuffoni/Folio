@@ -4,6 +4,9 @@
 #include "features/edit_tool.h"
 #include "features/edit_ui.h"
 #include "core/sec_ops.h"
+#include "core/opt_ocr.h"
+#include <QBuffer>
+#include <QPainter>
 #include "ui/mainwindow.h"
 #include "ui/perf.h"
 #include <QApplication>
@@ -303,6 +306,31 @@ private slots:
         w->action("opt.compress")->trigger();
         QVERIFY2(!est.contains("Estimating"), qPrintable(est));
         QVERIFY2(est.contains("%") || est.contains("no reduction"), qPrintable(est));
+    }
+    // FR-OCR-01..06: a scanned page gets a banner; OCR adds an invisible text layer in one undo step
+    void ocrScannedPage() {
+        if (!opt::ocrAvailable()) QSKIP("tesseract not available");
+        QImage im(1650, 600, QImage::Format_RGB32); im.fill(Qt::white);
+        { QPainter p(&im); p.setPen(Qt::black); QFont f("DejaVu Sans"); f.setPixelSize(110); p.setFont(f); p.drawText(40, 200, "Invoice number 4711"); p.drawText(40, 400, "Thank you very much"); }
+        QByteArray png; { QBuffer b(&png); b.open(QIODevice::WriteOnly); im.save(&b, "PNG"); }
+        std::unique_ptr<PdfDoc> d0(testpdf::open(testpdf::build({testpdf::PageSpec{}})));
+        d0->edit("scan", [&] { placeImage(*d0, 0, png, QRectF(0, 100, 595, 216)); });
+        QString p = editfx::tmpPath("scan.pdf"); QString e; QVERIFY(d0->save(p, {}, &e));
+        QFile f(p); f.open(QIODevice::ReadOnly);
+        openDoc(f.readAll(), "scan-in.pdf");
+        QVERIFY(looksScanned(*pg->doc(), 0));
+        QTRY_VERIFY_WITH_TIMEOUT(v->viewport()->findChild<QWidget*>("ocr-banner") && v->viewport()->findChild<QWidget*>("ocr-banner")->isVisible(), 3000);
+        const int steps = pg->doc()->historyPosition();
+        QVERIFY(opt::runOcr(*w, pg, {0}, {"eng"}, 300));
+        QCOMPARE(pg->doc()->historyPosition(), steps + 1);
+        QString txt = saveText();
+        QVERIFY2(txt.contains("Invoice") && txt.contains("4711"), qPrintable(txt));
+        QVERIFY2(txt.contains("Thank you"), qPrintable(txt));
+        // invisible: the rendering is unchanged
+        QImage before = pg->doc()->render(0, RenderOptions{1.0});
+        pg->doc()->undo();
+        QCOMPARE(pg->doc()->render(0, RenderOptions{1.0}), before);
+        QVERIFY(!saveText().contains("Invoice"));
     }
     // responsiveness: hover and drag handlers stay fast
     void latency() {
