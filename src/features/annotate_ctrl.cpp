@@ -130,7 +130,7 @@ void AnnotController::setSelection(const QVector<Ref>& r) {
     m_sel = r;
     if (!m_sel.isEmpty()) if (auto* ts = m_page->data<TextSelection>("text-selection")) ts->clear();
     emit selectionChanged();
-    m_view->viewport()->update();
+    m_view->update();
 }
 void AnnotController::selectAll(int page) {
     QVector<Ref> r;
@@ -208,6 +208,23 @@ bool AnnotController::paste() {
     for (Spec& s : l) { s = s.translated(dx, dy); s.name.clear(); s.objNum = 0; s.author = author(); }
     create(pg, l, tr("Paste annotations"));
     return true;
+}
+
+void AnnotController::duplicateSelected() {
+    const QVector<Spec> l = selectedSpecs();
+    if (l.isEmpty()) return;
+    QMap<int, QVector<Spec>> byPage;
+    for (Spec s : l) {
+        const QSizeF ps = m_doc->pageSize(s.page);
+        double dx = 14, dy = 14;
+        if (s.rect.right() + dx > ps.width()) dx = -14;
+        if (s.rect.bottom() + dy > ps.height()) dy = -14;
+        s = s.translated(dx, dy); s.name.clear(); s.objNum = 0; s.author = author();
+        byPage[s.page] << s;
+    }
+    QVector<Ref> made;
+    for (auto it = byPage.begin(); it != byPage.end(); ++it) for (const Spec& n : create(it.key(), it.value(), tr("Duplicate annotation"))) made << refOf(n);
+    if (!made.isEmpty()) setSelection(made);
 }
 
 void AnnotController::reorderSelected(ZOrder op) {

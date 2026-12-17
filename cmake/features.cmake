@@ -12,6 +12,13 @@ set(FOLIO_FEATURES_VIEW
 set(FOLIO_FEATURES_ORGANISE
 )
 set(FOLIO_FEATURES_ANNOTATE
+  src/features/annotate_ctrl.cpp
+  src/features/annotate_tools.cpp
+  src/features/annotate_edit.cpp
+  src/features/annotate_inspector.cpp
+  src/features/annotate_list.cpp
+  src/features/annotate_minibar.cpp
+  src/features/annotate_feature.cpp
 )
 set(FOLIO_FEATURES_FILLSIGN
 )

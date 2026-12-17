@@ -38,6 +38,7 @@ signals:
 QVector<QColor> markupPalette();                          // the 6 colours of FR-ANN-01
 QString author();                                   // settings key "author", default OS user
 
+class TextEditors;
 class AnnotController : public QObject {
     Q_OBJECT
 public:
@@ -73,6 +74,7 @@ public:
     void copySelected();
     void cutSelected();
     bool paste();
+    void duplicateSelected();
     bool canPaste() const;
     void reorderSelected(ZOrder op);
     void rotateSelected();
@@ -80,6 +82,8 @@ public:
     void applyMarkup(Type t, const QColor& color, double opacity, const QString& contents = {}, QVector<Spec>* created = nullptr);
 
     int editSerial() const { return m_serial; }
+    TextEditors* editors() const { return m_editors; }
+    void setEditors(TextEditors* e) { m_editors = e; }
 
 signals:
     void selectionChanged();
@@ -97,6 +101,7 @@ private:
     QVector<Ref> m_sel;
     QTimer* m_primeTimer;
     int m_serial = 0;
+    TextEditors* m_editors = nullptr;
     bool m_internal = false;
 };
 } // namespace folio::annot
