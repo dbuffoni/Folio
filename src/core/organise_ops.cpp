@@ -56,6 +56,17 @@ QList<int> allPages(int n) { QList<int> l; for (int i = 0; i < n; ++i) l << i; r
 int afterSelection(const QList<int>& sel, int n) { return sel.isEmpty() ? n : *std::max_element(sel.begin(), sel.end()) + 1; }
 int beforeSelection(const QList<int>& sel) { return sel.isEmpty() ? 0 : *std::min_element(sel.begin(), sel.end()); }
 
+QVector<int> movedOrder(int n, const QList<int>& pagesIn, int to) {
+    QList<int> pages = pagesIn; std::sort(pages.begin(), pages.end());
+    pages.erase(std::unique(pages.begin(), pages.end()), pages.end());
+    QVector<int> order;
+    for (int i = 0; i < n; ++i) if (!pages.contains(i)) order.push_back(i);
+    int before = 0; for (int p : pages) if (p < to) ++before;
+    int ins = std::clamp(to - before, 0, int(order.size()));
+    for (int i = 0; i < pages.size(); ++i) order.insert(ins + i, pages[i]);
+    return order;
+}
+
 QSizeF paperPoints(PaperSize p) {
     switch (p) {
     case PaperSize::A4: return {595.276, 841.89};

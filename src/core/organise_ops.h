@@ -23,6 +23,9 @@ QList<int> allPages(int pageCount);
 int afterSelection(const QList<int>& sel, int pageCount);
 int beforeSelection(const QList<int>& sel);
 
+/// New page order after moving `pages` to `to` (position in the ORIGINAL order, before removal): order[i] = old index.
+QVector<int> movedOrder(int pageCount, const QList<int>& pages, int to);
+
 // ---- blank pages ----
 enum class PaperSize { SameAsNeighbour, A4, Letter, A3, A5, Legal, Custom };
 QSizeF paperPoints(PaperSize p);                                    // portrait size in points; Custom/Same = invalid
