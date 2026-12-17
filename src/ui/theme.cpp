@@ -74,6 +74,7 @@ QString styleSheet(const QPalette& pal) {
     const QString press = rgba(pal.color(QPalette::WindowText), dark ? 34 : 24);
     const QString accSoft = rgba(acc, dark ? 52 : 34);
     const QString a = acc.name();
+    const QString onAcc = dark ? QStringLiteral("#0b1220") : QStringLiteral("#ffffff");   // text on a filled accent button
     QString s;
     auto add = [&s](const QString& t) { s += t; s += QLatin1Char('\n'); };
 
@@ -99,7 +100,7 @@ QString styleSheet(const QPalette& pal) {
     // mode switcher: larger segments; the Save action is the one filled button
     add(QStringLiteral("QToolBar#modebar QToolButton{padding:5px 12px;border-radius:8px;font-weight:500;}"));
     add(QStringLiteral("QToolBar#modebar QToolButton:checked{background:%1;color:%2;}").arg(accSoft, a));
-    add(QStringLiteral("QToolBar#modebar QToolButton#primary-action{background:%1;color:%2;padding:6px 16px;}").arg(a, pal.color(QPalette::HighlightedText).name()));
+    add(QStringLiteral("QToolBar#modebar QToolButton#primary-action{background:%1;color:%2;padding:6px 16px;}").arg(a, onAcc));
     add(QStringLiteral("QToolBar#modebar QToolButton#primary-action:hover{background:%1;}").arg(QColor(a).lighter(dark ? 112 : 100).darker(dark ? 100 : 112).name()));
     add(QStringLiteral("QToolBar#modebar QToolButton#primary-action:disabled{background:%1;color:%2;}").arg(soft, muted));
 
@@ -125,7 +126,7 @@ QString styleSheet(const QPalette& pal) {
     add(QStringLiteral("QComboBox{padding-right:20px;}"));
     add(QStringLiteral("QPushButton{border:1px solid %1;border-radius:6px;padding:6px 14px;background:%2;}").arg(line, pal.color(QPalette::Button).name()));
     add(QStringLiteral("QPushButton:hover{background:%1;}").arg(soft));
-    add(QStringLiteral("QPushButton:default, QPushButton#primary{background:%1;color:%2;border-color:%1;}").arg(a, pal.color(QPalette::HighlightedText).name()));
+    add(QStringLiteral("QPushButton:default, QPushButton#primary{background:%1;color:%2;border-color:%1;}").arg(a, onAcc));
     add(QStringLiteral("QPushButton:disabled{color:%1;}").arg(muted));
     add(QStringLiteral("QGroupBox{border:0;margin-top:14px;font-weight:600;padding-top:4px;}QGroupBox::title{subcontrol-origin:margin;left:0;color:%1;}").arg(muted));
     add(QStringLiteral("QScrollBar:vertical{background:transparent;width:12px;margin:0;}QScrollBar:horizontal{background:transparent;height:12px;margin:0;}"));
@@ -141,11 +142,16 @@ QString styleSheet(const QPalette& pal) {
     add(QStringLiteral("QStatusBar{background:%1;border-top:1px solid %2;}QStatusBar::item{border:0;}QStatusBar QLabel{color:%3;}").arg(window, line, muted));
     add(QStringLiteral("QStatusBar QSpinBox{padding:2px 4px;} QStatusBar QComboBox{padding:2px 8px;}"));
 
+    // --- check boxes / radio buttons
+    const QString check = arrowFile(QStringLiteral("check"), QColor(onAcc));
+    add(QStringLiteral("QCheckBox::indicator, QRadioButton::indicator{width:15px;height:15px;border:1px solid %1;background:%2;}QCheckBox::indicator{border-radius:4px;}QRadioButton::indicator{border-radius:8px;}").arg(muted, base));
+    add(QStringLiteral("QCheckBox::indicator:checked{background:%1;border-color:%1;image:url(%2);}QRadioButton::indicator:checked{background:%1;border:4px solid %3;}QCheckBox::indicator:disabled, QRadioButton::indicator:disabled{border-color:%4;}").arg(a, check, base, line));
+
     // --- Home
     add(QStringLiteral("#home{background:%1;}").arg(window));
     add(QStringLiteral("#home QLabel#home-title{font-size:26px;font-weight:700;}#home QLabel#home-sub{color:%1;font-size:14px;}").arg(muted));
     add(QStringLiteral("#home QLabel#section{color:%1;font-weight:600;font-size:12px;}").arg(muted));
-    add(QStringLiteral("#home QToolButton[tile=\"true\"]{background:%1;border:1px solid %2;border-radius:12px;padding:14px 16px;text-align:left;font-weight:500;}").arg(base, line));
+    add(QStringLiteral("#home QToolButton[tile=\"true\"]{background:%1;border:1px solid %2;border-radius:12px;padding:12px 8px;font-weight:500;}").arg(base, line));
     add(QStringLiteral("#home QToolButton[tile=\"true\"]:hover{border-color:%1;background:%2;}").arg(a, accSoft));
     add(QStringLiteral("#home QListWidget{background:%1;border:1px solid %2;border-radius:12px;padding:6px;}").arg(base, line));
     add(QStringLiteral("#home QListWidget::item{padding:10px 12px;border-radius:8px;margin:1px 0;}"));

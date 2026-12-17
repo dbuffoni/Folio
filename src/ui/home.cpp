@@ -67,8 +67,8 @@ HomeWidget::HomeWidget(QWidget* parent) : QWidget(parent) {
     page->addWidget(col, 100);
     page->addStretch(1);
     auto* outer = new QVBoxLayout(col);
-    outer->setContentsMargins(0, 36, 0, 24);
-    outer->setSpacing(22);
+    outer->setContentsMargins(0, 28, 0, 20);
+    outer->setSpacing(16);
 
     auto* head = new QHBoxLayout;
     head->setSpacing(16);
@@ -99,7 +99,6 @@ HomeWidget::HomeWidget(QWidget* parent) : QWidget(parent) {
     outer->addWidget(tl);
     m_tiles = new QGridLayout;
     m_tiles->setSpacing(12);
-    m_tiles->setSizeConstraint(QLayout::SetMinimumSize);
     outer->addLayout(m_tiles);
 
     auto* rh = new QHBoxLayout;
@@ -137,15 +136,15 @@ void HomeWidget::addTile(const QString& id, const QString& title, const QString&
     b->setProperty("tile", true);
     b->setText(title);
     b->setIcon(icons::get(icon));
-    b->setIconSize(QSize(22, 22));
-    b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    b->setIconSize(QSize(26, 26));
+    b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
     b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    b->setMinimumHeight(56);
+    b->setFixedHeight(84);
     b->setCursor(Qt::PointingHandCursor);
     b->setAutoRaise(false);
     connect(b, &QToolButton::clicked, this, [run] { run(); });
-    const int cols = 3;
-    m_tiles->addWidget(b, m_tileCount / cols, m_tileCount % cols);
+    m_tiles->addWidget(b, 0, m_tileCount);
+    m_tiles->setColumnStretch(m_tileCount, 1);
     ++m_tileCount;
 }
 

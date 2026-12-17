@@ -242,11 +242,12 @@ void MainWindow::updateToolbarLabels() {
 
 void MainWindow::resizeEvent(QResizeEvent* e) {
     QMainWindow::resizeEvent(e);
+    fitTabs();
     updateToolbarLabels();
 }
 
 void MainWindow::showEvent(QShowEvent* e) {
-    QTimer::singleShot(0, this, [this] { updateToolbarLabels(); });
+    QTimer::singleShot(0, this, [this] { updateToolbarLabels(); fitTabs(); });
     QMainWindow::showEvent(e);
     updateToolbarLabels();
 }
@@ -332,6 +333,7 @@ DocumentPage* MainWindow::addDocument(PdfDoc* doc) {
     m_tabs->setTabButton(tab, QTabBar::RightSide, closeBtn);
     connect(page, &DocumentPage::titleChanged, this, [this, page] { updateTabTitle(page); });
     m_tabs->setCurrentIndex(tab);
+    QTimer::singleShot(0, this, &MainWindow::fitTabs);
     emit documentOpened(page);
     return page;
 }
@@ -340,6 +342,7 @@ void MainWindow::updateTabTitle(DocumentPage* p) {
     int i = tabOf(p);
     if (i < 0) return;
     m_tabs->setTabText(i, p->title());
+    QTimer::singleShot(0, this, &MainWindow::fitTabs);
     m_tabs->setTabToolTip(i, p->path());
     if (p == current()) setWindowTitle(p->title().remove(QStringLiteral(" \u25CF")) + (p->doc()->isDirty() ? QStringLiteral(" *") : QString()) + QStringLiteral(" — Folio"));
 }
@@ -369,6 +372,14 @@ void MainWindow::refreshActions() {
     for (QAction* a : m_docActions) a->setEnabled(has);
     for (auto* tb : m_toolbars) { tb->setEnabled(has); tb->setVisible(has && m_toolbars.key(tb) == m_mode); }
     m_modeBar->setVisible(true);
+}
+
+void MainWindow::fitTabs() {
+    // The tab strip is only as wide as its tabs, so the "+" button sits right next to the last one.
+    int w = 8;
+    const QFontMetrics fm(m_tabs->font());
+    for (int i = 0; i < m_tabs->count(); ++i) w += std::clamp(fm.horizontalAdvance(m_tabs->tabText(i)) + (i == 0 ? 46 : 84), 70, 240) + 2;
+    m_tabs->setMaximumWidth(std::max(120, std::min(w, width() - 120)));
 }
 
 void MainWindow::updateStatus() {
@@ -421,6 +432,7 @@ bool MainWindow::closeDocument(DocumentPage* p, bool ask) {
     m_tabs->blockSignals(false);
     m_stack->removeWidget(p);
     p->deleteLater();
+    QTimer::singleShot(0, this, &MainWindow::fitTabs);
     int next = std::min(i, m_tabs->count() - 1);
     m_tabs->setCurrentIndex(next);
     onTabChanged(next);

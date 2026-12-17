@@ -80,6 +80,7 @@ private:
     void buildStatusBar();
     void updateStatus();
     void updateToolbarLabels();
+    void fitTabs();
 
     QTabBar* m_tabs;
     QStackedWidget* m_stack;

@@ -65,7 +65,7 @@ private slots:
         QVERIFY(!prefs::author().isEmpty());                    // defaults to the OS user
         d.theme->setCurrentIndex(d.theme->findData("dark")); emit d.theme->activated(d.theme->currentIndex());
         QCOMPARE(prefs::theme(), prefs::Theme::Dark);
-        QCOMPARE(qApp->style()->objectName().toLower(), QString("fusion"));
+        QVERIFY(!qApp->styleSheet().isEmpty());                // Folio look: Fusion metrics + palette-derived style sheet
         QVERIFY(qApp->palette().color(QPalette::Window).lightness() < 100);
         d.theme->setCurrentIndex(d.theme->findData("light")); emit d.theme->activated(d.theme->currentIndex());
         QVERIFY(qApp->palette().color(QPalette::Window).lightness() > 180);
