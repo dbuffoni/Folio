@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.dbuffoni.Folio</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Folio</name>
+  <summary>Everyday PDF editor</summary>
+  <description>
+    <p>Folio is a fast, native PDF editor for everyday jobs: read, reorganise pages, annotate, fill forms, sign and
+    tidy up documents without leaving the desktop.</p>
+    <ul>
+      <li>Smooth scrolling and zooming, search, outline and thumbnails</li>
+      <li>Rearrange, rotate, extract, merge and split pages</li>
+      <li>Highlight, draw, comment and stamp</li>
+      <li>Fill forms and sign with a drawn, typed or imported signature</li>
+      <li>Everything stays on your computer; documents are never uploaded</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">folio.desktop</launchable>
+  <provides>
+    <binary>folio</binary>
+    <mediatype>application/pdf</mediatype>
+  </provides>
+  <url type="homepage">https://github.com/dbuffoni/Folio</url>
+  <url type="bugtracker">https://github.com/dbuffoni/Folio/issues</url>
+  <developer_name>Folio contributors</developer_name>
+  <categories>
+    <category>Office</category>
+    <category>Viewer</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <releases>
+    <release version="0.2.0" date="2026-12-17">
+      <description>
+        <p>Native Qt 6 rewrite on the MuPDF engine.</p>
+      </description>
+    </release>
+  </releases>
+</component>
