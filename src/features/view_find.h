@@ -58,5 +58,6 @@ private:
     bool m_wantFirst = false;
     bool m_done = true;
     bool m_tabShown = false;
+    mutable bool m_wired = false;
 };
 } // namespace folio

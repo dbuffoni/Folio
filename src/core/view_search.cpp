@@ -82,7 +82,7 @@ void SearchRunner::start(const SearchOptions& o, int startPage) {
                 if (job->cancel) { cancelled = true; break; }
                 const int page = (startPage + k) % total;
                 QVector<SearchHit> h;
-                try { h = searchPage(*d, page, o); } catch (const std::exception&) {}
+                try { h = searchPage(*d, page, o); } catch (const std::exception& e) { qWarning("search page %d failed: %s", page, e.what()); }
                 if (!h.isEmpty()) post([=] { if (self) self->onPage(id, h); });
                 if (tick.elapsed() > 40 || k + 1 == total) { tick.restart(); post([=] { if (self) self->onProgress(id, k + 1, total); }); }
             }

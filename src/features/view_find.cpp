@@ -76,7 +76,15 @@ FindController::FindController(DocumentPage* page) : QObject(page), m_page(page)
 
 FindController::~FindController() = default;
 
-SearchResultsPanel* FindController::panel() const { return qobject_cast<SearchResultsPanel*>(m_page->sidebarTab("search")); }
+SearchResultsPanel* FindController::panel() const {
+    auto* p = qobject_cast<SearchResultsPanel*>(m_page->sidebarTab("search"));
+    if (p && !m_wired) {
+        m_wired = true;
+        auto* self = const_cast<FindController*>(this);
+        connect(p, &SearchResultsPanel::hitActivated, self, [self](int g) { self->select(g, true); });
+    }
+    return p;
+}
 bool FindController::barVisible() const { return m_bar->isVisibleTo(m_view); }
 int FindController::hitCount() const { auto* p = panel(); return p ? p->count() : 0; }
 bool FindController::searching() const { return m_runner->running(); }

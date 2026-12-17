@@ -24,10 +24,10 @@ PdfDoc::~PdfDoc() {
     if (!m_ctx) return;
     for (auto& kv : m_lists) fz_drop_display_list(m_ctx, kv.second);
     if (m_doc) fz_drop_document(m_ctx, m_doc);
+    fz_drop_context(m_ctx);
 }
 
 void PdfDoc::init(const QString& password, QString* error, bool* needPassword) {
-    m_ctx = baseContext();
     if (needPassword) *needPassword = false;
     try {
         if (!m_doc) throw PdfError("no document");
@@ -45,6 +45,7 @@ void PdfDoc::init(const QString& password, QString* error, bool* needPassword) {
     } catch (const PdfError& e) {
         if (error) *error = QString::fromUtf8(e.what());
         if (m_doc) fz_drop_document(m_ctx, m_doc);
+        fz_drop_context(m_ctx);
         m_doc = nullptr; m_pdf = nullptr; m_ctx = nullptr;
     }
 }
@@ -61,9 +62,10 @@ bool PdfDoc::authenticate(const QString& password) {
 PdfDoc* PdfDoc::open(const QString& path, const QString& password, QString* error, bool* needPassword, QObject* parent) {
     auto* d = new PdfDoc;
     d->setParent(parent);
+    d->m_ctx = fz_clone_context(baseContext());   // one context (error stack) per document: the shared base context is not thread-safe
     try {
         QByteArray p = QFile::encodeName(path);
-        guard(baseContext(), [&] { d->m_doc = fz_open_document(baseContext(), p.constData()); });
+        guard(d->m_ctx, [&] { d->m_doc = fz_open_document(d->m_ctx, p.constData()); });
     } catch (const PdfError& e) {
         if (error) *error = QString::fromUtf8(e.what());
         delete d;
@@ -79,12 +81,14 @@ PdfDoc* PdfDoc::openData(const QByteArray& data, const QString& password, QStrin
     auto* d = new PdfDoc;
     d->setParent(parent);
     d->m_data = data;
+    d->m_ctx = fz_clone_context(baseContext());
     try {
-        guard(baseContext(), [&] {
-            fz_stream* s = fz_open_memory(baseContext(), reinterpret_cast<const unsigned char*>(d->m_data.constData()), size_t(d->m_data.size()));
-            fz_try(baseContext()) d->m_doc = fz_open_document_with_stream(baseContext(), "application/pdf", s);
-            fz_always(baseContext()) fz_drop_stream(baseContext(), s);
-            fz_catch(baseContext()) fz_rethrow(baseContext());
+        guard(d->m_ctx, [&] {
+            fz_context* c = d->m_ctx;
+            fz_stream* s = fz_open_memory(c, reinterpret_cast<const unsigned char*>(d->m_data.constData()), size_t(d->m_data.size()));
+            fz_try(c) d->m_doc = fz_open_document_with_stream(c, "application/pdf", s);
+            fz_always(c) fz_drop_stream(c, s);
+            fz_catch(c) fz_rethrow(c);
         });
     } catch (const PdfError& e) {
         if (error) *error = QString::fromUtf8(e.what());
@@ -99,7 +103,7 @@ PdfDoc* PdfDoc::openData(const QByteArray& data, const QString& password, QStrin
 PdfDoc* PdfDoc::create(int pages, QSizeF size, QObject* parent) {
     auto* d = new PdfDoc;
     d->setParent(parent);
-    d->m_ctx = baseContext();
+    d->m_ctx = fz_clone_context(baseContext());
     try {
         guard(d->m_ctx, [&] {
             d->m_pdf = pdf_create_document(d->m_ctx);
@@ -132,7 +136,7 @@ int PdfDoc::pageCount() const {
     return n;
 }
 
-PdfDoc::PageRef::PageRef(const PdfDoc& d, int index) : ctx(baseContext()) {
+PdfDoc::PageRef::PageRef(const PdfDoc& d, int index) : ctx(threadContext()) {
     guard(ctx, [&] { page = fz_load_page(ctx, d.m_doc, index); });
 }
 PdfDoc::PageRef::~PageRef() { if (page) fz_drop_page(ctx, page); }

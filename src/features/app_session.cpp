@@ -37,6 +37,9 @@ public:
     const char* id() const override { return "app-session"; }
 
     void install(MainWindow& w) override {
+        QObject::connect(&w, &MainWindow::documentClosing, &w, [](DocumentPage* p) {
+            if (p && p->view() && !p->path().isEmpty()) settings::addRecent(p->path(), p->view()->currentPage(), encodeZoom(p->view()));
+        });
         QListWidget* list = w.home()->findChild<QListWidget*>("home-recent");
         if (!list) return;
         list->setIconSize(QSize(40, 54));

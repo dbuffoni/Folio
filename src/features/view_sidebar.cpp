@@ -237,16 +237,16 @@ namespace {
 class SnippetDelegate : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
-    QSize sizeHint(const QStyleOptionViewItem& opt, const QModelIndex& i) const override {
-        QTextDocument d; setup(d, opt, i);
-        return {int(d.idealWidth()), std::max(int(d.size().height()), opt.fontMetrics.height() + 6)};
+    // fixed two-line rows: laying out rich text for every item would make a big result list stall the GUI thread
+    QSize sizeHint(const QStyleOptionViewItem& opt, const QModelIndex&) const override {
+        return {60, opt.fontMetrics.lineSpacing() * 2 + 6};
     }
     void paint(QPainter* p, const QStyleOptionViewItem& opt, const QModelIndex& i) const override {
         QStyleOptionViewItem o = opt; initStyleOption(&o, i);
         o.text.clear();
         QApplication::style()->drawControl(QStyle::CE_ItemViewItem, &o, p, o.widget);
         QTextDocument d; setup(d, opt, i);
-        p->save(); p->translate(opt.rect.left() + 4, opt.rect.top() + 3);
+        p->save(); p->setClipRect(opt.rect); p->translate(opt.rect.left() + 4, opt.rect.top() + 3);
         QAbstractTextDocumentLayout::PaintContext ctx;
         ctx.palette.setColor(QPalette::Text, (opt.state & QStyle::State_Selected) ? opt.palette.color(QPalette::HighlightedText) : opt.palette.color(QPalette::Text));
         d.documentLayout()->draw(p, ctx);

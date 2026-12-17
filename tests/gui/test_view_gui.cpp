@@ -67,8 +67,11 @@ private slots:
         QCOMPARE(ch1->child(0)->text(0), QString("Section 1.1"));
         QCOMPARE(ch1->child(0)->data(0, Qt::UserRole).toInt(), 2);
         p->showSidebarTab("outline");
-        QTest::mouseClick(t->viewport(), Qt::LeftButton, {}, t->visualItemRect(t->topLevelItem(2)).center());   // never ask for external here
-        QVERIFY(true);
+        QStringList asked;
+        links::setConfirmHook([&](const QString& u) { asked << u; return false; });
+        links::setOpenHook([](const QUrl&) {});
+        QTest::mouseClick(t->viewport(), Qt::LeftButton, {}, t->visualItemRect(t->topLevelItem(2)).center());
+        links::setConfirmHook({}); links::setOpenHook({});
         t->expandAll();
         QTest::qWait(30);
         QTest::mouseClick(t->viewport(), Qt::LeftButton, {}, t->visualItemRect(ch1->child(0)).center());
@@ -349,9 +352,10 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         auto* p = w.openFile(tmp(testpdf::simple(10, 20), "zoom.pdf"));
         DocView* v = p->view();
-        v->setZoom(1.0); idle(v);
+        v->setZoom(2.5); idle(v);   // wider than the viewport: pages narrower than it are centred, so x cannot be anchored there
         v->goToPage(3);
         QTRY_COMPARE(v->currentPage(), 3);
+        v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->maximum() / 2);
         for (QPoint at : {QPoint(300, 200), QPoint(600, 500), QPoint(120, 400)}) {
             const PageHit before = v->hitTest(at);
             QVERIFY(before.valid());

@@ -31,6 +31,7 @@ public:
             QObject::connect(a, &QAction::triggered, &w, [&w, mode] {
                 prefs::setReadingMode(mode);
                 for (auto* p : w.pages()) applyMode(p->view(), mode);
+                if (QAction* inv = w.action("view.invert")) { QSignalBlocker b(inv); inv->setChecked(mode == 1); }
             });
         }
         QAction* cycle = w.addCommand("view.reading.cycle", QObject::tr("Cycle reading mode"), "contrast", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R), nullptr);
