@@ -65,5 +65,7 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Folio ${GITHUB_REF_NAME#v}" \
             --notes "Folio ${GITHUB_REF_NAME#v} - AppImage for x86_64 Linux. Verify with sha256sum -c. Source: this tag (GPL-3.0-or-later; see docs/LICENSING.md)." \
             dist/Folio-*.AppImage dist/Folio-*.AppImage.sha256
-          draft="$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)"
-          [ "$draft" = "true" ] || { echo "release is not a draft"; exit 1; }
+          # `gh release view <tag>` cannot see drafts and would return a published release with the same tag,
+          # so check the draft we just created through the releases list instead.
+          drafts="$(gh api "repos/$GH_REPO/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$GITHUB_REF_NAME\" and .draft)] | length")"
+          [ "$drafts" -ge 1 ] || { echo "no draft release for $GITHUB_REF_NAME"; exit 1; }
