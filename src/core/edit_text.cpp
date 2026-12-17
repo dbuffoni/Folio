@@ -1,3 +1,4 @@
+#include <QMutexLocker>
 #include "core/edit_text.h"
 #include <QDebug>
 #include <QFile>
@@ -21,6 +22,7 @@ static QString cleanFontName(const char* n) {
 
 // ================================================================== runs
 QVector<TextRun> textRuns(PdfDoc& d, int page) {
+    QMutexLocker docLock(&d.lock());   // the tile workers read the same document
     fz_context* c = d.ctx();
     QVector<TextRun> out;
     fz_stext_page* st = nullptr;
@@ -59,6 +61,7 @@ QVector<TextRun> textRuns(PdfDoc& d, int page) {
 }
 
 bool looksScanned(PdfDoc& d, int page) {
+    QMutexLocker docLock(&d.lock());   // the tile workers read the same document
     if (!d.textLines(page).isEmpty()) return false;
     return !pageImages(d, page).isEmpty();
 }
@@ -274,6 +277,7 @@ void addFreeText(PdfDoc& d, int page, const QRectF& rect, const QString& text, d
 
 // ================================================================== whiteout
 QColor samplePageColor(PdfDoc& d, int page, const QRectF& r) {
+    QMutexLocker docLock(&d.lock());   // the tile workers read the same document
     QRectF clip = r.adjusted(-4, -4, 4, 4).intersected(QRectF(QPointF(0, 0), d.pageSize(page)));
     RenderOptions o; o.scale = 2.0; o.clip = clip; o.annotations = true;
     QImage img = d.render(page, o);

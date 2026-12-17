@@ -1,3 +1,4 @@
+#include <QMutexLocker>
 #include "core/edit_content.h"
 #include <QDebug>
 #include <QFile>
@@ -156,6 +157,7 @@ QByteArray pdfStringFromQ(const QString& s) { return pdfString(s.toLatin1()); }
 static pdf_obj* pageObj(PdfDoc& d, int page) { return pdf_lookup_page_obj(d.ctx(), d.pdf(), page); }
 
 QByteArray pageContent(PdfDoc& d, int page) {
+    QMutexLocker docLock(&d.lock());   // the tile workers read the same document
     fz_context* c = d.ctx();
     QByteArray out;
     guard(c, [&] {
@@ -358,6 +360,7 @@ double FontCache::advance(const FontSpec& s, const QString& text, double size) {
 static double num(const QByteArray& a) { return a.toDouble(); }
 
 QVector<ImageObj> pageImages(PdfDoc& d, int page) {
+    QMutexLocker docLock(&d.lock());   // the tile workers read the same document
     fz_context* c = d.ctx();
     QVector<ImageObj> out;
     const QByteArray data = pageContent(d, page);
@@ -488,6 +491,7 @@ void replaceImage(PdfDoc& d, int page, int idx, const QString& file) {
 }
 
 bool extractImage(PdfDoc& d, int page, int idx, const QString& file, QString* error) {
+    QMutexLocker docLock(&d.lock());   // the tile workers read the same document
     fz_context* c = d.ctx();
     const QVector<ImageObj> imgs = pageImages(d, page);
     if (idx < 0 || idx >= imgs.size() || imgs[idx].objNum == 0) { if (error) *error = QObject::tr("This image cannot be extracted."); return false; }

@@ -1,3 +1,4 @@
+#include <QMutexLocker>
 #include "core/opt_tables.h"
 #include "core/edit_text.h"
 #include <QRegularExpression>
@@ -188,6 +189,7 @@ void strokePath(fz_context* c, fz_device* dev, const fz_path* p, const fz_stroke
 }
 
 QVector<QRectF> pageRules(PdfDoc& d, int page) {
+    QMutexLocker docLock(&d.lock());   // the tile workers read the same document
     fz_context* c = d.ctx();
     QVector<QRectF> out;
     guard(c, [&] {

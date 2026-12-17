@@ -61,6 +61,8 @@ public:
     QRectF pageMediaBox(int page) const;       // PDF user space
     QString pageLabel(int page) const;
     DocInfo info() const;
+    /// Document lock (recursive): take it around direct pdf_* reads on the GUI thread; tile workers read the same document.
+    QRecursiveMutex& lock() const { return m_mutex; }
     quint64 generation() const { return m_generation.load(); }
 
     // ---- coordinates ----

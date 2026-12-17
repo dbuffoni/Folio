@@ -1,3 +1,4 @@
+#include <QMutexLocker>
 #include "core/sec_ops.h"
 #include <QBuffer>
 #include <QDateTime>
@@ -25,6 +26,7 @@ static pdf_obj* infoDict(fz_context* c, PdfDoc& d, bool create) {
 }
 
 Metadata readMetadata(PdfDoc& d) {
+    QMutexLocker docLock(&d.lock());   // the tile workers read the same document
     Metadata m;
     fz_context* c = d.ctx();
     guard(c, [&] {
@@ -92,6 +94,7 @@ static bool isScriptAction(fz_context* c, pdf_obj* a) {
 }
 
 HiddenReport scanHidden(PdfDoc& d) {
+    QMutexLocker docLock(&d.lock());   // the tile workers read the same document
     fz_context* c = d.ctx();
     HiddenReport r;
     guard(c, [&] {
@@ -168,6 +171,7 @@ HiddenReport removeHidden(PdfDoc& d, int flags) {
 static QRectF toQ(fz_rect r) { return QRectF(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); }
 
 QVector<QRectF> redactMarks(PdfDoc& d, int page) {
+    QMutexLocker docLock(&d.lock());   // the tile workers read the same document
     fz_context* c = d.ctx();
     QVector<QRectF> out;
     guard(c, [&] {

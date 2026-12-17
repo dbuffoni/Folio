@@ -1,3 +1,4 @@
+#include <QMutexLocker>
 #include "core/edit_outline.h"
 #include <QDebug>
 #include <functional>
@@ -49,6 +50,7 @@ static void loadLevel(fz_context* c, pdf_document* doc, pdf_obj* first, QVector<
 }
 
 QVector<BNode> loadOutline(PdfDoc& d) {
+    QMutexLocker docLock(&d.lock());   // the tile workers read the same document
     fz_context* c = d.ctx();
     QVector<BNode> out;
     guard(c, [&] {

@@ -237,7 +237,7 @@ private slots:
         auto* bp = pg->data<BookmarkPane>("edit-bookmarks");
         QVERIFY(bp);
         auto add = [&](const QString& title, int page) {
-            v->goToPage(page); QTest::qWait(30);
+            v->goToPage(page); QTest::qWait(30); for (int i = 0; i < 100 && v->pendingTiles() > 0; ++i) QTest::qWait(20);
             QTimer::singleShot(50, this, [title] { for (QWidget* x : QApplication::topLevelWidgets()) if (auto* d = qobject_cast<QInputDialog*>(x)) { d->setTextValue(title); d->accept(); } });
             bp->addAtCurrentPage();
         };
@@ -255,6 +255,7 @@ private slots:
         QCOMPARE(bp->tree()->topLevelItem(0)->text(0), QString("Three"));
         bp->deleteCurrent();
         QCOMPARE(bp->count(), 2);
+        for (int i = 0; i < 100 && v->pendingTiles() > 0; ++i) QTest::qWait(20);   // let tile workers finish before the snapshot is swapped
         pg->doc()->undo();
         QCOMPARE(bp->count(), 3);
         QString path = editfx::tmpPath("bm.pdf"); QString e; QVERIFY(pg->doc()->save(path, {}, &e));
