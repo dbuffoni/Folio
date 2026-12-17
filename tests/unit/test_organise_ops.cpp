@@ -137,6 +137,45 @@ private slots:
         QVERIFY(d->save(path, {}, &err));
         QVERIFY(orgfix::qpdfOk(path));
     }
+    // PdfDoc::importPages / duplicatePages (MuPDF graft) drop annotations; the organise helpers keep them.
+    void annotationsSurvive_FR_ORG_06_08_09() {
+        auto countLinks = [](PdfDoc& d, int p) { return d.links(p).size(); };
+        auto countAnnots = [](PdfDoc& d, int p) {
+            int n = 0;
+            PdfDoc::PageRef ref(d, p);
+            pdf_page* pg = ref.pdfPage();
+            for (pdf_annot* a = pdf_first_annot(d.ctx(), pg); a; a = pdf_next_annot(d.ctx(), a)) ++n;
+            return n;
+        };
+        auto d = std::unique_ptr<PdfDoc>(testpdf::open(orgfix::docWithAnnots()));
+        QCOMPARE(countLinks(*d, 0), 2);
+        QCOMPARE(countAnnots(*d, 1), 1);
+        duplicatePages(*d, {0, 1});
+        QCOMPARE(d->pageCount(), 5);
+        QCOMPARE(countLinks(*d, 1), 2);
+        QCOMPARE(countAnnots(*d, 3), 1);
+        d->undo();
+        QCOMPARE(d->pageCount(), 3);
+        // extract pages 1 and 3: the internal link to page 3 is re-targeted to the copy (now page 2)
+        std::unique_ptr<PdfDoc> n(extractToNewDoc(*d, {0, 2}));
+        auto links = n->links(0);
+        QCOMPARE(links.size(), 2);
+        int internal = 0;
+        for (auto& l : links) if (!l.external()) { ++internal; QCOMPARE(l.page, 1); }
+        QCOMPARE(internal, 1);
+        // extract pages 1 only: the internal link has no target and is dropped, the URI link stays
+        std::unique_ptr<PdfDoc> one(extractToNewDoc(*d, {0}));
+        QCOMPARE(one->links(0).size(), 1);
+        QVERIFY(one->links(0)[0].external());
+        // import into another doc keeps annotations
+        auto dst = mk(2);
+        importPages(*dst, *d, {1}, 1);
+        QCOMPARE(dst->pageCount(), 3);
+        QCOMPARE(countAnnots(*dst, 1), 1);
+        QString path = orgfix::tempDir() + "/annots.pdf", err;
+        QVERIFY(dst->save(path, {}, &err));
+        QVERIFY(orgfix::qpdfOk(path));
+    }
 };
 QTEST_GUILESS_MAIN(TestOrganiseOps)
 #include "test_organise_ops.moc"

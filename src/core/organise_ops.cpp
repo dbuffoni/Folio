@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QRegularExpression>
+#include <functional>
 #include <algorithm>
 #include <set>
 
@@ -93,36 +94,40 @@ void insertBlankPages(PdfDoc& d, int at, int count, QSizeF size) {
     });
 }
 
-// Build a standalone document from pages of a live PdfDoc. Runs on the GUI thread with the document's own context.
-static QByteArray buildBytes(PdfDoc& src, const QList<int>& pages, QString* error) {
+// Serialise a new document (pdf_document owned by the caller's `dst`) after `fill` copied pages into it.
+static QByteArray buildBytes(PdfDoc& src, const std::function<void(raw::Grafter&)>& fill, QString* error) {
     try {
         fz_context* c = src.ctx();
         QByteArray out;
-        guard(c, [&] {
-            pdf_document* dst = pdf_create_document(c);
-            pdf_graft_map* map = nullptr;
-            fz_buffer* buf = nullptr;
-            fz_output* fo = nullptr;
-            fz_try(c) {
-                map = pdf_new_graft_map(c, dst);
-                for (int p : pages) pdf_graft_mapped_page(c, map, -1, src.pdf(), p);
-                buf = fz_new_buffer(c, 1 << 16);
-                fo = fz_new_output_with_buffer(c, buf);
-                pdf_write_options w = pdf_default_write_options;
-                w.do_garbage = 1; w.do_compress = 1;
-                pdf_write_document(c, dst, fo, &w);
-                fz_close_output(c, fo);
-                unsigned char* data = nullptr;
-                size_t n = fz_buffer_storage(c, buf, &data);
-                out = QByteArray(reinterpret_cast<const char*>(data), qsizetype(n));
+        pdf_document* dst = nullptr;
+        guard(c, [&] { dst = pdf_create_document(c); });
+        try {
+            {
+                raw::Grafter g(c, dst);
+                fill(g);
+                g.finish(src.pdf());
             }
-            fz_always(c) {
-                fz_drop_output(c, fo); fz_drop_buffer(c, buf);
-                if (map) pdf_drop_graft_map(c, map);
-                fz_drop_document(c, &dst->super);
-            }
-            fz_catch(c) fz_rethrow(c);
-        });
+            guard(c, [&] {
+                fz_buffer* buf = fz_new_buffer(c, 1 << 16);
+                fz_output* fo = nullptr;
+                fz_try(c) {
+                    fo = fz_new_output_with_buffer(c, buf);
+                    pdf_write_options w = pdf_default_write_options;
+                    w.do_garbage = 1; w.do_compress = 1;
+                    pdf_write_document(c, dst, fo, &w);
+                    fz_close_output(c, fo);
+                    unsigned char* data = nullptr;
+                    size_t n = fz_buffer_storage(c, buf, &data);
+                    out = QByteArray(reinterpret_cast<const char*>(data), qsizetype(n));
+                }
+                fz_always(c) { fz_drop_output(c, fo); fz_drop_buffer(c, buf); }
+                fz_catch(c) fz_rethrow(c);
+            });
+        } catch (...) {
+            fz_drop_document(c, &dst->super);
+            throw;
+        }
+        fz_drop_document(c, &dst->super);
         return out;
     } catch (const PdfError& e) {
         if (error) *error = QString::fromUtf8(e.what());
@@ -133,7 +138,7 @@ static QByteArray buildBytes(PdfDoc& src, const QList<int>& pages, QString* erro
 PdfDoc* extractToNewDoc(PdfDoc& src, const QList<int>& pages, QString* error) {
     if (pages.isEmpty()) { if (error) *error = tr("No pages selected"); return nullptr; }
     QList<int> sorted = pages; std::sort(sorted.begin(), sorted.end());
-    QByteArray b = buildBytes(src, sorted, error);
+    QByteArray b = buildBytes(src, [&](raw::Grafter& g) { for (int p : sorted) g.page(src.pdf(), p); }, error);
     if (b.isEmpty()) return nullptr;
     PdfDoc* d = PdfDoc::openData(b, {}, error);
     if (!d) return nullptr;
@@ -145,7 +150,7 @@ PdfDoc* extractToNewDoc(PdfDoc& src, const QList<int>& pages, QString* error) {
 bool extractToFile(PdfDoc& src, const QList<int>& pages, const QString& path, QString* error) {
     if (pages.isEmpty()) { if (error) *error = tr("No pages selected"); return false; }
     QList<int> sorted = pages; std::sort(sorted.begin(), sorted.end());
-    QByteArray b = buildBytes(src, sorted, error);
+    QByteArray b = buildBytes(src, [&](raw::Grafter& g) { for (int p : sorted) g.page(src.pdf(), p); }, error);
     if (b.isEmpty()) return false;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly) || f.write(b) != b.size()) { if (error) *error = f.errorString(); return false; }
@@ -159,17 +164,36 @@ void replacePages(PdfDoc& dst, const QList<int>& targetIn, PdfDoc& src, const QL
     dst.edit(QCoreApplication::translate("organise", "Replace pages"), [&] {
         fz_context* c = dst.ctx();
         int at = target.first();
-        guard(c, [&] {
-            pdf_graft_map* map = pdf_new_graft_map(c, dst.pdf());
-            fz_try(c) { int pos = at; for (int sp : srcPages) pdf_graft_mapped_page(c, map, pos++, src.pdf(), sp); }
-            fz_always(c) pdf_drop_graft_map(c, map);
-            fz_catch(c) fz_rethrow(c);
-        });
+        {
+            raw::Grafter g(c, dst.pdf());
+            int pos = at;
+            for (int sp : srcPages) g.page(src.pdf(), sp, pos++);
+            g.finish(src.pdf());
+        }
         QVector<int> order;
         std::set<int> gone;
-        for (int t : target) gone.insert(t + int(srcPages.size()) * (t >= at ? 1 : 0));
+        for (int t : target) gone.insert(t + int(srcPages.size()));
         for (int i = 0; i < n + srcPages.size(); ++i) if (!gone.count(i)) order.push_back(i);
         guard(c, [&] { pdf_rearrange_pages(c, dst.pdf(), int(order.size()), order.data()); });
+    });
+}
+
+void importPages(PdfDoc& dst, PdfDoc& src, const QList<int>& srcPages, int at) {
+    dst.edit(QCoreApplication::translate("organise", "Insert pages"), [&] {
+        raw::Grafter g(dst.ctx(), dst.pdf());
+        int pos = at;
+        for (int sp : srcPages) g.page(src.pdf(), sp, pos++);
+        g.finish(src.pdf());
+    });
+}
+
+void duplicatePages(PdfDoc& d, const QList<int>& pagesIn) {
+    QList<int> pages = pagesIn; std::sort(pages.begin(), pages.end());
+    d.edit(QCoreApplication::translate("organise", "Duplicate pages"), [&] {
+        raw::Grafter g(d.ctx(), d.pdf());
+        int shift = 0;
+        for (int p : pages) { g.page(d.pdf(), p + shift, p + shift + 1); ++shift; }
+        g.finish(d.pdf());
     });
 }
 
@@ -197,36 +221,36 @@ PdfDoc* interleave(PdfDoc& fronts, PdfDoc& backs, bool reverseBacks, QString* er
     try {
         QByteArray out;
         fz_context* c = fronts.ctx();
-        guard(c, [&] {
-            pdf_document* dst = pdf_create_document(c);
-            pdf_graft_map *m1 = nullptr, *m2 = nullptr;
-            fz_buffer* buf = nullptr;
-            fz_output* fo = nullptr;
-            fz_try(c) {
-                m1 = pdf_new_graft_map(c, dst);
-                m2 = pdf_new_graft_map(c, dst);
+        pdf_document* dst = nullptr;
+        guard(c, [&] { dst = pdf_create_document(c); });
+        try {
+            {
+                raw::Grafter g(c, dst);
                 for (int i = 0; i < a; ++i) {
-                    pdf_graft_mapped_page(c, m1, -1, fronts.pdf(), i);
-                    pdf_graft_mapped_page(c, m2, -1, backs.pdf(), reverseBacks ? b - 1 - i : i);
+                    g.page(fronts.pdf(), i);
+                    g.page(backs.pdf(), reverseBacks ? b - 1 - i : i);
                 }
-                buf = fz_new_buffer(c, 1 << 16);
-                fo = fz_new_output_with_buffer(c, buf);
-                pdf_write_options w = pdf_default_write_options;
-                w.do_garbage = 1; w.do_compress = 1;
-                pdf_write_document(c, dst, fo, &w);
-                fz_close_output(c, fo);
-                unsigned char* data = nullptr;
-                size_t n = fz_buffer_storage(c, buf, &data);
-                out = QByteArray(reinterpret_cast<const char*>(data), qsizetype(n));
+                g.finish(fronts.pdf());
+                g.finish(backs.pdf());
             }
-            fz_always(c) {
-                fz_drop_output(c, fo); fz_drop_buffer(c, buf);
-                if (m1) pdf_drop_graft_map(c, m1);
-                if (m2) pdf_drop_graft_map(c, m2);
-                fz_drop_document(c, &dst->super);
-            }
-            fz_catch(c) fz_rethrow(c);
-        });
+            guard(c, [&] {
+                fz_buffer* buf = fz_new_buffer(c, 1 << 16);
+                fz_output* fo = nullptr;
+                fz_try(c) {
+                    fo = fz_new_output_with_buffer(c, buf);
+                    pdf_write_options w = pdf_default_write_options;
+                    w.do_garbage = 1; w.do_compress = 1;
+                    pdf_write_document(c, dst, fo, &w);
+                    fz_close_output(c, fo);
+                    unsigned char* data = nullptr;
+                    size_t n = fz_buffer_storage(c, buf, &data);
+                    out = QByteArray(reinterpret_cast<const char*>(data), qsizetype(n));
+                }
+                fz_always(c) { fz_drop_output(c, fo); fz_drop_buffer(c, buf); }
+                fz_catch(c) fz_rethrow(c);
+            });
+        } catch (...) { fz_drop_document(c, &dst->super); throw; }
+        fz_drop_document(c, &dst->super);
         PdfDoc* d = PdfDoc::openData(out, {}, error);
         if (d) d->edit(QCoreApplication::translate("organise", "Interleave pages"), [] {});
         return d;

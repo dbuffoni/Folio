@@ -3,7 +3,6 @@
 #include "core/organise_raw.h"
 #include <QBuffer>
 #include <QCoreApplication>
-#include <QCollator>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
@@ -146,67 +145,6 @@ static pdf_obj* ownResources(fz_context* c, pdf_document* doc, pdf_obj* pageObj)
 }
 
 // ------------------------------------------------------------------ form fields
-static std::string getName(fz_context* c, pdf_obj* field) {
-    pdf_obj* t = pdf_dict_get(c, field, PDF_NAME(T));
-    return t ? std::string(pdf_to_text_string(c, t)) : std::string();
-}
-
-// After the pages [first, last) of `src` were grafted: register their fields in the destination AcroForm.
-static void adoptFormFields(RawDoc& dst, Grafter& g, pdf_document* src, int first, int last, QSet<QString>& names) {
-    fz_context* c = dst.ctx();
-    pdf_document* d = dst.pdf();
-    guard(c, [&] {
-        pdf_obj* root = pdf_dict_get(c, pdf_trailer(c, d), PDF_NAME(Root));
-        pdf_obj* form = pdf_dict_get(c, root, PDF_NAME(AcroForm));
-        std::set<int> seen;
-        for (int pg = first; pg < last; ++pg) {
-            pdf_obj* page = pdf_lookup_page_obj(c, d, pg);
-            pdf_obj* annots = pdf_dict_get(c, page, PDF_NAME(Annots));
-            for (int i = 0, n = pdf_array_len(c, annots); i < n; ++i) {
-                pdf_obj* a = pdf_array_get(c, annots, i);
-                if (pdf_dict_get(c, a, PDF_NAME(Subtype)) != PDF_NAME(Widget)) continue;
-                pdf_obj* top = a;
-                for (int guardN = 0; guardN < 32; ++guardN) {
-                    pdf_obj* par = pdf_dict_get(c, top, PDF_NAME(Parent));
-                    if (!par) break;
-                    top = par;
-                }
-                int num = pdf_to_num(c, top);
-                if (seen.count(num)) continue;
-                seen.insert(num);
-                if (!form) {
-                    form = pdf_new_dict(c, d, 4);
-                    pdf_dict_put_drop(c, root, PDF_NAME(AcroForm), form);
-                    form = pdf_dict_get(c, root, PDF_NAME(AcroForm));
-                    pdf_dict_put_array(c, form, PDF_NAME(Fields), 8);
-                    // /DA and /DR of the first source with a form
-                    pdf_obj* sform = pdf_dict_get(c, pdf_dict_get(c, pdf_trailer(c, src), PDF_NAME(Root)), PDF_NAME(AcroForm));
-                    if (sform) {
-                        pdf_graft_map* map = g.mapFor(src);
-                        if (pdf_obj* da = pdf_dict_get(c, sform, PDF_NAME(DA))) pdf_dict_put_drop(c, form, PDF_NAME(DA), pdf_graft_mapped_object(c, map, da));
-                        if (pdf_obj* dr = pdf_dict_get(c, sform, PDF_NAME(DR))) pdf_dict_put_drop(c, form, PDF_NAME(DR), pdf_graft_mapped_object(c, map, dr));
-                    }
-                }
-                pdf_obj* fields = pdf_dict_get(c, form, PDF_NAME(Fields));
-                if (!fields) fields = pdf_dict_put_array(c, form, PDF_NAME(Fields), 8);
-                std::string nm = getName(c, top);
-                QString q = QString::fromStdString(nm);
-                if (!nm.empty()) {
-                    if (names.contains(q)) {
-                        int k = 2;
-                        while (names.contains(q + QStringLiteral("_%1").arg(k))) ++k;
-                        q += QStringLiteral("_%1").arg(k);
-                        QByteArray u = q.toUtf8();
-                        pdf_dict_put_text_string(c, top, PDF_NAME(T), u.constData());
-                    }
-                    names.insert(q);
-                }
-                pdf_array_push(c, fields, top);
-            }
-        }
-    });
-}
-
 // Form fields as static content: append each widget's normal appearance to the page and drop the widget.
 static void bakeWidgets(RawDoc& dst, int first, int last) {
     fz_context* c = dst.ctx();
@@ -361,10 +299,25 @@ static void setOutline(RawDoc& dst, const QList<Node>& top) {
 
 // ------------------------------------------------------------------ inspect / sort
 bool naturalLess(const QString& a, const QString& b) {
-    QCollator col;
-    col.setNumericMode(true);
-    col.setCaseSensitivity(Qt::CaseInsensitive);
-    return col.compare(a, b) < 0;
+    int i = 0, j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (a[i].isDigit() && b[j].isDigit()) {
+            int i2 = i, j2 = j;
+            while (i2 < a.size() && a[i2].isDigit()) ++i2;
+            while (j2 < b.size() && b[j2].isDigit()) ++j2;
+            QString da = a.mid(i, i2 - i), db = b.mid(j, j2 - j);
+            while (da.size() > 1 && da[0] == '0') da.remove(0, 1);
+            while (db.size() > 1 && db[0] == '0') db.remove(0, 1);
+            if (da.size() != db.size()) return da.size() < db.size();
+            if (da != db) return da < db;
+            i = i2; j = j2;
+        } else {
+            QChar x = a[i].toCaseFolded(), y = b[j].toCaseFolded();
+            if (x != y) return x < y;
+            ++i; ++j;
+        }
+    }
+    return (a.size() - i) < (b.size() - j);
 }
 
 void sortSources(QList<Source>& list, bool byDate) {
@@ -423,7 +376,6 @@ Result mergeSources(const QList<Source>& sources, const Options& o, const std::a
         auto dst = RawDoc::create();
         Grafter graft(*dst);
         QList<Node> top;
-        QSet<QString> fieldNames;
         for (int k = 0; k < sources.size(); ++k) {
             const Source& s = sources[k];
             if (cancelled()) { res.cancelled = true; return res; }
@@ -451,8 +403,8 @@ Result mergeSources(const QList<Source>& sources, const Options& o, const std::a
                     pageMap.emplace(pages[i], start + i);
                 }
                 const int end = dst->pageCount();
-                if (o.keepFormFields) adoptFormFields(*dst, graft, src->pdf(), start, end, fieldNames);
-                else bakeWidgets(*dst, start, end);
+                graft.finish(src->pdf());
+                if (!o.keepFormFields) bakeWidgets(*dst, start, end);
                 if (o.bookmarks) {
                     Node n{stem, start, true, {}};
                     fz_outline* ol = nullptr;
@@ -469,6 +421,7 @@ Result mergeSources(const QList<Source>& sources, const Options& o, const std::a
             if (progress) progress(k + 1, int(sources.size()));
         }
         if (cancelled()) { res.cancelled = true; return res; }
+        if (!o.keepFormFields) guard(dst->ctx(), [&] { pdf_dict_del(dst->ctx(), pdf_dict_get(dst->ctx(), pdf_trailer(dst->ctx(), dst->pdf()), PDF_NAME(Root)), PDF_NAME(AcroForm)); });
         if (o.unifyPageSize && dst->pageCount() > 1) unifyPageSizes(*dst, dst->pageSize(0));
         if (o.bookmarks) setOutline(*dst, top);
         res.pages = dst->pageCount();

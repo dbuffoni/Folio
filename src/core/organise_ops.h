@@ -36,6 +36,10 @@ PdfDoc* extractToNewDoc(PdfDoc& src, const QList<int>& pages, QString* error = n
 bool extractToFile(PdfDoc& src, const QList<int>& pages, const QString& path, QString* error = nullptr);
 /// Replace `target` pages with `srcPages` of `src` (counts may differ): one undo step.
 void replacePages(PdfDoc& dst, const QList<int>& target, PdfDoc& src, const QList<int>& srcPages);
+/// Insert pages of another document at `at`, keeping annotations, links and form fields (PdfDoc::importPages drops them).
+void importPages(PdfDoc& dst, PdfDoc& src, const QList<int>& srcPages, int at);
+/// Duplicate pages right after the originals, annotations included.
+void duplicatePages(PdfDoc& d, const QList<int>& pages);
 /// Reverse the whole document, or, with two or more pages given, those pages among their own positions.
 void reversePages(PdfDoc& d, const QList<int>& pages = {});
 /// Fronts and backs -> f1 b1 f2 b2 ... Scanners that feed the stack twice give the backs in reverse: `reverseBacks`.

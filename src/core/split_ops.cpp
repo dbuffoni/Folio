@@ -115,6 +115,7 @@ Result execute(const QByteArray& data, const QString& password, const QList<Plan
                 {
                     Grafter g(*out);
                     for (int p : f.part.pages) g.page(src->pdf(), p);
+                    g.finish(src->pdf());
                 }
                 if (!out->saveTo(folder.filePath(f.name), &err)) { res.error = tr("%1: %2").arg(f.name, err); return res; }
                 res.written << f.name;

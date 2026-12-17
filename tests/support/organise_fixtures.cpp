@@ -91,6 +91,32 @@ QByteArray doc(const QString& tag, int pages, bool outline, const QString& field
     return d->toBytes();
 }
 
+QByteArray docWithAnnots() {
+    std::unique_ptr<PdfDoc> d(testpdf::open(doc("L", 3)));
+    d->edit("fixture", [&] {
+        fz_context* c = d->ctx();
+        guard(c, [&] {
+            pdf_page* p0 = pdf_load_page(c, d->pdf(), 0);
+            pdf_page* p1 = nullptr;
+            fz_try(c) {
+                fz_link* l1 = pdf_create_link(c, p0, fz_make_rect(72, 72, 200, 100), "https://example.org/");
+                fz_link* l2 = pdf_create_link(c, p0, fz_make_rect(72, 120, 200, 150), "#page=3");
+                fz_drop_link(c, l1); fz_drop_link(c, l2);
+                pdf_update_page(c, p0);
+                p1 = pdf_load_page(c, d->pdf(), 1);
+                pdf_annot* a = pdf_create_annot(c, p1, PDF_ANNOT_TEXT);
+                pdf_set_annot_rect(c, a, fz_make_rect(300, 300, 320, 320));
+                pdf_set_annot_contents(c, a, "sticky");
+                pdf_update_annot(c, a);
+                pdf_drop_annot(c, a);
+            }
+            fz_always(c) { fz_drop_page(c, &p0->super); if (p1) fz_drop_page(c, &p1->super); }
+            fz_catch(c) fz_rethrow(c);
+        });
+    });
+    return d->toBytes();
+}
+
 QByteArray mixedSizes() {
     QList<testpdf::PageSpec> l;
     testpdf::PageSpec a; a.lines << "mixed 1"; l << a;
