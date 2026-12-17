@@ -1,7 +1,7 @@
 // Default size of dates and signatures follows the page's body text (ticket 142); sizes are read back from
 // the saved file and the screens are captured for a visual check.
 import { mkdirSync } from 'node:fs';
-import { dismissCoach, expect, mode, openPdf, qdf, qpdfCheck, save, test, tool } from './helpers.ts';
+import { dismissCoach, expect, mode, openPdf, qdf, qpdfCheck, save, test, insertDate } from './helpers.ts';
 
 const SHOTS = process.env.FOLIO_SHOTS;
 const undo = (page: import('@playwright/test').Page) => page.getByRole('button', { name: 'Undo' }).first();
@@ -21,7 +21,7 @@ async function dropDateOn(page: import('@playwright/test').Page, index: number, 
   await pv.scrollIntoViewIfNeeded();
   await expect(pv.locator('canvas')).toBeVisible();
   const box = (await pv.boundingBox())!;
-  await tool(page, 'Insert date').click();
+  await insertDate(page);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   // Let the page's text be measured before the click, as a person moving towards the spot would.
   await page.waitForTimeout(150);

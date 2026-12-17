@@ -1,6 +1,7 @@
 import { msg, splitExt } from '@folio/core';
-import type { FieldValue, FormField } from '@folio/ports';
-import { currentValue, formatFieldValue, isFillable, nextStop, stopIndex, tabOrder } from '@folio/services';
+import type { Profile } from '@folio/db';
+import type { FieldValue, FormField, Rect } from '@folio/ports';
+import { currentValue, formatFieldValue, isFillable, nextStop, readingOrder, stopIndex, tabOrder } from '@folio/services';
 import type { AppModel } from '../app.ts';
 import type { DocumentSession } from '../session.ts';
 import { ViewModel } from './base.ts';
@@ -70,7 +71,23 @@ export class FormModel extends ViewModel {
     if (stop) this.session.goToPage(stop.field.widgets[stop.widget]!.page);
     return stop ?? null;
   }
+  /**
+   * Tab / Shift+Tab from a place that is not a field (the text just typed with Cover & type): the first stop after
+   * (before) it in reading order, or null when there is none, so the keyboard stays in the document (card 207).
+   */
+  tabFrom(at: { page: number; rect: Rect }, direction: 1 | -1): { field: FormField; widget: number } | null {
+    const stops = this.stops;
+    const after = (s: (typeof stops)[number]): boolean => readingOrder({ page: s.field.widgets[s.widget]!.page, rect: s.field.widgets[s.widget]!.rect }, at) > 0;
+    const stop = direction > 0 ? stops.find(after) : [...stops].reverse().find((s) => !after(s));
+    if (!stop) return null;
+    this.focus = stops.indexOf(stop);
+    this.emit();
+    this.session.goToPage(stop.field.widgets[stop.widget]!.page);
+    return stop;
+  }
   focusField(id: string, widget = 0): void {
+    // A new field in focus re-reads the profile once; the keystrokes typed into it reuse that read.
+    this.profileRead = null;
     this.focus = this.stops.findIndex((s) => s.field.id === id && s.widget === widget);
     this.emit();
   }
@@ -134,10 +151,22 @@ export class FormModel extends ViewModel {
     if (res?.length) this.app.toast('warning', msg('form.importSkipped', { count: res.length }));
     return res ?? null;
   }
+  /**
+   * The default profile for suggestions. Reading it is a database query plus the decryption of its sensitive
+   * values, and suggestions are asked on every keystroke, so one read serves a whole stay in a field (input lag, card 233).
+   */
+  private profileRead: Promise<Profile | null> | null = null;
+  private defaultProfile(): Promise<Profile | null> {
+    this.profileRead ??= this.app.services.profiles.getDefault().catch((e: unknown) => {
+      this.profileRead = null;
+      throw e;
+    });
+    return this.profileRead;
+  }
   /** Autocomplete suggestions from the active profile for a text field being typed in. */
   async suggestions(field: FormField, typed: string): Promise<string[]> {
     if (field.type !== 'text') return [];
-    const profile = await this.app.services.profiles.getDefault();
+    const profile = await this.defaultProfile();
     if (!profile) return [];
     const needle = typed.trim().toLowerCase();
     const mapped = this.app.services.smartFill.heuristic(

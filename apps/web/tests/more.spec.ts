@@ -1,7 +1,7 @@
 // Secondary screens and tools: each is driven once end to end so that a binding mistake shows up
 // in a browser, not in front of a user.
 import type { Page } from '@playwright/test';
-import { addMenuItem, choose, downloads, expect, firstPage, menu, mode, openPdf, pageCount, palette, qdf, qpdfCheck, save, tabs, test, textOf, tool } from './helpers.ts';
+import { addMenuItem, choose, downloads, expect, firstPage, menu, mode, openPdf, pageCount, palette, qdf, qpdfCheck, save, tabs, test, textOf, tool, insertDate } from './helpers.ts';
 
 const status = (page: Page) => page.getByRole('contentinfo');
 const undo = (page: Page) => page.getByLabel('Undo', { exact: true });
@@ -77,7 +77,7 @@ test('fill & sign: date, check mark and cover-and-type on a flat form @FR-STM-05
   await openPdf(app, 'flat-form.pdf');
   await mode(app, 'Fill & Sign');
   const box = await pageBox(app);
-  await tool(app, 'Insert date').click();
+  await insertDate(app);
   await app.mouse.move(box.x + 400, box.y + 520);
   await app.mouse.click(box.x + 400, box.y + 520);
   await expect(undo(app)).toBeEnabled();
@@ -97,7 +97,7 @@ test('fill & sign: date, check mark and cover-and-type on a flat form @FR-STM-05
 test('fill & sign: built-in stamp @FR-STM-06 @FR-STM-08', async ({ app }) => {
   await openPdf(app, 'text.pdf');
   await mode(app, 'Fill & Sign');
-  await tool(app, 'Add').click();
+  await tool(app, 'Stamp').click();
   await app.getByRole('menuitem').filter({ hasText: /Approved/i }).first().click();
   const box = await pageBox(app);
   await app.mouse.move(box.x + 300, box.y + 500);
@@ -109,11 +109,11 @@ test('fill & sign: built-in stamp @FR-STM-06 @FR-STM-08', async ({ app }) => {
 test('fill & sign: date in a format picked from the Date button arrow @FR-STM-05', async ({ app }) => {
   await openPdf(app, 'text.pdf');
   await mode(app, 'Fill & Sign');
-  // One place for the date: the Add menu (stamps) no longer repeats the formats.
-  await tool(app, 'Add').click();
+  // One place for the date: the Stamp menu no longer repeats the formats.
+  await tool(app, 'Stamp').click();
   await expect(app.getByRole('menuitem', { name: /Date stamp/ })).toHaveCount(0);
   await app.keyboard.press('Escape');
-  await tool(app, 'Date formats').click();
+  await tool(app, 'Date').click();
   const now = new Date();
   const p = (n: number): string => String(n).padStart(2, '0');
   await app.getByRole('menuitem', { name: `${p(now.getDate())}/${p(now.getMonth() + 1)}/${now.getFullYear()}` }).click();

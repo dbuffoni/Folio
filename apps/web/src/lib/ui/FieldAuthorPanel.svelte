@@ -31,7 +31,7 @@
 </script>
 
 <div class="ins-h"><button class="ib" onclick={() => author.closeDetails()} aria-label={t('action.back')}><Icon name="arrow-left" /></button><span class="grow nm-h">{field?.name.split('.').pop()}</span><button class="ib" onclick={() => ui.toggleInspector()} aria-label={t('cmd.toggleInspector')}><Icon name="panel-right-close" /></button></div>
-<EditStrip {session} />
+<EditStrip {session} done={false} />
 
 {#if field}
   <div class="ins-s">
@@ -58,6 +58,7 @@
   </div>
   <div class="ins-s"><p class="note">{t('author.keys')}</p></div>
 {/if}
+<div class="ins-s" data-testid="done-editing"><button class="btn primary" onclick={() => author.toggle()} title={t('fillpanel.editingDoneKey')}><Icon name="check" size={14} />{t('author.fillForm')}</button></div>
 {#if session.meta.hasSignatures}<div class="ins-s"><div class="callout"><Icon name="triangle-alert" /><span>{t('banner.signed')}</span></div></div>{/if}
 <span hidden>{app.settings.theme}</span>
 

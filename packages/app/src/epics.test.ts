@@ -1,6 +1,6 @@
 // Epics E1–E7 accepted at service level (SPEC §16.9): complete user flows driven through the UI-less
 // application layer, with the produced files checked by independent tools.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FakeAiProvider } from '@folio/ai';
 import type { StampAnnotation } from '@folio/ports';
 import {
@@ -539,6 +539,15 @@ describe('E4 Fill a form', () => {
         '',
       ),
     ).toEqual([]);
+    // Typing in a field asks for suggestions on every keystroke; the profile is read once per stay in the field
+    // (input lag, card 233 @NFR-02), and again when another field takes the focus.
+    const reads = vi.spyOn(t.services.profiles, 'getDefault');
+    form.focusField(name.id);
+    for (const typed of ['m', 'ma', 'mar', 'mart']) await form.suggestions(name, typed);
+    expect(reads).toHaveBeenCalledTimes(1);
+    form.focusField(name.id);
+    await form.suggestions(name, 'm');
+    expect(reads).toHaveBeenCalledTimes(2);
     await form.set(name, PERSON.fullName);
     await settle();
     t.files.nextSave = ['/form.json'];

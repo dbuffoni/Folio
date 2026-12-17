@@ -69,7 +69,10 @@
   const showDetect = $derived(type !== 'form' || proposals.length > 0 || detecting);
   const editing = $derived(dep(v, author.active));
   const FIELD_ICON: Record<string, string> = { text: 'text-cursor-input', multiline: 'align-left', checkbox: 'square-check', radio: 'circle-dot', dropdown: 'chevrons-up-down', listbox: 'list', signature: 'signature', button: 'rectangle-horizontal' };
+  /** Which of the two detect buttons was pressed, so its icon becomes the busy spinner while it works. */
+  let aiDetecting = $state(false);
   async function detect(ai: boolean): Promise<void> {
+    aiDetecting = ai;
     await author.detect([session.view.page], ai);
   }
   function goTo(f: FormField): void {
@@ -145,7 +148,7 @@
   <FieldAuthorPanel {session} />
 {:else}
 <div class="ins-h"><Icon name="pen-line" /><span class="grow">{t('mode.fill')}</span><button class="ib" onclick={() => ui.toggleInspector()} aria-label={t('cmd.toggleInspector')}><Icon name="panel-right-close" /></button></div>
-<EditStrip {session} />
+<EditStrip {session} done={false} />
 
 <div class="ins-s tight" data-testid="doctype">
   {#if changing}
@@ -208,8 +211,8 @@
     {#if isOpen('fields', true)}
     <div class="row wrap" id="sec-fields">
       <button class="btn sm primary" class:grow={fields.length === 0} disabled={!!blocked} aria-haspopup="menu" onclick={openAdd}><Icon name="plus" />{t('fillpanel.addField')}</button>
-      {#if showDetect}<button class="btn sm" disabled={detecting || !!blocked} onclick={() => detect(false)}><Icon name="scan-line" />{t('author.detect')}</button>{/if}
-      {#if showDetect && aiAvailable}<button class="btn sm" disabled={detecting || !!blocked} onclick={() => detect(true)}><Icon name="sparkles" />{t('author.detectAi')}</button>{/if}
+      {#if showDetect}<button class="btn sm" disabled={detecting || !!blocked} onclick={() => detect(false)}>{#if detecting && !aiDetecting}<span class="spin"><Icon name="loader-circle" /></span>{:else}<Icon name="scan-line" />{/if}{t('author.detect')}</button>{/if}
+      {#if showDetect && aiAvailable}<button class="btn sm" disabled={detecting || !!blocked} onclick={() => detect(true)}>{#if detecting && aiDetecting}<span class="spin"><Icon name="loader-circle" /></span>{:else}<Icon name="sparkles" />{/if}{t('author.detectAi')}</button>{/if}
     </div>
     {#if author.detecting && author.reading}
       <div class="callout" role="status"><Icon name="scan-text" /><span>{author.reading.total > 1 ? t('author.reading', { done: author.reading.done + 1, total: author.reading.total }) : t('author.readingPage')}</span><button class="link" onclick={() => author.cancelReading()}>{t('action.cancel')}</button></div>
@@ -270,15 +273,10 @@
       <p class="note" data-testid="nofields">{t('fillpanel.noFields')}</p>
     {/if}
     {/if}
+    {#if editing}
+      <div class="row" data-testid="done-editing"><button class="btn sm primary grow" onclick={() => author.toggle()} title={t('fillpanel.editingDoneKey')}><Icon name="check" size={14} />{t('author.fillForm')}</button></div>
+    {/if}
   </div>
-  {#if fields.length > 0}
-    <div class="ins-s sec" data-testid="formdata">
-      {@render sec('formdata', false, t('fillpanel.formData'))}
-      {#if isOpen('formdata', false)}
-      <div class="row wrap" id="sec-formdata"><button class="btn sm" onclick={() => m.form.exportJson()}>{t('form.export')}</button><button class="btn sm" onclick={() => m.form.importJson()}>{t('form.import')}</button><button class="btn sm danger" onclick={() => m.form.reset()}>{t('form.reset')}</button></div>
-      {/if}
-    </div>
-  {/if}
 {:else}
   <div class="ins-s"><p class="note">{t('fillpanel.xfaHint')}</p></div>
 {/if}

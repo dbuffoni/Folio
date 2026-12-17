@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FieldDetectionService, type FieldProposal } from '@folio/services';
+import { FieldDetectionService, LEADER_GAP, type FieldProposal } from '@folio/services';
 import { NodeImageCodec, fixture, flatFormDoc, pictureOf, sharedEngine } from '@folio/testkit';
 import { createNodeOcrEngine } from './node.ts';
 
@@ -36,8 +36,9 @@ describe('a form that is only a picture is located as if it were a native PDF (r
       const p = out.proposals.find((x) => norm(x.label) === norm(t.label));
       expect(p, `${t.label}`).toBeDefined();
       expect(p!.type).toBe(t.type);
-      // Golden comparison: within 4 points of the native page, widths within 6.
-      expect(near(p!, t, { pos: 4, size: 6 }), `${t.label}: scan ${JSON.stringify(p!.rect)} native ${JSON.stringify(t.rect)}`).toBe(true);
+      // Golden comparison: within 4 points of the native page, widths within 6. A printed line of the scan is read as
+      // a leader, which keeps LEADER_GAP clear of the words at both ends (card 232); a ruled line of the native page does not.
+      expect(near(p!, t, { pos: 4 + LEADER_GAP, size: 6 + 2 * LEADER_GAP }), `${t.label}: scan ${JSON.stringify(p!.rect)} native ${JSON.stringify(t.rect)}`).toBe(true);
       if (t.lineY !== undefined) expect(Math.abs((p!.lineY ?? 1e9) - t.lineY), `${t.label} line`).toBeLessThanOrEqual(4);
       expect(p!.cells).toBe(t.cells);
     }

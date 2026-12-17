@@ -163,7 +163,8 @@
     bind:value={typed}
     use:autofocus
     onkeydown={(e) => {
-      e.stopPropagation();
+      // Tab is the canvas's: it commits this text and moves on to the next field (card 207).
+      if (e.key !== 'Tab') e.stopPropagation();
       if (e.key === 'Escape') tools.cancel();
       else if (e.key === 'Enter' && (typing.kind !== 'textbox' || e.ctrlKey || e.metaKey))
         (e.preventDefault(), void tools.commitTyping(typed));

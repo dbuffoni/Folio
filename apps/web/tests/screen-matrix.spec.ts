@@ -5,7 +5,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
-import { dismissCoach, expect, mode, openPdf, test } from './helpers.ts';
+import { dismissCoach, expect, mode, openPdf, test, insertDate } from './helpers.ts';
 
 test.skip(({ browserName }) => browserName !== 'chromium', 'one browser is enough for layout checks');
 
@@ -115,7 +115,7 @@ for (const theme of ['light', 'dark'] as const) {
       await capture(app, info, 'fill-sign-flat', size, theme);
 
       // Placing the date: the panel shows the chosen format (details view, with Back)
-      await app.getByRole('toolbar').getByRole('button', { name: 'Insert date', exact: true }).click();
+      await insertDate(app);
       // Below 1100 px the panel is a drawer: open it to show the details.
       if (size.w < 1100 && !(await app.locator('#place-details').isVisible()))
         await app.getByRole('button', { name: 'Toggle inspector' }).click();

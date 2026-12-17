@@ -3,10 +3,11 @@
     MODES,
     SHAPE_TOOLS,
     aiGates,
-    addMenu as addMenuOf,
     dateMenu as dateMenuOf,
     extractMenu as extractMenuOf,
     finishMenu as finishMenuOf,
+    fillStampMenu as fillStampMenuOf,
+    formDataMenu as formDataMenuOf,
     formatChord,
     imageMenu as imageMenuOf,
     insertMenu as insertMenuOf,
@@ -16,7 +17,6 @@
     saveMenu as saveMenuOf,
     shapeMenu as shapeMenuOf,
     signMenu as signMenuOf,
-    stampMenu as stampMenuOf,
     type DocumentSession,
     type FillMenuHost,
     type Mode,
@@ -103,6 +103,12 @@
     canFlatten: () => m.form.fillableCount > 0,
     addImage: () => void addImage(),
     flattenForm: () => m.form.flatten(),
+    formData: {
+      hasFields: () => m.form.fillableCount > 0,
+      export: () => void m.form.exportJson(),
+      import: () => void m.form.importJson(),
+      reset: () => void m.form.reset(),
+    },
     replaceImage: () => void replaceImage(),
     imageSelected: () => session.selection.kind === 'object',
   };
@@ -111,9 +117,9 @@
   const insertMenu = (): MenuItem[] => insertMenuOf(host);
   const signMenu = (): MenuItem[] => signMenuOf(host);
   const dateMenu = (): MenuItem[] => dateMenuOf(host);
-  const stampMenu = (): MenuItem[] => stampMenuOf(host);
+  const stampMenu = (): MenuItem[] => fillStampMenuOf(host);
+  const formDataMenu = (): MenuItem[] => formDataMenuOf(host);
   const saveMenu = (): MenuItem[] => saveMenuOf(host);
-  const addMenu = (): MenuItem[] => addMenuOf(host);
   const finishMenu = (): MenuItem[] => finishMenuOf(host);
   const extractMenu = (): MenuItem[] => extractMenuOf(host);
   const markupMenu = (): MenuItem[] => markupMenuOf(host);
@@ -197,26 +203,10 @@
   </button>
 {/snippet}
 
-{#snippet splitBtn(
-  icon: string,
-  label: string,
-  onmain: () => void,
-  items: () => MenuItem[],
-  menuLabel: string,
-  shortcut?: string,
-)}
-  <span class="split">
-    <button class="tool" onclick={onmain} use:tip={[label, shortcut]} aria-label={label}
-      ><Icon name={icon} /><span class="lbl">{t('tool.date')}</span></button
-    >
-    <button
-      class="tool chevbtn"
-      onclick={(e) => open(e, items())}
-      use:tip={menuLabel}
-      aria-label={menuLabel}
-      aria-haspopup="menu"><Icon name="chevron-down" /></button
-    >
-  </span>
+{#snippet cmdImage()}
+  <button class="tool" onclick={() => void addImage()} use:tip={t('tool.image')} aria-label={t('tool.image')}>
+    <Icon name="image" /><span class="lbl">{t('tool.image')}</span>
+  </button>
 {/snippet}
 {#snippet group(label: string)}
   <span class="glbl" aria-hidden="true">{label}</span>
@@ -292,17 +282,15 @@
     {@render toolBtn('textbox', 'type', t('tool.textbox'), k('Alt+T'), t('tool.textboxHint'))}
     {@render menuBtn('square', t('tool.shapes'), shapeMenu, 'S', (SHAPE_TOOLS as string[]).includes(tool))}
   {:else if mode === 'fill'}
+    {@render toolBtn('cover-type', 'type', t('tool.coverType'))}
+    {@render toolBtn('check', 'check', t('tool.check'))}
+    {@render toolBtn('cross', 'x', t('tool.cross'))}
+    {@render cmdImage()}
+    {@render menuBtn('calendar', t('tool.date'), dateMenu, k('Mod+Shift+D'))}
     {@render menuBtn('signature', t('cmd.sign'), signMenu, k('Alt+G'))}
-    {@render splitBtn(
-      'calendar',
-      t('cmd.insertDate'),
-      () => void run('sign.date'),
-      dateMenu,
-      t('tool.dateFormats'),
-      k('Mod+Shift+D'),
-    )}
-    {@render menuBtn('plus', t('tool.add'), addMenu, undefined, ['cover-type', 'check', 'cross'].includes(tool))}
+    {@render menuBtn('stamp', t('tool.stamp'), stampMenu)}
     <span class="grow"></span>
+    {@render menuBtn('clipboard-list', t('fillpanel.formData'), formDataMenu)}
     {@render menuBtn('circle-check', t('tool.finish'), finishMenu)}
   {:else}
     {@render toolBtn('select', 'mouse-pointer-2', t('tool.select'), k('Alt+V'))}

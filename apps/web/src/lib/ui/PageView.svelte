@@ -324,6 +324,8 @@
     start: { x: number; y: number };
     orig: Rect;
     cur: Rect;
+    /** A press on a field that was not selected: if it ends without moving, it means "fill this field" (card 238). */
+    fill: boolean;
   };
   let fieldDrag = $state<FieldDrag | null>(null);
   let authorDraft = $state<{ a: { x: number; y: number }; b: { x: number; y: number } } | null>(null);
@@ -336,11 +338,12 @@
     if (field) {
       const id = field.dataset.field!;
       const widget = Number(field.dataset.widget);
+      const fill = author.tool === 'select' && !(author.selected?.id === id && author.selected.widget === widget) && !target.dataset.h;
       author.select({ id, widget });
       const f = author.fields.find((x) => x.id === id);
       const rect = f?.widgets[widget]?.rect;
       if (rect)
-        fieldDrag = { id, widget, handle: target.dataset.h ?? 'move', start: p, orig: rect, cur: rect };
+        fieldDrag = { id, widget, handle: target.dataset.h ?? 'move', start: p, orig: rect, cur: rect, fill };
       return;
     }
     if (author.tool === 'select') return void author.select(null);
@@ -379,11 +382,23 @@
           Math.abs(d.cur.height - d.orig.height) >
         0.5;
       if (moved) await author.setRect(d.cur);
+      else if (d.fill) await fillField(d.id, d.widget);
     } else if (authorDraft) {
       const d = authorDraft;
       authorDraft = null;
       await author.createAt(page, d.a, p.x === d.a.x && p.y === d.a.y ? null : p);
     }
+  }
+  /** One click on a field of the field editor leaves editing and puts the cursor in that field (card 238). */
+  async function fillField(id: string, widget: number): Promise<void> {
+    if (!(await author.toggle())) return;
+    focusFieldNode(id, widget);
+  }
+  function focusFieldNode(id: string, widget: number, tries = 0): void {
+    const node = overlay?.querySelector<HTMLElement>(`.fld[data-field="${CSS.escape(id)}"][data-widget="${widget}"]`);
+    if (node) {
+      node.focus({ preventScroll: true });
+    } else if (tries < 30) requestAnimationFrame(() => focusFieldNode(id, widget, tries + 1));
   }
   async function onpointerdown(e: PointerEvent): Promise<void> {
     if (e.button !== 0) return;
