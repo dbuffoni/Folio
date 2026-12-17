@@ -610,6 +610,7 @@ static pdf_write_options writeOpts(const SaveOptions& o, bool canInc) {
     w.do_compress = o.compress; w.do_compress_images = o.compress; w.do_compress_fonts = o.compress;
     w.do_garbage = o.garbage ? 1 : 0;
     w.do_linear = o.linearize;
+    if (o.removeEncryption) w.do_encrypt = PDF_ENCRYPT_NONE;
     if (!o.userPassword.isEmpty() || !o.ownerPassword.isEmpty()) {
         w.do_encrypt = PDF_ENCRYPT_AES_256;
         w.permissions = ~0;

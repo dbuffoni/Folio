@@ -38,7 +38,7 @@ struct RenderOptions {
     bool annotations = true;
     bool invert = false;              // reading mode helper (post-process)
 };
-struct SaveOptions { bool incremental = false; bool compress = true; bool garbage = true; bool linearize = false; QString userPassword, ownerPassword; };
+struct SaveOptions { bool incremental = false; bool compress = true; bool garbage = true; bool linearize = false; QString userPassword, ownerPassword; bool removeEncryption = false; };
 
 class PdfDoc : public QObject {
     Q_OBJECT

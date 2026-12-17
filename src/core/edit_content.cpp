@@ -1,4 +1,5 @@
 #include "core/edit_content.h"
+#include <QDebug>
 #include <QFile>
 #include <QImage>
 #include <QtMath>
@@ -115,6 +116,7 @@ QVector<Op> parseContent(const QByteArray& d) {
                 if (before && aft) { endData = p; after = p + 2; break; }
                 k = p + 2;
             }
+            if (endData > j && isWs(d[endData - 1])) --endData;
             op.inlineData = d.mid(j, endData - j);
             op.end = after;
             i = after;
@@ -383,7 +385,7 @@ QVector<ImageObj> pageImages(PdfDoc& d, int page) {
             if (!im.inlineImage) {
                 im.name = op.args[0].mid(1);
                 guard(c, [&] {
-                    pdf_obj* xo = pdf_dict_getp(c, res, (QByteArray("XObject/") + im.name).constData());
+                    pdf_obj* xo = pdf_dict_gets(c, pdf_dict_get(c, res, PDF_NAME(XObject)), im.name.constData());
                     if (!xo || !pdf_name_eq(c, pdf_dict_get(c, xo, PDF_NAME(Subtype)), PDF_NAME(Image))) { ok = false; return; }
                     im.objNum = pdf_to_num(c, xo);
                     im.pxW = pdf_to_int(c, pdf_dict_get(c, xo, PDF_NAME(Width)));
@@ -493,7 +495,7 @@ bool extractImage(PdfDoc& d, int page, int idx, const QString& file, QString* er
         QByteArray out;
         bool jpeg = false;
         guard(c, [&] {
-            pdf_obj* xo = pdf_load_object(c, d.pdf(), imgs[idx].objNum);
+            pdf_obj* xo = pdf_new_indirect(c, d.pdf(), imgs[idx].objNum, 0);
             fz_image* img = nullptr;
             fz_buffer* buf = nullptr;
             fz_try(c) {
