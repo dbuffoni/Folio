@@ -90,6 +90,7 @@ private:
     Mode m_mode = Mode::View;
     QSpinBox* m_pageBox = nullptr;
     QLabel* m_pageCount = nullptr;
+    QLabel* m_pageLabel = nullptr;
     QComboBox* m_zoomBox = nullptr;
     QLabel* m_statusInfo = nullptr;
     QMetaObject::Connection m_viewConn[3];

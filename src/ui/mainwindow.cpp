@@ -118,7 +118,8 @@ void MainWindow::buildStatusBar() {
     sb->setSizeGripEnabled(false);
     m_statusInfo = new QLabel;
     sb->addWidget(m_statusInfo, 1);
-    sb->addPermanentWidget(new QLabel(tr("Page")));
+    m_pageLabel = new QLabel(tr("Page"));
+    sb->addPermanentWidget(m_pageLabel);
     m_pageBox = new QSpinBox; m_pageBox->setObjectName("page-box"); m_pageBox->setMinimum(1); m_pageBox->setKeyboardTracking(false);
     m_pageBox->setToolTip(tr("Go to page"));
     sb->addPermanentWidget(m_pageBox);
@@ -169,7 +170,7 @@ void MainWindow::setMode(Mode m) {
     if (m == m_mode) { m_modeActions[m]->setChecked(true); return; }
     m_mode = m;
     m_modeActions[m]->setChecked(true);
-    for (auto it = m_toolbars.begin(); it != m_toolbars.end(); ++it) it.value()->setVisible(it.key() == m);
+    for (auto it = m_toolbars.begin(); it != m_toolbars.end(); ++it) it.value()->setVisible(it.key() == m && current());
     for (auto* p : pages()) p->setMode(m);
     emit modeChanged(m);
 }
@@ -246,13 +247,15 @@ void MainWindow::onTabChanged(int index) {
 void MainWindow::refreshActions() {
     bool has = current() != nullptr;
     for (QAction* a : m_docActions) a->setEnabled(has);
-    for (auto* tb : m_toolbars) tb->setEnabled(has);
+    for (auto* tb : m_toolbars) { tb->setEnabled(has); tb->setVisible(has && m_toolbars.key(tb) == m_mode); }
+    m_modeBar->setVisible(true);
 }
 
 void MainWindow::updateStatus() {
     auto* p = current();
     m_pageBox->setEnabled(p);
     m_zoomBox->setEnabled(p);
+    for (QWidget* w : {static_cast<QWidget*>(m_pageBox), static_cast<QWidget*>(m_pageCount), static_cast<QWidget*>(m_zoomBox), static_cast<QWidget*>(m_pageLabel)}) w->setVisible(p != nullptr);
     if (!p) { m_pageCount->setText(QStringLiteral("/ –")); m_statusInfo->clear(); return; }
     int n = p->doc()->pageCount();
     QSignalBlocker b1(m_pageBox), b2(m_zoomBox);

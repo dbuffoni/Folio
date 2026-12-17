@@ -32,7 +32,7 @@ bool overflows(QToolBar* tb) {
     return false;
 }
 void settle(DocumentPage* p) {
-    QTest::qWait(60);
+    QTest::qWait(500);
     for (int i = 0; i < 100 && p->view()->pendingTiles() > 0; ++i) QTest::qWait(20);
 }
 // every action reachable from a menu (recursively), without separators

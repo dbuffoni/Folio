@@ -176,7 +176,7 @@ public:
         QAction* del = cmd("author.delete", tr("Delete field"), "trash-2", QKeySequence(), tr("Delete the selected field (Delete)"), [](FillController* c) { c->author->deleteSelected(); });
         eb->addAction(del);
 
-        w.addHomeTile("fill-sign", QObject::tr("Fill & sign"), "signature", [&w] {
+        w.addHomeTile("fill-sign", QObject::tr("Fill && sign"), "signature", [&w] {
             if (auto* a = w.action("file.open")) a->trigger();
             if (w.current()) w.setMode(Mode::FillSign);
         });
