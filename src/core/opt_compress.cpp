@@ -258,11 +258,12 @@ qint64 estimateSize(const QByteArray& pdf, const QString& pw, const CompressOpti
     // flate downsampling reports a rough size; use the real size of the rewritten document for the measured part
     QByteArray out = writeDoc(c, op.doc, false, &err);
     if (!out.isEmpty()) {
+        if (top.size() == cands.size()) return std::min<qint64>(baseline, out.size());   // every image was really re-encoded
         qint64 savedMeasured = baseline - out.size();
         qint64 topOld = 0; for (const Cand& cd : top) topOld += cd.len;
         if (topOld > 0 && savedMeasured > 0) {
             double perByte = double(savedMeasured) / double(topOld);
-            return std::max<qint64>(baseline / 10, baseline - qint64(perByte * double(totalImg)));
+            return std::max<qint64>(baseline - totalImg, baseline - qint64(perByte * double(totalImg)));
         }
         return std::min<qint64>(baseline, out.size());
     }

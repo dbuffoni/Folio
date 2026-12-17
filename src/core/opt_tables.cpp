@@ -179,7 +179,12 @@ void addRule(RuleDev* rd, fz_rect b) {
     }
 }
 void fillPath(fz_context* c, fz_device* dev, const fz_path* p, int, fz_matrix ctm, fz_colorspace*, const float*, float, fz_color_params) { addRule(reinterpret_cast<RuleDev*>(dev), fz_bound_path(c, p, nullptr, ctm)); }
-void strokePath(fz_context* c, fz_device* dev, const fz_path* p, const fz_stroke_state* s, fz_matrix ctm, fz_colorspace*, const float*, float, fz_color_params) { addRule(reinterpret_cast<RuleDev*>(dev), fz_bound_path(c, p, s, ctm)); }
+void strokePath(fz_context* c, fz_device* dev, const fz_path* p, const fz_stroke_state* s, fz_matrix ctm, fz_colorspace*, const float*, float, fz_color_params) { 
+    // the stroked bound is padded by the miter limit; use the plain path bound plus half the line width
+    fz_rect b = fz_bound_path(c, p, nullptr, ctm);
+    float hw = std::max(0.25f, s ? s->linewidth * std::sqrt(std::fabs(ctm.a * ctm.d - ctm.b * ctm.c)) / 2 : 0.25f);
+    b.x0 -= hw; b.y0 -= hw; b.x1 += hw; b.y1 += hw;
+    addRule(reinterpret_cast<RuleDev*>(dev), b); }
 }
 
 QVector<QRectF> pageRules(PdfDoc& d, int page) {
