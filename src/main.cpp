@@ -1,7 +1,10 @@
 #include "ui/mainwindow.h"
+#include "ui/selftest.h"
 #include "ui/settings.h"
+#include "ui/singleinstance.h"
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDir>
 #include <QTimer>
 
 int main(int argc, char** argv) {
@@ -15,9 +18,32 @@ int main(int argc, char** argv) {
     cli.setApplicationDescription(QStringLiteral("Folio — everyday PDF editor"));
     cli.addHelpOption(); cli.addVersionOption();
     cli.addPositionalArgument(QStringLiteral("file"), QStringLiteral("PDF files to open"), QStringLiteral("[file...]"));
+    QCommandLineOption selftest(QStringLiteral("selftest"), QStringLiteral("Open <pdf>, render, save a copy, print SELFTEST OK and exit (packaging smoke test)."), QStringLiteral("pdf"));
+    selftest.setFlags(QCommandLineOption::HiddenFromHelp);
+    cli.addOption(selftest);
+    QCommandLineOption newInstance(QStringLiteral("new-instance"), QStringLiteral("Do not forward the files to a running Folio."));
+    cli.addOption(newInstance);
     cli.process(app);
+
+    if (cli.isSet(selftest)) return folio::selftest::run(cli.value(selftest));
+
+    // Files are forwarded as absolute paths: the running instance has another working directory.
+    QStringList files;
+    for (const QString& f : cli.positionalArguments()) files << QDir::current().absoluteFilePath(f);
+
+    folio::SingleInstance single(qEnvironmentVariable("FOLIO_INSTANCE_KEY"));
+    if (!cli.isSet(newInstance) && !single.listen()) {
+        if (single.forward(files)) return 0;
+        // The running instance did not answer: fall through and start normally.
+    }
     folio::MainWindow w;
+    QObject::connect(&single, &folio::SingleInstance::openRequested, &w, [&w](const QStringList& list) {
+        for (const QString& f : list) w.openFile(f);
+        if (w.isMinimized()) w.showNormal();
+        w.raise();
+        w.activateWindow();
+    });
     w.show();
-    for (const QString& f : cli.positionalArguments()) w.openFile(f);
+    for (const QString& f : files) w.openFile(f);
     return app.exec();
 }
