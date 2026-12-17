@@ -39,7 +39,7 @@ struct RenderOptions {
     bool invert = false;              // reading mode helper (post-process)
     int tone = 0;                     // reading tone applied after render: 0 none, 1 sepia, 2 high contrast (core/view_reading.h)
 };
-struct SaveOptions { bool incremental = false; bool compress = true; bool garbage = true; bool linearize = false; QString userPassword, ownerPassword; };
+struct SaveOptions { bool incremental = false; bool compress = true; bool garbage = true; bool linearize = false; QString userPassword, ownerPassword; bool removeEncryption = false; };
 
 class PdfDoc : public QObject {
     Q_OBJECT
@@ -62,6 +62,8 @@ public:
     QRectF pageMediaBox(int page) const;       // PDF user space
     QString pageLabel(int page) const;
     DocInfo info() const;
+    /// Document lock (recursive): take it around direct pdf_* reads on the GUI thread; tile workers read the same document.
+    QRecursiveMutex& lock() const { return m_mutex; }
     quint64 generation() const { return m_generation.load(); }
 
     // ---- coordinates ----

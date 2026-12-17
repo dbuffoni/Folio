@@ -42,3 +42,7 @@ These are used as separate programs; their output is not subject to their licenc
 
 Full texts: `LICENSE` (GPL-3.0). The AppImage also carries the Debian copyright file of every bundled library in
 `usr/share/doc/folio/third-party/` (copied by `packaging/build-appimage.sh`).
+
+## Tesseract OCR and Leptonica (optional, linked when found at build time)
+Tesseract: Apache License 2.0 (GPL-3.0-or-later compatible). Leptonica: BSD-2-Clause-style licence. Language data (eng, ita): Apache License 2.0.
+Used by the OCR feature (src/core/opt_ocr.cpp); without them the OCR command reports that it is unavailable.

@@ -27,6 +27,13 @@ target_include_directories(folio_core PUBLIC src)
 target_link_libraries(folio_core PUBLIC Qt6::Core Qt6::Gui Qt6::Sql
   ${MUPDF_LIB} ${MUPDF_THIRD_LIB} ${MUJS_LIB} ${GUMBO_LIB} PkgConfig::MU_DEPS pthread m)
 
+# optional OCR (Tesseract, Apache-2.0): without it the OCR command reports that it is unavailable
+pkg_check_modules(TESS IMPORTED_TARGET tesseract lept)
+if(TESS_FOUND)
+  target_link_libraries(folio_core PUBLIC PkgConfig::TESS)
+  target_compile_definitions(folio_core PUBLIC FOLIO_HAVE_TESSERACT)
+endif()
+
 # app: widgets + features (features self-register from static initialisers, so this is an OBJECT library)
 file(GLOB ICON_SVGS CONFIGURE_DEPENDS resources/icons/*.svg)
 set(QRC_BODY "<RCC><qresource prefix=\"/\">\n<file alias=\"logo.svg\">${CMAKE_SOURCE_DIR}/assets/branding/folio-symbol.svg</file>\n<file alias=\"logo-dark.svg\">${CMAKE_SOURCE_DIR}/assets/branding/folio-symbol-dark.svg</file>\n<file alias=\"wordmark.svg\">${CMAKE_SOURCE_DIR}/assets/branding/folio-logo-horizontal.svg</file>\n<file alias=\"app-icon.svg\">${CMAKE_SOURCE_DIR}/assets/branding/app-icon-tile.svg</file>\n")
