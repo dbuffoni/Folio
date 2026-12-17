@@ -66,7 +66,7 @@ public:
         auto* colourBtn = new QToolButton;
         colourBtn->setIcon(icons::get("palette")); colourBtn->setPopupMode(QToolButton::InstantPopup);
         colourBtn->setToolTip(QObject::tr("Colour of the selection or of the next annotation"));
-        colourBtn->setObjectName("annot-colour-button");
+        colourBtn->setObjectName("annot-colour-button"); colourBtn->setAccessibleName(QObject::tr("Colour"));
         auto* cm = new QMenu(colourBtn);
         for (const QColor& c : markupPalette()) {
             QAction* a = cm->addAction(swatch(c), c.name());

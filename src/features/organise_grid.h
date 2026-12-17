@@ -74,6 +74,7 @@ signals:
     void refused(const QString& text);                     // an operation was not allowed
 
 protected:
+    bool event(QEvent*) override;
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
     void mousePressEvent(QMouseEvent*) override;

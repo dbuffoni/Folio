@@ -30,6 +30,7 @@ public:
     void install(MainWindow& w) override {
         m_win = &w;
         QToolBar* tb = w.toolbar(Mode::Organise);
+        tb->setToolButtonStyle(Qt::ToolButtonIconOnly);   // many page operations: icons with tooltips keep the bar within 1024 px
         QMenu* tools = w.menu("tools");
         QMenu* pages = tools->addMenu(QObject::tr("&Pages"));
         pages->setObjectName("menu-pages");

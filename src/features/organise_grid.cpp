@@ -741,6 +741,15 @@ void OrganiseGrid::contextMenuEvent(QContextMenuEvent* e) {
 }
 
 // ------------------------------------------------------------------ keyboard
+bool OrganiseGrid::event(QEvent* e) {
+    // Ctrl+A is also the window-wide "select all text" command: while the grid has focus it selects pages.
+    if (e->type() == QEvent::ShortcutOverride) {
+        auto* k = static_cast<QKeyEvent*>(e);
+        if ((k->modifiers() & Qt::ControlModifier) && k->key() == Qt::Key_A) { e->accept(); return true; }
+    }
+    return QAbstractScrollArea::event(e);
+}
+
 void OrganiseGrid::keyPressEvent(QKeyEvent* e) {
     perf::LatencyMeter::instance().begin("key");
     const Qt::KeyboardModifiers m = e->modifiers();
