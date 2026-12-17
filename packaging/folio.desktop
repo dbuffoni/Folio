@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Folio
+GenericName=PDF Editor
+Comment=View, organise, annotate, fill and sign PDF documents
+Exec=folio %F
+Icon=folio
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;
+StartupNotify=true
+StartupWMClass=folio
+Keywords=PDF;document;annotate;sign;form;merge;split;

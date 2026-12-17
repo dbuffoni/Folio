@@ -11,10 +11,10 @@ Folio is an open-source editor for everyday PDF work: reorder, rotate and delete
 split files, turn images into PDFs, highlight and comment, sign, fill forms (including ones that are
 not fillable) and fix small text mistakes. Everything runs on your device; no file leaves it.
 
-It ships as a Linux AppImage (Tauri 2) and as a web build of the same code.
+Folio is a native Linux desktop application written in C++ with Qt 6 and MuPDF (the earlier web/Tauri
+implementation is kept on branch `backup/web-0.1.12`). It starts instantly and stays responsive on big files.
 
-> Status: Release 1 scope is implemented and tested. It has not yet been tried by people outside the
-> project, and the release workflow has not run on GitHub. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> Status: native port in progress; see [docs/PROGRESS.md](docs/PROGRESS.md) for what is done.
 
 ## What it does
 
@@ -34,14 +34,7 @@ Deferred features are listed in SPEC §17.0.
 
 ## Try it
 
-```bash
-pnpm install
-pnpm dev                 # web build at http://localhost:5173
-pnpm cli info some.pdf   # the same services from the command line
-```
-
-Building the AppImage, the system packages it needs and the test tools are described in
-[docs/BUILDING.md](docs/BUILDING.md).
+See [docs/BUILDING.md](docs/BUILDING.md): `cmake -G Ninja -B build && ninja -C build && build/folio file.pdf`.
 
 ## Verifying a download
 

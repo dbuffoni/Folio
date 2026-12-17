@@ -1,200 +1,61 @@
-# Building and testing
+# Building Folio
 
-Reference platform: Ubuntu 22.04 or newer, x86_64.
+Ubuntu/Debian packages:
 
-## Toolchain
+    sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-svg-dev qt6-image-formats-plugins qt6-tools-dev libmupdf-dev \
+         libfreetype-dev libharfbuzz-dev libjpeg-dev libopenjp2-7-dev libjbig2dec0-dev libgumbo-dev libmujs-dev \
+         libgl1-mesa-dev libxkbcommon-dev libqt6sql6-sqlite qt6-wayland
+    # test oracles
+    sudo apt install qpdf poppler-utils mupdf-tools xvfb
+    # AppImage (packaging/build-appimage.sh downloads linuxdeploy, its Qt plugin and appimagetool from GitHub)
+    sudo apt install curl file patchelf desktop-file-utils libxcb-cursor0
 
-| Tool | Version | Used for |
-| --- | --- | --- |
-| Node.js | 22.13 or newer | everything in TypeScript (`node:sqlite` is used by tests) |
-| pnpm | 10 (pinned in `package.json`) | workspace |
-| Rust | stable, with clippy and rustfmt | desktop shell |
-| qpdf, poppler-utils, mupdf-tools, pdfcpu | any recent; pdfcpu 0.16.2 or newer (0.11 cannot read our choice fields) | test oracles |
+Build and test:
 
-```bash
-sudo apt install qpdf poppler-utils mupdf-tools
-# pdfcpu: download the release binary from github.com/pdfcpu/pdfcpu and put it on PATH
-pnpm install
-```
+    cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+    ninja -C build
+    ctest --test-dir build --output-on-failure      # offscreen, no display needed
+    xvfb-run -a build/folio some.pdf                # or just run build/folio
 
-## Web
+## Install from a build
 
-```bash
-pnpm dev      # development server
-pnpm build    # static site in apps/web/build
-```
+    cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+    ninja -C build && DESTDIR=/tmp/pkg cmake --install build        # or: cmake --install build --prefix ~/.local
 
-The PDF engine, its WASM file and the bundled fonts are copied into the build; nothing is loaded
-from another origin.
+This installs `bin/folio`, `share/applications/folio.desktop` (opens `application/pdf`, `Exec=folio %F`),
+`share/metainfo/io.github.dbuffoni.Folio.metainfo.xml`, the hicolor icons and the licence texts.
+Opening a PDF while Folio runs hands it to the running window (single instance; `--new-instance` opts out).
 
-## Desktop (AppImage)
+## AppImage
 
-```bash
-sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
-  libsecret-1-dev patchelf file
-pnpm appimage           # builds the web UI, then the Tauri bundle
-```
+    packaging/build-appimage.sh          # -> dist/Folio-<version>-x86_64.AppImage and .sha256
+    packaging/smoke.sh                   # launches it under xvfb-run
 
-The AppImage is written to `apps/desktop/src-tauri/target/release/bundle/appimage/`.
-Its desktop entry comes from `apps/desktop/src-tauri/folio.desktop`, which carries `X-AppImage-Version` so that AppImage managers
-(GearLever, AppImageLauncher) can show the version; `pnpm exec tsx tools/set-version.ts <version>` keeps it in step with the release.
-`pnpm tauri dev` starts the shell against the development server.
+The script builds Release in `build-release/`, installs into `build/AppDir`, and bundles Qt 6, its plugins (xcb,
+wayland, offscreen, imageformats, svg icon engine, QSQLITE) and all non-system libraries with linuxdeploy and
+linuxdeploy-plugin-qt, downloaded to `build/tools/` on first use (override with `FOLIO_TOOLS_DIR`). The copyright
+file of every bundled library goes to `usr/share/doc/folio/third-party/` inside the image. The build host decides the
+glibc baseline: build on the oldest distribution you want to support (CI uses Ubuntu 24.04).
 
-### Windows (NSIS installer)
+`smoke.sh` runs the hidden `folio --selftest <pdf>` mode (opens the file, renders page 1, saves and reopens a copy,
+checks the SVG/image/SQLite plugins and paints the main window; prints `SELFTEST OK`), then starts the GUI and checks
+that a second launch forwards its file to the first. Without FUSE (containers, most CI) both scripts use
+`APPIMAGE_EXTRACT_AND_RUN` / `--appimage-extract-and-run` automatically. Run the image yourself the same way:
 
-Needs Windows 10 or newer, Rust (MSVC toolchain), Node and pnpm. WebView2 is downloaded by the
-installer when missing.
+    ./dist/Folio-*.AppImage --appimage-extract-and-run some.pdf
 
-```bash
-pnpm --filter @folio/desktop bundle:windows
-```
+## Quality tests
 
-The installer is written to `apps/desktop/src-tauri/target/release/bundle/nsis/`. It is not
-signed: Windows SmartScreen shows "unknown publisher" and the user has to choose "Run anyway".
-
-### macOS (universal DMG)
-
-Needs macOS 12 or newer, Xcode command line tools and both Rust targets:
-
-```bash
-rustup target add aarch64-apple-darwin x86_64-apple-darwin
-pnpm --filter @folio/desktop bundle:macos
-```
-
-The disk image is written to
-`apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/`. The app is only
-ad-hoc signed and not notarised: after copying it to Applications, right-click it and choose
-Open once (or run `xattr -dr com.apple.quarantine /Applications/Folio.app`).
-
-Windows and macOS builds have no automated smoke test yet; CI compiles, runs the Rust tests and
-bundles them (`desktop-cross-platform` job).
-
-### Smoke test (Linux)
-
-```bash
-sudo apt install xvfb dbus-x11 gnome-keyring webkit2gtk-driver
-cargo install tauri-driver --locked
-pnpm appimage:smoke
-```
-
-It unpacks the AppImage (so it also works where FUSE is unavailable), starts it under Xvfb with a
-PDF as argument and checks start-up, the file association, scoped file access, an atomic save and a
-rotate-and-save flow through the real screens.
-
-Other distributions: `apps/desktop/scripts/smoke-distro.sh <image> <AppImage> <pdf>` (see Release).
-
-### Window placement check
-
-`node apps/desktop/scripts/window-sizes.mjs <outdir>` opens the built AppImage under Xvfb at 1366×768, 1920×1080,
-1280×720 and 1024×600, checks that the window and its status bar are inside the screen, and that a size the user
-chose is remembered and clamped on a smaller screen; it writes a screenshot per run.
-
-## Tests
-
-```bash
-pnpm lint && pnpm check          # ESLint, dependency rules, migrations, i18n lint, tsc, svelte-check
-pnpm coverage                    # unit + conformance with coverage thresholds
-pnpm test:interop && pnpm bench  # oracles, golden images, performance budgets
-pnpm --filter @folio/web exec playwright install --with-deps chromium firefox webkit
-pnpm test:e2e                    # builds the web app and runs the browser suites
-pnpm gate P9                     # everything, as the release gate
-```
-
-Fixtures are generated by code (`pnpm fixtures:build` writes them to `fixtures/generated` for
-inspection); none are committed. Third-party samples would be listed in `fixtures/manifest.json`
-and fetched with `pnpm fixtures:fetch`.
-
-### Continuous integration tiers
-
-`.github/workflows/ci.yml` starts with a `plan` job that picks how much to run:
-
-| Tier | When | Runs |
-|---|---|---|
-| Fast | every pull request | lint, type check, coverage (unit and conformance), interop, trace, licences, and the web e2e in Chromium |
-| Rust | a pull request that touches `apps/desktop/`, a workflow, `pnpm-lock.yaml` or `rust-toolchain.toml` | clippy and Rust tests on Linux (`rust-check`) beside the AppImage build and smoke test |
-| Heavy | push to `main`, pull requests from `release/*` branches, manual runs | everything above plus e2e in Firefox and WebKit (one job each), performance budgets, unit suites on Windows and macOS, installer builds for Windows and macOS |
-
-The `.deb` files apt downloads are cached per package set and ISO week (`.github/actions/apt-cache`): the Ubuntu mirror of the runners once delivered 51 MB at 33 kB/s and held a job for 25 minutes, so only the first run of the week pays for the download. Browsers are cached by Playwright version, and apt runs without prompts (`NEEDRESTART_MODE=a`) because a prompt once held a job for the full 30 minutes. Clippy runs only on Linux; Windows and macOS compile the code through the bundle and run `cargo test`.
-
-### Baselines
-
-- Engine golden images live in `tests/golden/baselines`. After an intended rendering change run
-  `pnpm test:golden:update` and review the PNG diff.
-- UI screenshots live next to `apps/web/tests/visual.spec.ts`. They depend on the fonts of the
-  machine that rendered them; update with `pnpm test:e2e --update-snapshots` on the reference
-  machine. CI does not compare them.
+`tests/gui/test_quality_layout.cpp` (screenshots at 800x600 / 1024x700 / 1360x860 / 1920x1080 into
+`$FOLIO_SHOTS_DIR`, toolbar overflow, keyboard focus, command text/tooltips/shortcut conflicts, button names) and
+`tests/gui/test_quality_perf.cpp` (600-page document: first paint, scroll/zoom/jump latency, RSS) run with the rest of
+`ctest`. On a slow or heavily shared machine scale the latency budgets with `FOLIO_PERF_SCALE=2`.
 
 ## Release
 
-`.github/workflows/release.yml` builds, tests and packages; it **never publishes**. Every path ends
-in a draft (`draft: true`, asserted again through the API after the upload); a person reads it and
-presses Publish. The "Assert the release is still a draft" step finds the release by tag name in the
-list of releases, prints what it read, and fails only if a release for the tag has `draft: false`.
+Tag `vX.Y.Z` (matching `project(Folio VERSION ...)` in CMakeLists.txt and the metainfo release entry). The
+`release.yml` workflow builds the AppImage, runs the smoke test, computes the sha256 and creates a draft GitHub
+release; publish it after a look. `ci.yml` does the same on every push without the release.
 
-### Procedure
-
-1. Merge everything into the release branch, bump the version (`pnpm exec tsx tools/set-version.ts 0.1.4`
-   writes `package.json` x4, `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`; `--check` fails when they
-   disagree and runs as a unit test), run `pnpm gate` locally. On a tag build the workflow runs the same
-   script with the tag name, so assets are named `Folio_<version>_...` after the tag (`v0.1.4-rc1` keeps
-   its suffix) and the `release` job fails if an installer name lacks the version.
-2. **Dry run**: tag a release candidate, `git tag v0.1.3-rc1 && git push origin v0.1.3-rc1`, or start
-   the workflow by hand (Actions > Release > Run workflow, any branch). Both run the distribution
-   smoke matrix (below). The tag creates a draft pre-release; the manual run only uploads the
-   `release-bundle` workflow artifact and creates no release. Check the run is green, download the
-   bundle, try the AppImage, then delete the draft pre-release and the rc tag.
-3. Tag the release (`git tag v0.1.3 && git push origin v0.1.3`). The jobs are:
-   `appimage` (build + smoke under Xvfb) and `windows`, `macos` (installers), then `release`
-   (CycloneDX SBOM, SBOM validation, `SHA256SUMS`, GPG signatures, draft release), then `verify`
-   (`sha256sum -c` and `gpg --verify` on the bundle as uploaded).
-4. Open the draft, read the generated notes, check the assets (AppImage, `.exe`, `.dmg`,
-   `SHA256SUMS`, `SHA256SUMS.asc`, `*.AppImage.asc`, `folio-release-key.asc`, `sbom.cdx.json`,
-   `THIRD-PARTY-NOTICES.md`), then publish.
-
-### Distribution smoke matrix
-
-`distro-smoke` runs only for tags matching `v*-rc*` and for manual runs. It runs
-`apps/desktop/scripts/smoke-distro.sh <image> <appimage> <pdf>`, which starts a container
-(docker or podman), installs Xvfb, D-Bus, qpdf and the WebKit driver with the distribution's package
-manager and runs the normal `smoke.mjs` scenario against the unpacked AppImage (no FUSE). Images:
-`fedora:42` (must pass), `archlinux:latest` (informational, in its own job nothing waits for: its only WebKit driver is for webkit2gtk 6.0 and cannot drive the 4.1 engine) and `ubuntu:20.04` (glibc 2.31, informational: the
-AppImage is built on Ubuntu 22.04 and probably needs a newer glibc, so a failure there is the answer
-to "what is the minimum glibc?", not a broken release). `FOLIO_SMOKE_NO_SANDBOX=1` (the default)
-turns off WebKit's own sandbox, which cannot start in an unprivileged container.
-
-### Secrets
-
-| Secret | Used for | If missing |
-|---|---|---|
-| `GPG_PRIVATE_KEY` | ASCII-armoured secret key (`gpg --armor --export-secret-keys <id>`) that signs the AppImage and `SHA256SUMS` | the signing step is skipped with a `::notice::` "Release is NOT signed"; `verify` prints a notice too |
-| `GPG_PASSPHRASE` | passphrase of that key | treated as empty |
-
-`GITHUB_TOKEN` is the only other credential. Jobs run with `contents: read`; only `release` has
-`contents: write`. Add the secrets under Settings > Secrets and variables > Actions. Put the public
-fingerprint into README.md ("Verifying a download") when the key is created.
-
-### SBOM and checksums
-
-`sbom.cdx.json` is made by `@cyclonedx/cdxgen` (version pinned in the workflow) and checked by
-`node tools/validate-sbom.mjs sbom.cdx.json pnpm-lock.yaml apps/web`: valid JSON, `bomFormat`
-CycloneDX, a `specVersion`, a non-empty `components` list, and every production package that
-`apps/web` reaches in `pnpm-lock.yaml` (workspace packages followed, dev dependencies ignored) is
-listed. `SHA256SUMS` covers every release file; `verify` runs `sha256sum -c` on it.
-
-### Unsigned installers
-
-- **Windows**: the NSIS installer is not code-signed. SmartScreen shows "Windows protected your PC" /
-  "unknown publisher"; choose More info > Run anyway.
-- **macOS**: the DMG is ad-hoc signed and not notarised. Gatekeeper refuses a double click; right-click
-  the app, choose Open, confirm (or `xattr -dr com.apple.quarantine /Applications/Folio.app`).
-- **Linux**: the AppImage carries a detached GPG signature when the secrets are set (README).
-
-### What was verified where
-
-Verified on the authoring machine: YAML of both workflows parses; `bash -n` on `smoke-distro.sh`;
-`tools/validate-sbom.mjs` rejects invalid JSON and an SBOM missing lockfile packages; action versions
-exist and declare `using: node24`. **Not run locally, first proof is the CI run of an rc tag**:
-`smoke-distro.sh` (no docker or podman on the machine; package names for Fedora, Arch and Ubuntu 20.04
-are best effort), the distribution matrix, GPG signing and verification, the validator against real
-cdxgen output, the draft-release steps, and the pinned runner images (`windows-2025`, `macos-15`).
-Expect to adjust package names or the SBOM name matching after the first rc run.
+MuPDF is AGPL-3.0; Qt 6 is LGPL-3.0; Folio itself is GPL-3.0-or-later (AGPL-3.0 code may be combined with GPL-3.0
+code; the combined work is distributed under the AGPL's terms for MuPDF's part). See THIRD-PARTY-NOTICES.md and docs/LICENSING.md.
