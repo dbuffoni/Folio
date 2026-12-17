@@ -571,6 +571,36 @@ QVector<Spec> fromClipboard(const QByteArray& data) {
     return out;
 }
 
+static void rdp(const QVector<QPointF>& p, int a, int b, double eps, QVector<bool>& keep) {
+    double dmax = 0; int idx = -1;
+    QPointF A = p[a], B = p[b]; QPointF ab = B - A; double l2 = ab.x() * ab.x() + ab.y() * ab.y();
+    for (int i = a + 1; i < b; ++i) {
+        double d;
+        if (l2 <= 0) d = std::hypot(p[i].x() - A.x(), p[i].y() - A.y());
+        else d = std::abs((p[i].x() - A.x()) * ab.y() - (p[i].y() - A.y()) * ab.x()) / std::sqrt(l2);
+        if (d > dmax) { dmax = d; idx = i; }
+    }
+    if (idx >= 0 && dmax > eps) { keep[idx] = true; rdp(p, a, idx, eps, keep); rdp(p, idx, b, eps, keep); }
+}
+QVector<QPointF> smoothStroke(const QVector<QPointF>& pts, double eps, int rounds) {
+    if (pts.size() < 3) return pts;
+    QVector<bool> keep(pts.size(), false);
+    keep[0] = keep[pts.size() - 1] = true;
+    rdp(pts, 0, int(pts.size()) - 1, eps, keep);
+    QVector<QPointF> v;
+    for (int i = 0; i < pts.size(); ++i) if (keep[i]) v << pts[i];
+    for (int r = 0; r < rounds && v.size() > 2; ++r) {
+        QVector<QPointF> n; n << v.first();
+        for (int i = 0; i + 1 < v.size(); ++i) {
+            QPointF a = v[i], b = v[i + 1];
+            n << a * 0.75 + b * 0.25 << a * 0.25 + b * 0.75;
+        }
+        n << v.last();
+        v = n;
+    }
+    return v;
+}
+
 QVector<QPolygonF> quadsFromRects(const QVector<QRectF>& rects) {
     QVector<QPolygonF> out;
     for (const QRectF& r : rects) out << QPolygonF({r.topLeft(), r.topRight(), r.bottomLeft(), r.bottomRight()});

@@ -88,6 +88,9 @@ int flatten(PdfDoc& d, const QList<int>& pages = {});
 /// Flattened copy of a PDF given as bytes (usable from a worker thread); empty result + `error` on failure.
 QByteArray flattenedCopy(const QByteArray& pdf, QString* error = nullptr);
 
+/// Simplify (Douglas-Peucker, `eps` points) then smooth (Chaikin) a freehand stroke; end points are kept.
+QVector<QPointF> smoothStroke(const QVector<QPointF>& pts, double eps = 0.4, int rounds = 2);
+
 /// Quads for a text selection (one rect per line fragment).
 QVector<QPolygonF> quadsFromRects(const QVector<QRectF>& rects);
 
