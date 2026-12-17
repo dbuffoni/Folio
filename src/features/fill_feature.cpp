@@ -45,7 +45,7 @@ public:
             for (const auto& f : c->form->allFields()) if (f.id == c->form->focusId()) { fill::clearField(*c->page->doc(), f); c->form->refreshNow(); return; }
             w.toast(QObject::tr("Click or Tab to a field first."));
         });
-        QAction* reset = cmd("fill.reset", tr("&Reset form"), "rotate-ccw", ks(Qt::Key_R), tr("Empty every field"), [&w](FillController* c) {
+        QAction* reset = cmd("fill.reset", tr("&Reset form"), "rotate-ccw", ks(Qt::Key_Z), tr("Empty every field"), [&w](FillController* c) {
             PdfDoc* d = c->page->doc();
             fill::resetForm(*d); c->form->refreshNow();
             w.toast(QObject::tr("Form reset."), [d] { d->undo(); });
@@ -107,7 +107,19 @@ public:
         tb->addSeparator();
         installProfileActions(w, tb);
         tb->addSeparator();
-        tb->addAction(clear); tb->addAction(reset); tb->addAction(flat); tb->addAction(imp); tb->addAction(exp);
+        auto* formBtn = new QToolButton;
+        formBtn->setText(QObject::tr("Form")); formBtn->setIcon(icons::get("form-input"));
+        formBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); formBtn->setPopupMode(QToolButton::InstantPopup);
+        formBtn->setToolTip(QObject::tr("Clear, reset, flatten, import and export the form")); formBtn->setAccessibleName(QObject::tr("Form"));
+        auto* formMenu = new QMenu(formBtn);
+        for (QAction* a : {clear, reset, flat, imp, exp}) formMenu->addAction(a);
+        formBtn->setMenu(formMenu);
+        tb->addWidget(formBtn);
+        // compact toolbar: secondary buttons show their icon only (the tooltip names them)
+        for (QAction* a : {hi, prev, next, ccheck, ccross, areas, w.action("sign.initials"), w.action("sign.date"), w.action("profile.edit")})
+            if (a) if (auto* b = qobject_cast<QToolButton*>(tb->widgetForAction(a))) b->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        for (const QString& id : {QString("sign.initials"), QString("sign.date")})
+            if (QAction* a = w.action(id)) for (auto* b : tb->findChildren<QToolButton*>()) if (b->defaultAction() == a) b->setToolButtonStyle(Qt::ToolButtonIconOnly);
 
         // ---- field authoring on the Edit toolbar (own group only) ----
         QToolBar* eb = w.toolbar(Mode::Edit);

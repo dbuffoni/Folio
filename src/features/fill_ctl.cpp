@@ -2,17 +2,24 @@
 #include "features/fill_ctl.h"
 #include "ui/settings.h"
 #include <QAction>
+#include <QTimer>
+#include <QCoreApplication>
 
 namespace folio::fillsign {
 
+static std::unique_ptr<sign::Db> g_db;
+static std::unique_ptr<profile::Store> g_store;
 sign::Db& db() {
-    static std::unique_ptr<sign::Db> d;
-    if (!d) d = std::make_unique<sign::Db>(settings::dataDir() + "/folio.db");
-    return *d;
+    if (!g_db) {
+        g_db = std::make_unique<sign::Db>(settings::dataDir() + "/folio.db");
+        // close the SQL connection before the application object (and the SQL driver machinery) goes away
+        qAddPostRoutine([] { g_store.reset(); g_db.reset(); });
+    }
+    return *g_db;
 }
 profile::Store& profiles() {
-    static profile::Store s(db());
-    return s;
+    if (!g_store) g_store = std::make_unique<profile::Store>(db());
+    return *g_store;
 }
 static std::optional<profile::Profile> g_profile;
 static bool g_profileValid = false;
@@ -31,6 +38,8 @@ FillController::FillController(DocumentPage* p, MainWindow* w) : QObject(p), pag
     author = new AuthorTool(p);
     place = new PlaceTool(p);
     for (Overlay* o : std::initializer_list<Overlay*>{form, cover, author, place}) v->addOverlay(o);
+    // Form fields must win over text selection and other generic overlays added by features installed after us.
+    QTimer::singleShot(0, p, [v, f = QPointer<FormOverlay>(form)] { if (f) { v->removeOverlay(f); v->addOverlay(f); } });
     p->addInspector("fill-props", author->panel());
     p->setData("fill", this);
     connect(p, &DocumentPage::modeChanged, this, [this](Mode m) {

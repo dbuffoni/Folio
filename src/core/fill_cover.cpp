@@ -73,6 +73,30 @@ qint64 addCoverText(PdfDoc& d, int page, const QRectF& rect, const QString& text
     return id;
 }
 
+QList<qint64> addCoverTexts(PdfDoc& d, const QList<CoverAdd>& items, const QString& label) {
+    QList<qint64> ids;
+    QList<int> pages;
+    d.edit(label, [&] {
+        for (const auto& it : items) {
+            QRectF box = growToText(it.rect, it.text, it.style.fontSize);
+            PdfDoc::PageRef pr(d, it.page);
+            guard(d.ctx(), [&] {
+                fz_context* ctx = d.ctx();
+                pdf_annot* a = pdf_create_annot(ctx, pr.pdfPage(), PDF_ANNOT_FREE_TEXT);
+                fz_try(ctx) {
+                    style(ctx, a, it.text, box, it.style);
+                    pdf_dict_puts_drop(ctx, pdf_annot_obj(ctx, a), "Subj", pdf_new_text_string(ctx, "FolioCover"));
+                    ids << pdf_to_num(ctx, pdf_annot_obj(ctx, a));
+                }
+                fz_always(ctx) pdf_drop_annot(ctx, a);
+                fz_catch(ctx) fz_rethrow(ctx);
+            });
+            if (!pages.contains(it.page)) pages << it.page;
+        }
+    }, pages);
+    return ids;
+}
+
 QVector<CoverItem> coverTexts(const PdfDoc& d, int page) {
     QVector<CoverItem> out;
     PdfDoc::PageRef pr(d, page);

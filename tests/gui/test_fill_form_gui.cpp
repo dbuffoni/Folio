@@ -15,6 +15,8 @@ class TestFillFormGui : public QObject {
     Q_OBJECT
     static QPoint vp(DocView* v, int page, const QPointF& pt) { return v->toViewport(page, pt).toPoint(); }
     static void click(DocView* v, int page, const QPointF& pt) { QTest::mouseClick(v->viewport(), Qt::LeftButton, {}, vp(v, page, pt)); }
+    static void pick(DocView* v, int i) { pickImpl(v, i); }
+    static void pickImpl(DocView* v, int i) { auto* m = v->viewport()->findChild<QMenu*>("fill-choice-menu"); QVERIFY2(m, "choice popup"); m->actions().at(i)->trigger(); m->close(); QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
     static double p95(QVector<double> v) { std::sort(v.begin(), v.end()); return v.isEmpty() ? 0 : v[int(v.size() * 0.95)]; }
     struct Ctx { std::unique_ptr<MainWindow> w; DocumentPage* p; FillController* c; DocView* v; };
     Ctx open(const QByteArray& pdf, const QString& name, Mode m = Mode::FillSign) {
@@ -103,12 +105,12 @@ private slots:
         click(x.v, r1.page, r1.rect.center());
         QVERIFY(byName(x.c, "size", 1).checked && !byName(x.c, "size", 0).checked);
         auto cmb = byName(x.c, "country");
-        QTimer::singleShot(250, [] { if (auto* m = qobject_cast<QMenu*>(QApplication::activePopupWidget())) { m->actions().at(1)->trigger(); m->close(); } });
         click(x.v, cmb.page, cmb.rect.center());
+        pick(x.v, 1);
         QCOMPARE(byName(x.c, "country").value, QString("France"));
         auto lst = byName(x.c, "colors");
-        QTimer::singleShot(250, [] { if (auto* m = qobject_cast<QMenu*>(QApplication::activePopupWidget())) { m->actions().at(2)->trigger(); m->close(); } });
         click(x.v, lst.page, lst.rect.center());
+        pick(x.v, 2);
         QCOMPARE(byName(x.c, "colors").values, QStringList{"Blue"});
         // push buttons are shown but do nothing
         auto go = byName(x.c, "go");
@@ -140,7 +142,7 @@ private slots:
         QVERIFY(ed);
         QPointF want = x.v->toViewport(f.page, f.rect.center());
         QVERIFY(QLineF(want, QPointF(ed->geometry().center())).length() < 3);
-        QVERIFY(ed->width() > ed->height());                              // field is horizontal on screen
+        QVERIFY(ed->height() > ed->width());                              // a horizontal field on a page rotated by 90 degrees is vertical on screen
         QTest::keyClick(ed, Qt::Key_Escape);
     }
     void typingLatencyHasNoDocumentWork_FR_FRM_01() {
@@ -153,7 +155,7 @@ private slots:
         QVector<double> t;
         for (int i = 0; i < 150; ++i) {
             QElapsedTimer tm; tm.start();
-            QTest::keyClick(ed, Qt::Key('a' + i % 26));
+            QTest::keyClick(ed, char('a' + i % 26));
             QCoreApplication::processEvents();
             t << tm.nsecsElapsed() / 1e6;
         }

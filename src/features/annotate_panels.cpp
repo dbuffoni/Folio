@@ -71,7 +71,7 @@ void applyColour(AnnotController* c, AnnotTool* t, const QColor& col) {
 
 // ================================================================ inspector
 QToolButton* InspectorPane::colourButton(const QString& tip) {
-    auto* b = new QToolButton; b->setAutoRaise(true); b->setToolTip(tip); b->setIconSize(QSize(18, 18)); return b;
+    auto* b = new QToolButton; b->setAutoRaise(true); b->setToolTip(tip); b->setAccessibleName(tip); b->setIconSize(QSize(18, 18)); return b;
 }
 
 InspectorPane::InspectorPane(AnnotController* c, AnnotTool* t, QWidget* parent) : QWidget(parent), m_c(c), m_t(t) {
@@ -457,7 +457,7 @@ MiniBar::MiniBar(AnnotController* c, AnnotTool* t) : QFrame(c->view()->viewport(
     setAutoFillBackground(true);
     auto* l = new QHBoxLayout(this); l->setContentsMargins(3, 3, 3, 3); l->setSpacing(2);
     auto add = [&](const QString& icon, const QString& tip, Type ty, const char* name) {
-        auto* b = new QToolButton; b->setAutoRaise(true); b->setIcon(icons::get(icon)); b->setToolTip(tip); b->setObjectName(name);
+        auto* b = new QToolButton; b->setAutoRaise(true); b->setIcon(icons::get(icon)); b->setToolTip(tip); b->setAccessibleName(tip); b->setObjectName(name);
         b->setAccessibleName(tip);
         connect(b, &QToolButton::clicked, this, [this, ty] {
             auto& st = StyleState::instance();
@@ -470,7 +470,7 @@ MiniBar::MiniBar(AnnotController* c, AnnotTool* t) : QFrame(c->view()->viewport(
     add("underline", tr("Underline"), Type::Underline, "mini-underline");
     add("strikethrough", tr("Strikethrough"), Type::StrikeOut, "mini-strike");
     add("waves", tr("Squiggly underline"), Type::Squiggly, "mini-squiggly");
-    auto* cm = new QToolButton; cm->setAutoRaise(true); cm->setIcon(icons::get("message-square")); cm->setToolTip(tr("Highlight and comment")); cm->setObjectName("mini-comment");
+    auto* cm = new QToolButton; cm->setAutoRaise(true); cm->setIcon(icons::get("message-square")); cm->setToolTip(tr("Highlight and comment")); cm->setAccessibleName(tr("Highlight and comment")); cm->setObjectName("mini-comment");
     connect(cm, &QToolButton::clicked, this, [this] {
         auto& st = StyleState::instance();
         QVector<Spec> made;

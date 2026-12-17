@@ -41,7 +41,7 @@ FormOverlay::FormOverlay(DocumentPage* p) : Overlay(p), m_page(p), m_view(p->vie
     auto* close = new QToolButton;
     close->setAutoRaise(true);
     close->setText(QString::fromUtf8("\u00D7"));
-    close->setToolTip(tr("Dismiss"));
+    close->setToolTip(tr("Dismiss")); close->setAccessibleName(tr("Dismiss"));
     lay->addWidget(m_bannerText, 1);
     lay->addWidget(m_bannerHi);
     lay->addWidget(close);
@@ -201,7 +201,7 @@ QStringList FormOverlay::suggestionsFor(const FormField& f) const {
     return out;
 }
 
-void FormOverlay::activate(const FormField& f0) {
+void FormOverlay::activate(const FormField& f0, bool click) {
     closeEditor(true);
     auto cur = fill::findField(*m_page->doc(), f0.id);
     FormField f = cur ? *cur : f0;
@@ -210,8 +210,8 @@ void FormOverlay::activate(const FormField& f0) {
     m_view->viewport()->update();
     if (!f.fillable()) return;
     switch (f.type) {
-    case FieldType::Checkbox: commitValue(f, f.checked ? "Off" : "On"); break;
-    case FieldType::Radio: if (!f.checked) commitValue(f, f.exportValue); break;
+    case FieldType::Checkbox: if (!click) break; commitValue(f, f.checked ? "Off" : "On"); break;
+    case FieldType::Radio: if (click && !f.checked) commitValue(f, f.exportValue); break;
     case FieldType::Combo:
         if (f.editable) goto editText;
         openChoice(f); break;
@@ -295,25 +295,25 @@ void FormOverlay::closeEditor(bool commit) {
 }
 
 void FormOverlay::openChoice(const FormField& f) {
-    QMenu menu;
-    QList<QAction*> acts;
+    if (f.options.isEmpty()) return;
+    // Non-blocking popup: choosing an entry commits it (no nested event loop on the GUI thread).
+    auto* menu = new QMenu(m_view->viewport());
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->setObjectName("fill-choice-menu");
     for (const auto& o : f.options) {
-        QAction* a = menu.addAction(o.label.isEmpty() ? o.value : o.label);
-        a->setData(o.value);
+        QAction* a = menu->addAction(o.label.isEmpty() ? o.value : o.label);
         a->setCheckable(true);
         a->setChecked(f.values.contains(o.value) || f.value == o.value);
-        acts << a;
+        connect(a, &QAction::triggered, this, [this, f, v = o.value] {
+            if (f.type == FieldType::List && f.multiSelect) {
+                QStringList vals = f.values;
+                if (vals.contains(v)) vals.removeAll(v); else vals << v;
+                commitValue(f, vals.join('\t'));
+            } else commitValue(f, v);
+        });
     }
-    if (acts.isEmpty()) return;
     QRectF r = m_view->toViewport(f.page, f.rect);
-    QAction* picked = menu.exec(m_view->viewport()->mapToGlobal(QPoint(int(r.left()), int(r.bottom()))));
-    if (!picked) return;
-    QString v = picked->data().toString();
-    if (f.type == FieldType::List && f.multiSelect) {
-        QStringList vals = f.values;
-        if (vals.contains(v)) vals.removeAll(v); else vals << v;
-        commitValue(f, vals.join('\t'));
-    } else commitValue(f, v);
+    menu->popup(m_view->viewport()->mapToGlobal(QPoint(int(r.left()), int(r.bottom()))));
 }
 
 void FormOverlay::focusStop(int dir) {
@@ -327,7 +327,7 @@ void FormOverlay::focusStop(int dir) {
         if (cur >= 0) break;
     }
     int n = fill::nextStop(int(stops.size()), cur, dir);
-    activate(stops[n]);
+    activate(stops[n], false);
 }
 
 bool FormOverlay::keyPress(DocView&, QKeyEvent* e) {

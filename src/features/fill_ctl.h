@@ -50,7 +50,7 @@ public:
     std::optional<fill::FormField> fieldAt(int page, const QPointF& pt) const;
     bool hasEditor() const { return m_line || m_multi; }
     /// Start editing/activating a field (Tab navigation, click).
-    void activate(const fill::FormField& f);
+    void activate(const fill::FormField& f, bool click = true);
     void focusStop(int direction);                       // Tab = +1, Shift+Tab = -1
     void closeEditor(bool commit);
     qint64 focusId() const { return m_focusId; }

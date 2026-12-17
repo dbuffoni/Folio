@@ -19,6 +19,10 @@ QRectF growToText(const QRectF& rect, const QString& text, double fontSize);
 /// Add the text as a FreeText annotation (one undo step). Returns the annotation's object number.
 qint64 addCoverText(PdfDoc& d, int page, const QRectF& rect, const QString& text, const CoverStyle& style);
 
+struct CoverAdd { int page = 0; QRectF rect; QString text; CoverStyle style; };
+/// Several cover texts as ONE undo step (auto-fill of flat forms).
+QList<qint64> addCoverTexts(PdfDoc& d, const QList<CoverAdd>& items, const QString& label);
+
 struct CoverItem { qint64 id = 0; QRectF rect; QString text; };
 QVector<CoverItem> coverTexts(const PdfDoc& d, int page);
 /// Update text / rect of an existing cover text annotation (one undo step).
