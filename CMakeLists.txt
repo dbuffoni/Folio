@@ -62,4 +62,10 @@ foreach(t ${TEST_SRC})
   set_tests_properties(${tn} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;FOLIO_DATA_DIR=${CMAKE_BINARY_DIR}/testdata" TIMEOUT 300)
 endforeach()
 
-install(TARGETS folio RUNTIME DESTINATION bin)
+# ---- install (cmake --install --prefix <dir>): binary, desktop entry, AppStream metadata, hicolor icons, licences
+include(GNUInstallDirs)
+install(TARGETS folio RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES packaging/folio.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES packaging/io.github.dbuffoni.Folio.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+install(DIRECTORY packaging/icons/hicolor/ DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor)
+install(FILES LICENSE THIRD-PARTY-NOTICES.md docs/LICENSING.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
