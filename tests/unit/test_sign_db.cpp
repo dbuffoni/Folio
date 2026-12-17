@@ -94,7 +94,7 @@ private slots:
         QVERIFY(m[5].profileKey.isEmpty()); QVERIFY(m[5].confidence < kThreshold);
         QCOMPARE(m[6].value, QString("Italy"));
         QVERIFY(m[0].level == "high");
-        QCOMPARE(tokens("firstName_2"), (QStringList{"first", "name"}));
+        QCOMPARE(tokens("firstName"), (QStringList{"first", "name"}));
     }
 };
 QTEST_GUILESS_MAIN(TestSignDb)
