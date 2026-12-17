@@ -5,6 +5,7 @@
 class QGridLayout;
 class QListWidget;
 class QLineEdit;
+class QLabel;
 
 namespace folio {
 class HomeWidget : public QWidget {
@@ -19,10 +20,12 @@ signals:
 protected:
     void dragEnterEvent(QDragEnterEvent*) override;
     void dropEvent(QDropEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
 private:
     QGridLayout* m_tiles;
     QListWidget* m_recent;
     QLineEdit* m_filter;
+    QLabel* m_empty = nullptr;
     int m_tileCount = 0;
 };
 }

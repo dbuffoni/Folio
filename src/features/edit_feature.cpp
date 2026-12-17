@@ -100,7 +100,6 @@ public:
         m_group->setExclusive(false);
         auto onbar = [tb](QAction* a) {
             tb->addAction(a);
-            if (auto* b = qobject_cast<QToolButton*>(tb->widgetForAction(a))) b->setToolButtonStyle(Qt::ToolButtonIconOnly);
         };
         auto mk = [&](Kind k, const QString& id, const QString& text, const QString& icon, Qt::Key key, const QString& tip) {
             QAction* a = w.addCommand("edit." + id, text, icon, QKeySequence(Qt::ALT | Qt::SHIFT | key), tools);

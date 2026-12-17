@@ -9,6 +9,7 @@
 
 namespace folio {
 class MainWindow;
+class Sidebar;
 
 enum class Mode { View, Organise, Annotate, FillSign, Edit };
 
@@ -61,7 +62,7 @@ private:
     QSplitter* m_split;
     QStackedWidget* m_canvas;
     QMap<Mode, QWidget*> m_modeCanvas;
-    QTabWidget* m_sidebar;
+    Sidebar* m_sidebar;
     QStackedWidget* m_inspector;
     QMap<QString, QWidget*> m_sideTabs, m_insp;
     QMap<QString, QObject*> m_data;

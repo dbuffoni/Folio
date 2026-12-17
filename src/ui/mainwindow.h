@@ -68,6 +68,8 @@ protected:
     void closeEvent(QCloseEvent*) override;
     void dragEnterEvent(QDragEnterEvent*) override;
     void dropEvent(QDropEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
+    void showEvent(QShowEvent*) override;
 
 private:
     void onTabChanged(int index);
@@ -77,6 +79,7 @@ private:
     void buildMenus();
     void buildStatusBar();
     void updateStatus();
+    void updateToolbarLabels();
 
     QTabBar* m_tabs;
     QStackedWidget* m_stack;
@@ -93,6 +96,7 @@ private:
     QLabel* m_pageLabel = nullptr;
     QComboBox* m_zoomBox = nullptr;
     QLabel* m_statusInfo = nullptr;
+    QList<QWidget*> m_statusTools;
     QMetaObject::Connection m_viewConn[3];
 };
 } // namespace folio

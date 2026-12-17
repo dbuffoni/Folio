@@ -24,6 +24,7 @@ public:
         else if (mode == QIcon::Selected) c = pal.color(QPalette::Active, QPalette::HighlightedText);
         QString svg = m_svg;
         svg.replace(QStringLiteral("currentColor"), c.name());
+        svg.replace(QStringLiteral("stroke-width=\"2\""), QStringLiteral("stroke-width=\"1.75\""));   // lighter strokes read as modern at 18 px
         QSvgRenderer rd(svg.toUtf8());
         rd.render(p, QRectF(r));
     }

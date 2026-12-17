@@ -42,6 +42,7 @@ public:
         auto* spacer = new QWidget; spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         w.modeBar()->addWidget(spacer);
         w.modeBar()->addAction(save);
+        save->setToolTip(QObject::tr("Save (%1)").arg(QKeySequence(QKeySequence::Save).toString(QKeySequence::NativeText)));
 
         QMenu* edit = w.menu("edit");
         auto* undo = w.addCommand("edit.undo", QObject::tr("&Undo"), "undo-2", QKeySequence::Undo, edit);
@@ -62,6 +63,7 @@ public:
             QObject::connect(p->doc(), &PdfDoc::changed, &w, refresh);
             refresh();
         });
+        for (QAction* a : {undo, redo}) { a->setProperty("iconOnly", true); w.modeBar()->insertAction(save, a); }
         edit->addSeparator();
         QObject::connect(&w, &MainWindow::currentChanged, &w, [save](DocumentPage*) { Q_UNUSED(save) });
     }

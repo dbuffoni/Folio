@@ -45,7 +45,17 @@ public:
     void paint(QPainter* p, const QStyleOptionViewItem& opt, const QModelIndex& idx) const override {
         const bool sel = opt.state & QStyle::State_Selected;
         p->save();
-        if (sel) p->fillRect(opt.rect.adjusted(2, 2, -2, -2), opt.palette.color(QPalette::Highlight));
+        p->setRenderHint(QPainter::Antialiasing);
+        if (sel) {
+            QColor hl = opt.palette.color(QPalette::Highlight), soft = hl; soft.setAlpha(45);
+            p->setBrush(soft); p->setPen(QPen(hl, 2));
+            p->drawRoundedRect(QRectF(opt.rect).adjusted(5, 3, -5, -3), 8, 8);
+        } else if (opt.state & QStyle::State_MouseOver) {
+            QColor h = opt.palette.color(QPalette::WindowText); h.setAlpha(14);
+            p->setBrush(h); p->setPen(Qt::NoPen);
+            p->drawRoundedRect(QRectF(opt.rect).adjusted(5, 3, -5, -3), 8, 8);
+        }
+        p->setBrush(Qt::NoBrush);
         QRect box(opt.rect.center().x() - kThumbW / 2, opt.rect.top() + 8, kThumbW, kThumbH);
         const QPixmap* pm = m_p->pixmapFor(idx.row());
         if (pm && !pm->isNull()) {
@@ -61,7 +71,8 @@ public:
             p->fillRect(r, opt.palette.color(QPalette::Base));
             p->setPen(opt.palette.color(QPalette::Mid)); p->drawRect(r.adjusted(0, 0, -1, -1));
         }
-        p->setPen(sel ? opt.palette.color(QPalette::HighlightedText) : opt.palette.color(QPalette::Text));
+        p->setPen(sel ? opt.palette.color(QPalette::Highlight) : opt.palette.color(QPalette::PlaceholderText));
+        QFont nf = opt.font; nf.setBold(sel); p->setFont(nf);
         p->drawText(QRect(opt.rect.left(), box.bottom() + 4, opt.rect.width(), 22), Qt::AlignCenter, QString::number(idx.row() + 1));
         p->restore();
     }
@@ -248,7 +259,7 @@ public:
         QTextDocument d; setup(d, opt, i);
         p->save(); p->setClipRect(opt.rect); p->translate(opt.rect.left() + 4, opt.rect.top() + 3);
         QAbstractTextDocumentLayout::PaintContext ctx;
-        ctx.palette.setColor(QPalette::Text, (opt.state & QStyle::State_Selected) ? opt.palette.color(QPalette::HighlightedText) : opt.palette.color(QPalette::Text));
+        ctx.palette.setColor(QPalette::Text, opt.palette.color(QPalette::Text));
         d.documentLayout()->draw(p, ctx);
         p->restore();
     }
@@ -333,9 +344,9 @@ public:
     const char* id() const override { return "view-sidebar"; }
     void documentOpened(DocumentPage& p) override {
         auto* thumbs = new ThumbnailPanel(&p);
-        p.addSidebarTab("thumbs", thumbs, icons::get("layout-grid"), QObject::tr("Page thumbnails"));
+        p.addSidebarTab("thumbs", thumbs, icons::get("files"), QObject::tr("Page thumbnails"));
         auto* outline = new OutlinePanel(&p);
-        p.addSidebarTab("outline", outline, icons::get("list"), QObject::tr("Bookmarks"));
+        p.addSidebarTab("outline", outline, icons::get("list-tree"), QObject::tr("Outline"));
         auto* results = new SearchResultsPanel;
         p.addSidebarTab("search", results, icons::get("search"), QObject::tr("Search results"));
         p.showSidebarTab("thumbs");
