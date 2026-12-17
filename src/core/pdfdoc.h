@@ -37,6 +37,7 @@ struct RenderOptions {
     QRect devRect;                    // if not null: exact device-pixel rectangle at `scale` (overrides clip)
     bool annotations = true;
     bool invert = false;              // reading mode helper (post-process)
+    int tone = 0;                     // reading tone applied after render: 0 none, 1 sepia, 2 high contrast (core/view_reading.h)
 };
 struct SaveOptions { bool incremental = false; bool compress = true; bool garbage = true; bool linearize = false; QString userPassword, ownerPassword; };
 
@@ -104,6 +105,7 @@ public:
     QByteArray toBytes(const SaveOptions& o = {}, QString* error = nullptr);
     void markSaved(const QString& newPath);
     bool authenticate(const QString& password);
+    QString password() const { return m_password; }   // in-memory only; lets workers open a private copy
 
     // ---- raw access for feature code (GUI thread only) ----
     fz_context* ctx() const { return m_ctx; }

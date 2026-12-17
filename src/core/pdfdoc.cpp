@@ -1,4 +1,5 @@
 #include "core/pdfdoc.h"
+#include "core/view_reading.h"
 #include <QFile>
 #include <QFileInfo>
 #include <QMutexLocker>
@@ -257,6 +258,7 @@ QImage PdfDoc::render(int page, const RenderOptions& o) const {
         img = QImage(w, h, QImage::Format_RGB32);
         const unsigned char* s = fz_pixmap_samples(c, pix);
         for (int y = 0; y < h; ++y) memcpy(img.scanLine(y), s + size_t(y) * st, size_t(w) * 4);
+        if (o.tone) view::applyTone(img, o.tone);
     }
     fz_always(c) { fz_drop_pixmap(c, pix); fz_drop_display_list(c, dl); }
     fz_catch(c) { failed = 1; fz_strlcpy(msg, fz_caught_message(c), sizeof msg); }
