@@ -13,7 +13,7 @@ namespace folio::annot {
 
 StyleState& StyleState::instance() { static StyleState s; return s; }
 
-QVector<QColor> palette() {
+QVector<QColor> markupPalette() {
     return {QColor(255, 213, 74), QColor(124, 222, 132), QColor(120, 190, 255), QColor(255, 143, 196), QColor(255, 170, 80), QColor(190, 150, 255)};
 }
 QString author() {
@@ -185,11 +185,11 @@ void AnnotController::copySelected() {
     QApplication::clipboard()->setMimeData(md);
 }
 void AnnotController::cutSelected() { copySelected(); deleteSelected(); }
-bool AnnotController::canPaste() const { return QApplication::clipboard()->mimeData()->hasFormat(kClipboardMime); }
+bool AnnotController::canPaste() const { const QMimeData* md = QApplication::clipboard()->mimeData(); return md && md->hasFormat(kClipboardMime); }
 
 bool AnnotController::paste() {
     const QMimeData* md = QApplication::clipboard()->mimeData();
-    if (!md->hasFormat(kClipboardMime)) return false;
+    if (!md || !md->hasFormat(kClipboardMime)) return false;
     QVector<Spec> l = fromClipboard(md->data(kClipboardMime));
     if (l.isEmpty()) return false;
     int pg = std::clamp(m_view->currentPage(), 0, m_doc->pageCount() - 1);

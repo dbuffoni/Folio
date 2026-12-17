@@ -273,7 +273,6 @@ bool AnnotTool::mouseMove(DocView& v, const PageHit& h, QMouseEvent* e) {
 }
 
 bool AnnotTool::mouseRelease(DocView& v, const PageHit& h, QMouseEvent* e) {
-    Q_UNUSED(h)
     if (!m_active) return false;
     const State st = m_state;
     const double sc = v.pageScale();
@@ -312,7 +311,12 @@ bool AnnotTool::mouseRelease(DocView& v, const PageHit& h, QMouseEvent* e) {
         m_c->setSelection(sel);
         return true;
     }
-    case State::Shape: finishShape(m_shift); return true;
+    case State::Shape: {
+        m_shift = e->modifiers() & Qt::ShiftModifier;
+        if (h.valid() && h.page == m_page && (m_kind == Tool::Rect || m_kind == Tool::Ellipse || m_kind == Tool::Line || m_kind == Tool::Arrow))
+            m_cur = constrained(m_start, clampToPage(m_page, h.pt), m_shift);
+        finishShape(m_shift); return true;
+    }
     case State::Stroke: finishStroke(); return true;
     case State::Poly: return true;                     // vertices are added on press
     default: return false;

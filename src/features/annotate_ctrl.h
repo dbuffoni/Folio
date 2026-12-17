@@ -35,7 +35,7 @@ public:
 signals:
     void changed();
 };
-QVector<QColor> palette();                          // the 6 colours of FR-ANN-01
+QVector<QColor> markupPalette();                          // the 6 colours of FR-ANN-01
 QString author();                                   // settings key "author", default OS user
 
 class AnnotController : public QObject {
