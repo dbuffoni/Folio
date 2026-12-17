@@ -107,6 +107,7 @@ public:
         QObject::connect(list, &QAction::triggered, &w, [&w] { if (auto* p = w.current()) { p->setSidebarVisible(true); p->showSidebarTab("annotations"); } });
         tb->addSeparator();
         tb->addAction(w.action("annotate.flatten"));
+        if (auto* fb = qobject_cast<QToolButton*>(tb->widgetForAction(w.action("annotate.flatten")))) fb->setToolButtonStyle(Qt::ToolButtonIconOnly);
         QObject::connect(&w, &MainWindow::currentChanged, &w, [this](DocumentPage*) { syncActions(); });
     }
 

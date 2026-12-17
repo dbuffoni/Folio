@@ -317,7 +317,7 @@ AnnotListPane::AnnotListPane(AnnotController* c, QWidget* parent) : QWidget(pare
     m_author = new QComboBox; m_author->setObjectName("annot-filter-author"); m_author->setToolTip(tr("Filter by author"));
     m_author->addItem(tr("All authors"), QString());
     m_page = new QSpinBox; m_page->setObjectName("annot-filter-page"); m_page->setToolTip(tr("Filter by page"));
-    m_page->setRange(0, std::max(1, c->doc()->pageCount())); m_page->setSpecialValueText(tr("All pages"));
+    m_page->setRange(0, std::max(1, c->doc()->pageCount())); m_page->setSpecialValueText(tr("Any"));
     fr->addWidget(m_type, 1); fr->addWidget(m_author, 1); fr->addWidget(m_page);
     l->addLayout(fr);
     m_tree = new QTreeWidget; m_tree->setObjectName("annot-tree");
