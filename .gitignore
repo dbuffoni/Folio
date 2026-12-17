@@ -1,37 +1,4 @@
-node_modules/
-dist/
-build/
-.svelte-kit/
-coverage/
-target/
-*.tsbuildinfo
-.DS_Store
-fixtures/generated/
-fixtures/fetched/
-tests/**/__diff__/
-test-results/
-playwright-report/
-.claude/state/
-.claude/settings.local.json
-apps/desktop/src-tauri/gen/
-*.AppImage
-.env
-
-# Editors and OS
-.idea/
-.vscode/
-*.swp
-Thumbs.db
-
-# Logs and local environment
-*.log
-.env.*
-!.env.example
-
-# Playwright
-blob-report/
-apps/web/playwright/.cache/
-
-# Local test files (not committed)
-test_assets/
-static/brand/
+build*/
+.cache/
+*.folio-tmp
+compile_commands.json
