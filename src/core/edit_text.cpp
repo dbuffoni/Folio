@@ -258,7 +258,7 @@ void addFreeText(PdfDoc& d, int page, const QRectF& rect, const QString& text, d
             pdf_page* pp = pr.pdfPage();
             pdf_annot* a = pdf_create_annot(ctx, pp, PDF_ANNOT_FREE_TEXT);
             fz_try(ctx) {
-                QRectF u = d.pageToPdf(page).mapRect(rect).normalized();
+                QRectF u = rect.normalized();   // annotation API works in page space
                 pdf_set_annot_rect(ctx, a, fz_make_rect(float(u.left()), float(u.top()), float(u.right()), float(u.bottom())));
                 float col[3] = {float(c.redF()), float(c.greenF()), float(c.blueF())};
                 pdf_set_annot_default_appearance(ctx, a, "Helv", float(size), 3, col);

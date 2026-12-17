@@ -1,4 +1,5 @@
 #include "core/edit_outline.h"
+#include <QDebug>
 #include <functional>
 
 namespace folio::edit {
@@ -13,10 +14,9 @@ static int pageOfDest(fz_context* c, pdf_document* doc, pdf_obj* dest, QPointF* 
     if (!pdf_is_array(c, dest)) return -1;
     pdf_obj* pg = pdf_array_get(c, dest, 0);
     int idx = -1;
-    if (pdf_is_int(c, pg)) idx = pdf_to_int(c, pg);
-    else if (pdf_is_dict(c, pg)) {
+    if (pdf_is_dict(c, pg)) {
         idx = pdf_lookup_page_number(c, doc, pg);
-        if (idx < 0 || idx >= pdf_count_pages(c, doc)) idx = -1;
+        if (idx < 0 || idx >= pdf_count_pages(c, doc) || pdf_to_num(c, pdf_lookup_page_obj(c, doc, idx)) != pdf_to_num(c, pg)) idx = -1;
     }
     if (pos && idx >= 0 && pdf_name_eq(c, pdf_array_get(c, dest, 1), PDF_NAME(XYZ))) *pos = QPointF(pdf_to_real(c, pdf_array_get(c, dest, 2)), pdf_to_real(c, pdf_array_get(c, dest, 3)));
     return idx;
@@ -134,6 +134,7 @@ void saveOutline(PdfDoc& d, const QVector<BNode>& tree, const QString& label) {
             if (!outlines || !pdf_is_dict(c, outlines)) {
                 created = pdf_add_new_dict(c, d.pdf(), 4);
                 pdf_dict_put(c, created, PDF_NAME(Type), PDF_NAME(Outlines));
+                rootDict = pdf_dict_get(c, pdf_trailer(c, d.pdf()), PDF_NAME(Root));   // the trailer may have moved when objects were added
                 pdf_dict_put(c, rootDict, PDF_NAME(Outlines), created);
                 outlines = pdf_dict_get(c, rootDict, PDF_NAME(Outlines));
             }

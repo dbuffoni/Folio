@@ -1,5 +1,8 @@
 #include "core/sec_ops.h"
+#include <QBuffer>
 #include <QDateTime>
+#include <QImage>
+#include <QDebug>
 #include <QSet>
 #include <cmath>
 #include "core/edit_content.h"
@@ -11,16 +14,26 @@ static pdf_obj* infoDict(fz_context* c, PdfDoc& d, bool create) {
     pdf_obj* tr = pdf_trailer(c, d.pdf());
     pdf_obj* info = pdf_dict_get(c, tr, PDF_NAME(Info));
     if (!info && create) {
-        pdf_obj* n = pdf_add_new_dict(c, d.pdf(), 8);
-        pdf_dict_put_drop(c, tr, PDF_NAME(Info), n);
-        info = pdf_dict_get(c, tr, PDF_NAME(Info));
+        pdf_obj* n = pdf_new_dict(c, d.pdf(), 8);
+        pdf_obj* ref = nullptr;
+        fz_try(c) { ref = pdf_add_object(c, d.pdf(), n); pdf_dict_put(c, pdf_trailer(c, d.pdf()), PDF_NAME(Info), ref); }
+        fz_always(c) { pdf_drop_obj(c, n); pdf_drop_obj(c, ref); }
+        fz_catch(c) fz_rethrow(c);
+        info = pdf_dict_get(c, pdf_trailer(c, d.pdf()), PDF_NAME(Info));
     }
     return info;
 }
 
 Metadata readMetadata(PdfDoc& d) {
-    folio::DocInfo i = d.info();
-    return {i.title, i.author, i.subject, i.keywords, i.creator, i.producer};
+    Metadata m;
+    fz_context* c = d.ctx();
+    guard(c, [&] {
+        pdf_obj* info = infoDict(c, d, false);
+        if (!info) return;
+        auto get = [&](const char* k) { return QString::fromUtf8(pdf_to_text_string(c, pdf_dict_gets(c, info, k))); };
+        m = {get("Title"), get("Author"), get("Subject"), get("Keywords"), get("Creator"), get("Producer")};
+    });
+    return m;
 }
 
 void setMetadata(PdfDoc& d, const Metadata& m) {
@@ -174,10 +187,8 @@ void addRedactMark(PdfDoc& d, int page, const QRectF& r) {
             pdf_page* pp = pr.pdfPage();
             pdf_annot* a = pdf_create_annot(c, pp, PDF_ANNOT_REDACT);
             fz_try(c) {
-                QRectF u = d.pageToPdf(page).mapRect(r).normalized();
+                QRectF u = r.normalized();   // annotation API works in page space
                 pdf_set_annot_rect(c, a, fz_make_rect(float(u.left()), float(u.top()), float(u.right()), float(u.bottom())));
-                float black[3] = {0, 0, 0};
-                pdf_set_annot_interior_color(c, a, 3, black);
                 pdf_update_annot(c, a);
             }
             fz_always(c) pdf_drop_annot(c, a);
@@ -233,9 +244,9 @@ static void rasterisePage(PdfDoc& d, int page, const QList<QRectF>& marks, int d
                 }
             }
             pw = fz_pixmap_width(c, pix); ph = fz_pixmap_height(c, pix);
-            buf = fz_new_buffer_from_pixmap_as_jpeg(c, pix, fz_default_color_params, 90);
-            unsigned char* p = nullptr; size_t n = fz_buffer_storage(c, buf, &p);
-            jpeg = QByteArray(reinterpret_cast<const char*>(p), qsizetype(n));
+            QImage qi(fz_pixmap_samples(c, pix), pw, ph, int(fz_pixmap_stride(c, pix)), QImage::Format_RGB888);
+            QBuffer qb(&jpeg); qb.open(QIODevice::WriteOnly);
+            qi.save(&qb, "JPEG", 90);
         }
         fz_always(c) { fz_drop_device(c, dev); fz_drop_buffer(c, buf); fz_drop_pixmap(c, pix); }
         fz_catch(c) fz_rethrow(c);
