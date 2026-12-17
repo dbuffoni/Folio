@@ -67,6 +67,8 @@ public:
     void setFitMode(FitMode m);
     void setLayout(Layout l);
     void setInvert(bool on);
+    int readingTone() const { return m_tone; }              // 0 none, 1 sepia, 2 high contrast (core/view_reading.h)
+    void setReadingTone(int tone);
     void zoomBy(double factor, const QPointF* anchorViewport = nullptr);
     double zoomPercent() const { return m_zoom * 100.0 * 72.0 / 96.0; }   // 100% = 96 dpi like other viewers
 
@@ -132,6 +134,7 @@ private:
     void requestVisibleTiles();
     void requestTile(int page, int tx, int ty, int scaleKey, int priority);
     void requestPreview(int page, int priority);
+    void resetTiles();
     qint64 tileKey(int page, int tx, int ty, int scaleKey) const;
     double effectiveFit(FitMode m) const;
     bool dispatch(QMouseEvent* e, int kind);
@@ -141,6 +144,8 @@ private:
     FitMode m_fit = FitMode::Width;
     Layout m_layout = Layout::Continuous;
     bool m_invert = false;
+    int m_tone = 0;
+    bool m_navigating = false;                             // goToPage in progress: keep the requested page current
     int m_current = 0;
     QVector<QRectF> m_rects;                               // content coords
     QSizeF m_content;

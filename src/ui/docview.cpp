@@ -23,15 +23,15 @@ int keyPage(qint64 k) { return int(k >> 38); }
 class TileJob : public QRunnable {
 public:
     TileJob(QPointer<DocView> v, PdfDoc* d, quint64 gen, std::shared_ptr<std::atomic<quint64>> want, int page, qint64 key,
-            double scale, QRect dev, bool inv, bool preview)
-        : m_v(v), m_d(d), m_gen(gen), m_want(want), m_page(page), m_key(key), m_scale(scale), m_dev(dev), m_inv(inv), m_preview(preview) { setAutoDelete(true); }
+            double scale, QRect dev, bool inv, bool preview, int tone = 0)
+        : m_v(v), m_d(d), m_gen(gen), m_want(want), m_page(page), m_key(key), m_scale(scale), m_dev(dev), m_inv(inv), m_preview(preview), m_tone(tone) { setAutoDelete(true); }
     void run() override {
         QImage img;
         if (m_want->load() == m_gen) {
             try {
-                RenderOptions o; o.scale = m_scale; o.devRect = m_dev; o.invert = m_inv;
-                if (m_preview) img = m_d->thumbnail(m_page, int(m_scale));
-                else img = m_d->render(m_page, o);
+                RenderOptions o; o.scale = m_scale; o.devRect = m_dev; o.invert = m_inv; o.tone = m_tone;
+                if (m_preview) { const QSizeF ps = m_d->pageSize(m_page); o.scale = m_scale / std::max(ps.width(), ps.height()); o.devRect = QRect(); }   // low-res placeholder in the same reading mode
+                img = m_d->render(m_page, o);
             } catch (const std::exception&) { img = QImage(); }
         }
         QPointer<DocView> v = m_v;
@@ -40,7 +40,7 @@ public:
     }
 private:
     QPointer<DocView> m_v; PdfDoc* m_d; quint64 m_gen; std::shared_ptr<std::atomic<quint64>> m_want;
-    int m_page; qint64 m_key; double m_scale; QRect m_dev; bool m_inv, m_preview;
+    int m_page; qint64 m_key; double m_scale; QRect m_dev; bool m_inv, m_preview; int m_tone;
 };
 
 // ---------------------------------------------------------------- view
@@ -193,7 +193,7 @@ QPointF DocView::toViewport(int page, const QPointF& pt) const { return pageRect
 QRectF DocView::toViewport(int page, const QRectF& r) const { return QRectF(toViewport(page, r.topLeft()), r.size() * m_zoom); }
 
 void DocView::updateCurrentPage() {
-    if (m_rects.isEmpty()) return;
+    if (m_rects.isEmpty() || m_navigating) return;
     PageHit h = hitTest(QPoint(viewport()->width() / 2, viewport()->height() / 3), true);
     if (h.page >= 0 && h.page != m_current) { m_current = h.page; emit currentPageChanged(m_current); }
 }
@@ -213,7 +213,9 @@ void DocView::setZoom(double z) {
 }
 void DocView::setFitMode(FitMode m) { m_fit = m; perf::LatencyMeter::instance().begin("zoom"); relayout(); emit zoomChanged(m_zoom); }
 void DocView::setLayout(Layout l) { if (l == m_layout) return; m_layout = l; relayout(); goToPage(m_current); }
-void DocView::setInvert(bool on) { if (on == m_invert) return; m_invert = on; ++m_epoch; m_wantEpoch->store(m_epoch); m_tiles.clear(); m_previews.clear(); m_pending.clear(); m_pendingPreviews.clear(); requestVisibleTiles(); viewport()->update(); }
+void DocView::resetTiles() { ++m_epoch; m_wantEpoch->store(m_epoch); m_tiles.clear(); m_previews.clear(); m_pending.clear(); m_pendingPreviews.clear(); requestVisibleTiles(); viewport()->update(); }
+void DocView::setInvert(bool on) { if (on == m_invert) return; m_invert = on; resetTiles(); }
+void DocView::setReadingTone(int tone) { if (tone == m_tone) return; m_tone = tone; resetTiles(); }
 
 void DocView::zoomBy(double factor, const QPointF* anchor) {
     QPoint a = anchor ? anchor->toPoint() : QPoint(viewport()->width() / 2, viewport()->height() / 2);
@@ -240,7 +242,9 @@ void DocView::goToPage(int page, const QPointF& dest) {
     double y = r.top() - (m_layout == Layout::Single ? 0 : kMargin / 2);
     if (m_layout == Layout::Single) y = r.center().y() - viewport()->height() / 2.0;
     if (dest.y() >= 0) y = r.top() + dest.y() * m_zoom - 24;
+    m_navigating = true;                                   // the scroll below must not pick a different 'current' page (small pages)
     verticalScrollBar()->setValue(int(y));
+    m_navigating = false;
     if (m_current != page) { m_current = page; emit currentPageChanged(page); }
 }
 
@@ -340,13 +344,13 @@ void DocView::requestTile(int page, int tx, int ty, int sk, int prio) {
     QRect dev = QRect(tx * m_tileSize, ty * m_tileSize, m_tileSize, m_tileSize).intersected(full);
     if (dev.isEmpty()) return;
     m_pending.insert(key);
-    m_pool.start(new TileJob(this, m_doc, m_epoch, m_wantEpoch, page, key, R, dev, m_invert, false), prio);
+    m_pool.start(new TileJob(this, m_doc, m_epoch, m_wantEpoch, page, key, R, dev, m_invert, false, m_tone), prio);
 }
 
 void DocView::requestPreview(int page, int prio) {
     if (m_pendingPreviews.contains(page)) return;
     m_pendingPreviews.insert(page);
-    m_pool.start(new TileJob(this, m_doc, m_epoch, m_wantEpoch, page, page, 240.0, QRect(), m_invert, true), prio);
+    m_pool.start(new TileJob(this, m_doc, m_epoch, m_wantEpoch, page, page, 240.0, QRect(), m_invert, true, m_tone), prio);
 }
 
 void DocView::onTileReady(quint64 gen, int page, qint64 key, const QImage& img) {
@@ -384,7 +388,7 @@ void DocView::paintEvent(QPaintEvent* ev) {
         if (!pr.intersects(ev->rect())) continue;
         QRectF prAligned = QRectF(pr.topLeft(), pr.size());
         p.setPen(QPen(QColor(0, 0, 0, 60), 1));
-        p.setBrush(m_invert ? QColor(30, 30, 30) : Qt::white);
+        p.setBrush(m_invert ? QColor(30, 30, 30) : (m_tone == 1 ? QColor(244, 232, 206) : QColor(Qt::white)));
         p.drawRect(prAligned.adjusted(-0.5, -0.5, 0.5, 0.5));
         p.save();
         p.setClipRect(prAligned);
@@ -495,8 +499,15 @@ void DocView::keyPressEvent(QKeyEvent* e) {
     for (int i = m_overlays.size() - 1; i >= 0; --i) if (m_overlays[i]->keyPress(*this, e)) { e->accept(); viewport()->update(); return; }
     auto* vs = verticalScrollBar();
     switch (e->key()) {
-    case Qt::Key_PageDown: case Qt::Key_Space: vs->setValue(vs->value() + vs->pageStep()); return;
-    case Qt::Key_PageUp: vs->setValue(vs->value() - vs->pageStep()); return;
+    case Qt::Key_PageDown: case Qt::Key_PageUp: case Qt::Key_Space: {
+        const bool back = e->key() == Qt::Key_PageUp || (e->key() == Qt::Key_Space && (e->modifiers() & Qt::ShiftModifier));
+        if (m_layout != Layout::Continuous) {            // one screen = one page (or one spread)
+            const int step = m_layout == Layout::TwoPage ? 2 : 1;
+            int target = m_layout == Layout::TwoPage ? (m_current & ~1) + (back ? -step : step) : m_current + (back ? -step : step);
+            goToPage(std::clamp(target, 0, std::max(0, pageCount() - 1)));
+        } else vs->setValue(vs->value() + (back ? -vs->pageStep() : vs->pageStep()));
+        return;
+    }
     case Qt::Key_Home: if (e->modifiers() & Qt::ControlModifier || true) { goToPage(0); } return;
     case Qt::Key_End: goToPage(std::max(0, pageCount() - 1)); return;
     case Qt::Key_Down: vs->setValue(vs->value() + vs->singleStep()); return;
