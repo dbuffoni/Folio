@@ -1,6 +1,6 @@
 // Release 0.1.9: menus and toolbars reorganised, one right panel in every mode, and the Fill & Sign panel that
 // declares the document type and leads from a scan or flat PDF to a filled form.
-import { autoFillButton, expect, mode, openPdf, test, tool } from './helpers.ts';
+import { autoFillButton, expect, mode, openPdf, test, tool, insertDate } from './helpers.ts';
 
 const panel = (app: import('@playwright/test').Page) => app.getByRole('complementary', { name: 'Inspector' });
 
@@ -48,7 +48,11 @@ test('Fill & Sign panel: a form is declared as a form, its fields are listed wit
   const list = panel(app).getByTestId('fieldlist');
   await expect(list.getByRole('listitem').first()).toBeVisible();
   for (const row of await list.getByRole('listitem').all()) await expect(row.locator('.nm')).not.toHaveText('');
-  await expect(panel(app).getByTestId('formdata').getByRole('button', { name: /Export/ })).toBeVisible();
+  // Form data is a toolbar menu, no longer a panel section (0.1.12).
+  await expect(panel(app).getByTestId('formdata')).toHaveCount(0);
+  await tool(app, 'Form data').click();
+  await expect(app.getByRole('menuitem', { name: /Export/ })).toBeVisible();
+  await app.keyboard.press('Escape');
   await expect(autoFillButton(app)).toBeVisible();
   await expect(panel(app).getByRole('button', { name: 'Detect fields' })).toHaveCount(0);
 });
@@ -56,14 +60,14 @@ test('Fill & Sign panel: a form is declared as a form, its fields are listed wit
 test('Fill & Sign panel: a flat PDF is declared flat, Detect fields previews before creating, then fields are listed @FR-FRM-15', async ({ app }) => {
   await openPdf(app, 'flat-form.pdf');
   await mode(app, 'Fill & Sign');
-  await expect(panel(app).getByTestId('doctype')).toContainText('Flat PDF');
+  await expect(panel(app).getByTestId('doctype')).toContainText('Plain document');
   await expect(panel(app).getByTestId('tools')).toContainText('Auto-fill');
   await panel(app).getByRole('button', { name: 'Detect fields', exact: true }).click();
   await expect(panel(app).getByText('6 fields proposed')).toBeVisible();
   await expect(app.locator('.afld')).toHaveCount(0); // nothing is created until it is confirmed
   await panel(app).getByRole('button', { name: 'Create 6 fields' }).click();
   await expect(app.locator('.afld')).toHaveCount(6);
-  await panel(app).getByRole('button', { name: 'Done editing fields' }).click();
+  await panel(app).getByTestId('done-editing').getByRole('button', { name: 'Done editing fields' }).click();
   await expect(panel(app).getByTestId('doctype')).toContainText('Form with fields');
   await expect(panel(app).getByTestId('fieldlist').getByRole('listitem')).toHaveCount(6);
   await expect(panel(app).getByTestId('fieldlist').getByRole('button', { name: 'Add field' })).toBeVisible();
@@ -104,7 +108,7 @@ test('a saved signature can be deleted from the Sign menu, and its details show 
 test('Date shows its chosen format in the panel and the format can be changed there @FR-STM-05', async ({ app }) => {
   await openPdf(app, 'text.pdf');
   await mode(app, 'Fill & Sign');
-  await tool(app, 'Insert date').click();
+  await insertDate(app);
   await expect(panel(app).getByRole('heading', { name: 'Date format' })).toBeVisible();
   const group = panel(app).getByRole('group', { name: 'Date format' });
   await expect(group.getByRole('button', { pressed: true })).toHaveCount(1);

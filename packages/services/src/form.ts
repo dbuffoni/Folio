@@ -16,6 +16,10 @@ export function emptyValue(f: FormField): FieldValue {
 }
 export const isFillable = (f: FormField): boolean => !f.readOnly && f.type !== 'button' && f.type !== 'signature';
 
+/** Reading order of two places on the pages: page first, then top to bottom (a row is half a field tall), then left to right. */
+export function readingOrder(a: { page: number; rect: Rect }, b: { page: number; rect: Rect }): number {
+  return a.page - b.page || (Math.abs(a.rect.y - b.rect.y) > Math.min(a.rect.height, b.rect.height) / 2 ? b.rect.y - a.rect.y : a.rect.x - b.rect.x);
+}
 /**
  * Reading order for Tab / Shift+Tab: page, then top to bottom, then left to right (FR-FRM-02).
  * A radio group is one stop (its selected button, else its first), as in every form reader.
@@ -29,7 +33,7 @@ export function tabOrder(fields: FormField[]): Array<{ field: FormField; widget:
       const chosen = all.find((s) => s.w.exportValue !== undefined && s.w.exportValue === field.value);
       return [chosen ?? all[0]!].filter(Boolean);
     });
-  stops.sort((a, b) => a.w.page - b.w.page || (Math.abs(a.w.rect.y - b.w.rect.y) > Math.min(a.w.rect.height, b.w.rect.height) / 2 ? b.w.rect.y - a.w.rect.y : a.w.rect.x - b.w.rect.x));
+  stops.sort((a, b) => readingOrder(a.w, b.w));
   return stops.map(({ field, widget }) => ({ field, widget }));
 }
 /** Index of the stop a focused widget belongs to (any button of a radio group is its group's stop). */
@@ -93,6 +97,13 @@ export interface DetectedArea {
 const right = (r: Rect): number => r.x + r.width;
 const topOf = (r: Rect): number => r.y + r.height;
 
+/** Breathing space (points) kept between a field made from a dotted or underscore leader and the printed text next to it. */
+export const LEADER_GAP = 3;
+/** The field over a leader run: the run's box, pulled in from both ends so the field does not touch the words around it. */
+function leaderRect(u: Rect): Rect {
+  const gap = Math.min(LEADER_GAP, Math.max(0, (u.width - 12) / 2));
+  return { x: u.x + gap, y: u.y, width: u.width - 2 * gap, height: Math.max(14, u.height) };
+}
 /**
  * Local detection of fillable areas on a non-fillable page (FR-FRM-07): ruled lines, empty boxes,
  * comb boxes, check squares and underscore runs, each paired with the closest label.
@@ -152,7 +163,7 @@ export function detectAreas(page: PageIndex, objects: PageObject[], layer: TextL
           let from = start;
           while (from > 0 && start - from < 60 && !/[\n\r]/.test(layer.chars[from - 1]!.text) && weight(layer.chars[from - 1]!.text) === 0) from--;
           const before = layer.chars.slice(from, start).map((c) => c.text).join('').replace(/[:\s]+$/g, '').trim();
-          found.push({ page, rect: { x: u.x, y: u.y, width: u.width, height: Math.max(14, u.height) }, kind: 'text', leader: true, lineY: u.y + u.height * 0.2, ...(/\p{L}{2}/u.test(before) ? { preLabel: before } : inWord ? wordsAround(layer.chars, start, i) : {}) });
+          found.push({ page, rect: leaderRect(u), kind: 'text', leader: true, lineY: u.y + u.height * 0.2, ...(/\p{L}{2}/u.test(before) ? { preLabel: before } : inWord ? wordsAround(layer.chars, start, i) : {}) });
         }
       }
       start = -1;

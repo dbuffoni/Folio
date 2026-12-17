@@ -3,7 +3,7 @@
 // frame whose DOM shows the new object, so it is what the user feels, not what the model reports.
 import { appendFileSync, mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { addField, choose, expect, mode, openPdf, test, tool } from './helpers.ts';
+import { addField, addMenuItem, choose, expect, mode, openPdf, test, tool, insertDate } from './helpers.ts';
 
 const results: Record<string, number> = {};
 // Workers restart after a failure, so each result is also appended to a file the report can collect.
@@ -96,8 +96,7 @@ test.describe('click to visible @NFR-02', () => {
     await mode(app, m);
   };
   const addItem = async (app: Page, name: string | RegExp): Promise<void> => {
-    await tool(app, 'Add').click();
-    await app.getByRole('menuitem', typeof name === 'string' ? { name, exact: true } : { name }).click();
+    await addMenuItem(app, name);
   };
   const measure = async (app: Page, key: string, selector: string, at: [number, number] = [200, 300]): Promise<void> => {
     await arm(app, selector, true);
@@ -121,7 +120,7 @@ test.describe('click to visible @NFR-02', () => {
   }
   test('Date', async ({ app }) => {
     await open(app);
-    await tool(app, 'Insert date').click();
+    await insertDate(app);
     await app.mouse.move(400, 400);
     await measure(app, 'Date', '.abox');
   });

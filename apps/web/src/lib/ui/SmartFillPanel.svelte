@@ -41,7 +41,7 @@
   {/if}
 </div>
 {#if stage === 'analysing'}
-  <div class="ins-s"><p class="note" role="status">{t('smartfill.analysing')}</p><div class="progress"><i style="width:60%"></i></div></div>
+  <div class="ins-s"><p class="note aiwork" role="status" aria-busy="true"><span class="spin"><Icon name="loader-circle" size={14} /></span>{t('smartfill.analysing')}</p></div>
 {:else if stage === 'empty'}
   <div class="ins-s"><p class="note">{t('smartfill.empty')}</p></div>
 {:else if stage === 'review'}

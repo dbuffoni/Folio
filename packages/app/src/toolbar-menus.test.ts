@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   dateMenu,
-  addMenu,
+  fillStampMenu,
+  formDataMenu,
+  FILL_BAR_TOOLS,
   extractMenu,
   finishMenu,
   imageMenu,
@@ -171,14 +173,26 @@ describe('toolbar menu view-models @NFR-13', () => {
     expect(h.calls).toEqual(['run:file.print']);
   });
 
-  it('adds marks, image and stamps from one Add menu, with the active mark checked @NFR-11', () => {
-    const spy = vi.fn();
-    const h = host({ activeTool: () => 'check', addImage: spy });
-    const m = items(addMenu(h));
-    expect(m.filter((e) => e.checked).map((e) => e.label)).toEqual(['tool.check']);
-    m.find((e) => e.label === 'tool.image')!.run();
-    expect(spy).toHaveBeenCalledOnce();
-    expect(addMenu(h).some((e) => e.kind === 'custom' && e.id === 'approved')).toBe(true);
+  it('the bar has Cover & type, the two marks and Image as buttons; the Stamp menu keeps every stamp and Manage stamps @NFR-11', () => {
+    expect(FILL_BAR_TOOLS).toEqual(['cover-type', 'check', 'cross']);
+    const h = host();
+    const m = fillStampMenu(h);
+    // The check and cross stamps are the marks of the bar, not offered twice.
+    expect(m.some((e) => e.kind === 'custom' && (e.id === 'builtin:check' || e.id === 'builtin:cross'))).toBe(false);
+    expect(m.some((e) => e.kind === 'custom' && e.id === 'approved')).toBe(true);
+    expect(items(m).at(-1)!.label).toBe('stamp.manage');
+  });
+
+  it('Form data lists export, import and reset (reset marked as dangerous); all are off without fields @FR-FRM-03', () => {
+    const calls: string[] = [];
+    const formData = { hasFields: () => true, export: () => calls.push('export'), import: () => calls.push('import'), reset: () => calls.push('reset') };
+    const m = items(formDataMenu(host({ formData })));
+    expect(m.map((e) => e.label)).toEqual(['form.export', 'form.import', 'form.reset']);
+    expect(m.map((e) => !!e.danger)).toEqual([false, false, true]);
+    m.forEach((e) => e.run());
+    expect(calls).toEqual(['export', 'import', 'reset']);
+    const none = items(formDataMenu(host({ formData: { ...formData, hasFields: () => false } })));
+    expect(none.every((e) => e.disabled)).toBe(true);
   });
 
   it('finishes with flatten form (off without fields), flatten annotations, then certificate signing and its check', () => {

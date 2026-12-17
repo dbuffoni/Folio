@@ -268,6 +268,7 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
         session,
         tools: session ? t.tools(session) : null,
         find: session ? t.find(session) : null,
+        author: session ? t.author(session) : null,
         organise: session ? t.organise(session) : null,
       };
     },

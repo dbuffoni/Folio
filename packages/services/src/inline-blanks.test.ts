@@ -12,7 +12,7 @@ describe('Blanks inside words of a school form @FR-FRM-15 @FR-FRM-07', () => {
     const fields = [...out.proposals].sort((a, b) => a.rect.x - b.rect.x);
     expect(fields).toHaveLength(4);
     // Left to right: the two blanks around the "l", then the endings of "propri" and "figli".
-    expect(fields.map((p) => Math.round(p.rect.width))).toEqual([14, 14, 21, 21]);
+    expect(fields.map((p) => Math.round(p.rect.width))).toEqual([12, 12, 15, 15]); // each blank pulled in from the printed text around it (card 232)
     expect(fields[2]!.label).toBe('propri');
     expect(fields[3]!.label).toBe('figli');
     // Nothing is proposed over the printed words that follow.

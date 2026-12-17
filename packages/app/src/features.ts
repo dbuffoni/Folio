@@ -8,6 +8,7 @@ export * from './features/sign.ts';
 export * from './features/ocr.ts';
 export * from './features/tables.ts';
 export * from './features/profiles.ts';
+export * from './features/doc-type.ts';
 export * from './features/form-author.ts';
 export * from './features/compress.ts';
 export * from './features/outline.ts';

@@ -26,6 +26,7 @@
   import Home from '#lib/ui/Home.svelte';
   import Icon from '#lib/ui/Icon.svelte';
   import Inspector from '#lib/ui/Inspector.svelte';
+  import EditStrip from '#lib/ui/EditStrip.svelte';
   import Organise from '#lib/ui/Organise.svelte';
   import Palette from '#lib/ui/Palette.svelte';
   import PromptHost from '#lib/ui/PromptHost.svelte';
@@ -161,6 +162,7 @@
               </div>
             {/if}
             <FindBar {session} />
+            {#if !ui.inspectorOpen}<EditStrip {session} floating />{/if}
             {#if session.mode === 'organise'}<Organise {session} />{:else}<Canvas {session} />{/if}
           </div>
           {#if ui.inspectorOpen}<Inspector {session} />{/if}

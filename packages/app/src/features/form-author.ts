@@ -32,6 +32,13 @@ export class FormAuthoringModel extends ViewModel {
     private readonly session: DocumentSession,
   ) {
     super();
+    // Field editing belongs to Fill & Sign: leaving that mode ends it, so the overlay never stays on unseen.
+    let mode = session.mode;
+    session.changed.on(() => {
+      const left = mode === 'fill' && session.mode !== 'fill';
+      mode = session.mode;
+      if (left && this.active) void this.toggle();
+    });
     session.invalidated.on((inv) => {
       if (inv.kind === 'form' || inv.kind === 'all' || inv.kind === 'structure') {
         for (const id of [...this.pending.keys()]) if (this.cached.some((f) => f.id === id)) this.pending.delete(id);
@@ -86,6 +93,12 @@ export class FormAuthoringModel extends ViewModel {
     this.active = true;
     await this.refresh();
     return true;
+  }
+  /** Escape: lets go of an armed tool first, then leaves field editing. */
+  async escape(): Promise<void> {
+    if (this.tool !== 'select') return this.setTool('select');
+    if (this.proposals.length > 0 && !this.selected) return this.cancelProposals();
+    if (this.active) await this.toggle();
   }
   setTool(tool: FieldTool | 'select'): void {
     this.tool = FIELD_TOOLS.includes(tool as FieldTool) || tool === 'select' ? tool : 'select';

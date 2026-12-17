@@ -65,7 +65,7 @@ test('panel: a plain set of tools per document type, no steps, no numbers @FR-FR
   await openPdf(app, 'acroform.pdf');
   await mode(app, 'Fill & Sign');
   await expect(autoFillButton(app)).toBeVisible();
-  await expect(panel(app).getByTestId('tools').getByRole('button')).toHaveCount(1);
+  await expect(panel(app).getByTestId('tools').locator('ul').getByRole('button')).toHaveCount(1);
 });
 
 test('Add field: the panel adds, renames, edits and deletes fields; the toolbar has no field tools @FR-FRM-08 @FR-FRM-11', async ({ app }) => {

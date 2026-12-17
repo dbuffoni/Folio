@@ -92,10 +92,22 @@ export async function palette(page: Page, query: string): Promise<void> {
   await page.keyboard.press('Enter');
 }
 
-/** Picks an entry of the Fill & Sign Add menu (Cover & type, Check mark, Cross mark, Image, a stamp). */
+/**
+ * Picks a Fill & Sign tool from the main bar: Cover & type, Check mark, Cross mark and Image are buttons of their own,
+ * a stamp is an entry of the Stamp menu (0.1.12; they used to sit in an "Add" menu).
+ */
 export async function addMenuItem(page: Page, name: string | RegExp): Promise<void> {
-  await tool(page, 'Add').click();
-  await page.getByRole('menuitem', { name }).click();
+  const direct = ['Cover & type', 'Check mark', 'Cross mark', 'Image'];
+  const label = typeof name === 'string' ? name : (direct.find((d) => name.test(d)) ?? '');
+  if (direct.includes(label)) return void (await tool(page, label).click());
+  await tool(page, 'Stamp').click();
+  await page.getByRole('menuitem', typeof name === 'string' ? { name, exact: true } : { name }).click();
+}
+
+/** Inserts today's date in the default format: the Date menu, then its checked entry. */
+export async function insertDate(page: Page): Promise<void> {
+  await tool(page, 'Date').click();
+  await page.getByRole('menu').locator('[role=menuitem].on').click();
 }
 
 /** The Fill & Sign panel's Auto-fill step (the toolbar no longer has the button). */

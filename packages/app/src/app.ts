@@ -71,6 +71,7 @@ export class AppModel {
     readonly prompts: Prompts,
     ticker: Ticker,
   ) {
+    services.aiActivity.changed.on(() => this.emit());
     this.scheduler = new RecoveryScheduler(
       services.recovery,
       ticker,
@@ -104,6 +105,10 @@ export class AppModel {
   }
   private emit(): void {
     this.changed.emit();
+  }
+  /** An AI request is running (any feature): the shell shows one small busy indicator for all of them (card 236). */
+  get aiBusy(): boolean {
+    return this.services.aiActivity.busy;
   }
 
   /** Start-up: settings, external-open and close hooks, recovery timer. Leftover snapshots: `offerRecovery`. */

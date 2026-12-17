@@ -1,4 +1,5 @@
 import { AiExchangeLog, OpenAiProvider } from '@folio/ai';
+import { AiActivity, observeAi } from './ai-activity.ts';
 import { DEFAULT_SETTINGS, aiCapabilities, uuid, type Settings } from '@folio/core';
 import {
   AiRunsRepo,
@@ -91,6 +92,8 @@ export class Services {
   readonly openAi?: OpenAiProvider;
   /** Requests to the AI service in this session, for the hidden debug window. Memory only. */
   readonly aiLog = new AiExchangeLog();
+  /** Requests to the AI service that are running now (card 236). */
+  readonly aiActivity = new AiActivity();
 
   constructor(readonly opts: ServicesOptions) {
     const { platform, engine } = opts;
@@ -132,7 +135,7 @@ export class Services {
     this.outline = new OutlineService();
     this.recovery = new RecoveryService({ storage: platform.storage, clock });
     if (opts.ai) {
-      this.ai = opts.ai;
+      this.ai = observeAi(opts.ai, this.aiActivity);
     } else {
       this.openAi = new OpenAiProvider({
         log: this.aiLog,
@@ -144,7 +147,7 @@ export class Services {
           structured: aiCapabilities(this.settings.ai).structured,
         }),
       });
-      this.ai = this.openAi;
+      this.ai = observeAi(this.openAi, this.aiActivity);
     }
     this.detection = new FieldDetectionService({ ai: this.ai, images: platform.images, ocr: opts.ocr });
     this.smartFill = new SmartFillService({

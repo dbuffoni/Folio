@@ -25,6 +25,9 @@ export class SmartFillModel extends ViewModel {
   stage: SmartFillStage = 'idle';
   profile: SmartProfile | null = null;
   profiles: SmartProfile[] = [];
+  /** The profile the user chose last, kept by the shell between runs; it wins over the default. */
+  preferredId: string | null = null;
+  onPreferred?: (id: string) => void;
   scope: 'current' | 'all' = 'current';
   preflight: Preflight | null = null;
   result: AnalysisResult | null = null;
@@ -82,13 +85,19 @@ export class SmartFillModel extends ViewModel {
     }));
     this.profile =
       this.profiles.find((p) => p.id === this.profile?.id) ??
+      this.profiles.find((p) => p.id === this.preferredId) ??
       this.profiles.find((p) => (p as { isDefault?: boolean }).isDefault) ??
       this.profiles[0] ??
       null;
     this.emit();
   }
   setProfile(id: string): void {
-    this.profile = this.profiles.find((p) => p.id === id) ?? this.profile;
+    const chosen = this.profiles.find((p) => p.id === id);
+    this.profile = chosen ?? this.profile;
+    if (chosen) {
+      this.preferredId = chosen.id;
+      this.onPreferred?.(chosen.id);
+    }
     this.emit();
   }
   setScope(scope: 'current' | 'all'): void {

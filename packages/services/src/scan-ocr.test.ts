@@ -3,7 +3,7 @@ import { CancelledError, InvalidArgumentError } from '@folio/core';
 import type { OcrPageResult, PageInfo } from '@folio/ports';
 import { FakeOcrEngine, fixture, ocrLinesForScannedForm, scannedFormDoc, sharedEngine } from '@folio/testkit';
 import { FieldDetectionService } from './field-detection.ts';
-import { detectAreas } from './form.ts';
+import { LEADER_GAP, detectAreas } from './form.ts';
 import { isLeaderWord, ocrTextLayer } from './scan-ocr.ts';
 
 const INFO: PageInfo = { size: { width: 612, height: 792 }, rotation: 0, mediaBox: { x: 0, y: 0, width: 612, height: 792 }, cropBox: { x: 0, y: 0, width: 612, height: 792 } };
@@ -32,7 +32,7 @@ describe('OCR output as a text layer @FR-FRM-15', () => {
     for (const w of ['..', 'a_b', 'name', '-', '1.5']) expect(isLeaderWord(w), w).toBe(false);
   });
 
-  it('turns an OCR word of underscores or dots into a field named by the words before it', () => {
+  it('turns an OCR word of underscores or dots into a field named by the words before it @FR-FRM-07', () => {
     const layer = ocrTextLayer(
       recognised([
         { y0: 400, y1: 424, words: [{ text: 'Surname:', x0: 144, x1: 300 }, { text: '_________________', x0: 310, x1: 800 }] },
@@ -45,9 +45,10 @@ describe('OCR output as a text layer @FR-FRM-15', () => {
     expect(layer.lines.map((l) => l.text)).toEqual(['Surname: _________________', 'Telephone ..................', 'Notes ________________']);
     const found = detectAreas(0, [], layer);
     expect(found.map((a) => [a.label, a.kind, a.leader])).toEqual([['Surname', 'text', true], ['Telephone', 'text', true], ['Notes', 'text', true]]);
-    // Position: from the first underscore to the last, in points (2 px per point).
-    expect(found[0]!.rect.x).toBeCloseTo(155, 0);
-    expect(found[0]!.rect.width).toBeCloseTo(245, 0);
+    // Position: from the first underscore to the last, in points (2 px per point), pulled in by LEADER_GAP at both
+    // ends so the field does not touch the words around it (card 232 @FR-FRM-07).
+    expect(found[0]!.rect.x).toBeCloseTo(155 + LEADER_GAP, 0);
+    expect(found[0]!.rect.width).toBeCloseTo(245 - 2 * LEADER_GAP, 0);
   });
 
   it('puts a printed line into its text line, cuts what OCR read on it and keeps the label word it touched', () => {

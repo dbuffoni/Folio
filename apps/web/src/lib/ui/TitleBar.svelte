@@ -3,6 +3,7 @@
   import { t } from '#lib/i18n/index.ts';
   import { dep, app, isMac, run, shortcutOf, track, ui } from '#lib/state.svelte.ts';
   import Icon from './Icon.svelte';
+  import AiBusy from './AiBusy.svelte';
   import Logo from './Logo.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
   import { tip } from './tip.ts';
@@ -187,6 +188,7 @@
       </div>
     {/each}
   </nav>
+  <AiBusy />
   <span class="sr-only" role="status" aria-live="polite"
     >{app.tabMoved ? t('ui.tabMoved', app.tabMoved) : ''}</span
   >

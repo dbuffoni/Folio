@@ -177,6 +177,59 @@ async function runScenario(name: keyof typeof SCENARIOS | string): Promise<PerfR
   };
 }
 
+export interface InputLatency {
+  /** One line per kind (keys, clicks) with count, median, 95th percentile and worst, plus long frames. */
+  summary(): string;
+  samples(): { keys: number[]; clicks: number[]; longFrames: number[] };
+  reset(): void;
+}
+
+/**
+ * Times real user input: for every key press and pointer press, the time from the event (as the system stamped
+ * it) until two animation frames have run after it, i.e. until the reaction is on screen. Also counts frames
+ * longer than 50 ms within a second of input. Nothing leaves the page.
+ */
+export function watchInputLatency(): InputLatency {
+  const keys: number[] = [];
+  const clicks: number[] = [];
+  const longFrames: number[] = [];
+  let lastInput = -Infinity;
+  const after = (stamp: number, into: number[]): void => {
+    lastInput = performance.now();
+    requestAnimationFrame(() => requestAnimationFrame(() => into.push(round(performance.now() - stamp))));
+  };
+  addEventListener('keydown', (e) => after(e.timeStamp, keys), true);
+  addEventListener('pointerdown', (e) => after(e.timeStamp, clicks), true);
+  let last = performance.now();
+  const loop = (now: number): void => {
+    // Only frames within a second of input count: an idle page may draw nothing for a while.
+    if (now - last > 50 && now - lastInput < 1000) longFrames.push(round(now - last));
+    last = now;
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  const line = (name: string, v: number[]): string => {
+    const d = [...v].sort((a, b) => a - b);
+    return d.length
+      ? `${name.padEnd(7)} n ${String(d.length).padStart(3)}  p50 ${round(pct(d, 0.5))}  p95 ${round(pct(d, 0.95))}  max ${d[d.length - 1]} ms`
+      : `${name.padEnd(7)} none yet`;
+  };
+  return {
+    summary: () =>
+      [
+        line('keys', keys),
+        line('clicks', clicks),
+        `frames >50 ms after input: ${longFrames.length}, worst ${Math.max(0, ...longFrames)} ms`,
+      ].join('\n'),
+    samples: () => ({ keys: [...keys], clicks: [...clicks], longFrames: [...longFrames] }),
+    reset: () => {
+      keys.length = 0;
+      clicks.length = 0;
+      longFrames.length = 0;
+    },
+  };
+}
+
 export function installPerf(host: PerfHost): void {
   const reports: PerfReport[] = [];
   (window as unknown as { __folioPerf: unknown }).__folioPerf = {
@@ -285,9 +338,21 @@ export function installPerfPanel(): void {
     buttons.push(b);
     row.append(b);
   }
+  // Live input latency: every real key press and click, from the moment the system delivered it until the
+  // browser has drawn two frames after it (what the user waits for). Reset clears the counts.
+  const live = document.createElement('div');
+  live.style.cssText = 'font:11px monospace;margin-bottom:6px;white-space:pre';
+  const latency = watchInputLatency();
+  const reset = document.createElement('button');
+  reset.textContent = 'reset input';
+  reset.onclick = () => latency.reset();
+  row.append(reset);
+  setInterval(() => {
+    if (panel.style.display !== 'none') live.textContent = latency.summary();
+  }, 500);
   const header = `${navigator.userAgent} | dpr ${window.devicePixelRatio}`;
   log(header);
-  panel.append(title, row, ab, out);
+  panel.append(title, row, ab, live, out);
   document.body.append(panel);
   // Visible only while a document is on screen; scrolling needs it.
   setInterval(() => {

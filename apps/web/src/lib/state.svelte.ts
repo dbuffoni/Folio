@@ -82,6 +82,7 @@ interface PerSession {
   smart: SmartFillModel;
 }
 const perSession = new Map<string, PerSession>();
+const PROFILE_KEY = 'folio.autofill.profile';
 /** View-models of one document, created on first use and dropped with the tab. */
 export function models(view: DocumentSession): PerSession {
   const session = raw(view);
@@ -99,6 +100,19 @@ export function models(view: DocumentSession): PerSession {
       find: new FindModel(session),
       smart: new SmartFillModel(raw(app), session),
     };
+    // The profile chosen for Auto-fill is remembered between runs and sessions.
+    try {
+      m.smart.preferredId = localStorage.getItem(PROFILE_KEY);
+    } catch {
+      /* storage unavailable: the default profile is used */
+    }
+    m.smart.onPreferred = (id) => {
+      try {
+        localStorage.setItem(PROFILE_KEY, id);
+      } catch {
+        /* ignore */
+      }
+    };
     for (const model of Object.values(m)) watch(model.changed);
     void session.pageChanged.on(bumpPage);
     void m.form.load();
@@ -111,7 +125,7 @@ export function commandContext(): CommandContext {
   // Commands work on the models themselves, never on their reactive views.
   const session = raw(app).active;
   const m = session ? raw(models(session)) : null;
-  return { app: raw(app), ui: raw(ui), sign: raw(sign), session, tools: m?.tools ?? null, find: m?.find ?? null, organise: m?.organise ?? null };
+  return { app: raw(app), ui: raw(ui), sign: raw(sign), session, tools: m?.tools ?? null, find: m?.find ?? null, author: m?.author ?? null, organise: m?.organise ?? null };
 }
 /** Runs a registry command by id against the active tab. */
 export const run = (id: string): Promise<boolean> => registry.run(id, commandContext());

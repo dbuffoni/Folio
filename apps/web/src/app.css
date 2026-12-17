@@ -245,6 +245,11 @@ body.edit #canvas .run:hover{outline:1px dashed #2563eb;outline-offset:1px;curso
 .page .run.editing{outline:1.5px solid #2563eb!important;outline-offset:2px;background:rgba(37,99,235,.06);border-radius:2px}
 .caret{display:inline-block;width:1.5px;height:12px;background:#2563eb;vertical-align:-2px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{display:inline-flex;animation:spin .9s linear infinite}
+.aibusy{display:inline-flex;align-items:center;gap:6px;flex:none;padding:0 10px;font-size:12px;color:var(--color-accent-text)}
+.aibusy[hidden]{display:none}
+.aiwork{display:flex;align-items:center;gap:8px}
 .page .fl{position:absolute;z-index:6;white-space:nowrap;font:12px/1 var(--font-ui);display:none}
 .page .fl.on{display:flex}
 .mini{align-items:center;gap:2px;padding:4px;background:var(--color-surface);color:var(--color-fg);border-radius:10px;box-shadow:var(--shadow-float);border:1px solid var(--color-border)}
@@ -649,3 +654,35 @@ body.edit #canvas .run:hover{outline:1px dashed #2563eb;outline-offset:1px;curso
 .sigrow{display:flex;align-items:center;padding-right:4px}
 .sigrow .ib{flex:none}
 #inspector .col{display:flex;flex-direction:column;gap:4px}
+
+/* Fill & Sign panel 0.1.11: edit-mode strip, collapsible sections, compact field rows, profile choice */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.editstrip{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 8px;padding:8px 14px;background:var(--color-accent-soft);color:var(--color-accent-text);border-bottom:1px solid var(--color-border);font-size:12px;position:sticky;top:46px;z-index:2}
+.editstrip .sub{grid-column:1 / -1;opacity:.9;overflow-wrap:anywhere}
+.editstrip .btn{flex:none}
+.editstrip.floating{position:static;top:auto;flex:none;border-bottom:1px solid var(--color-accent);padding:6px 14px;grid-template-columns:auto minmax(0,1fr) auto}
+.editstrip.floating>svg{grid-row:1 / span 2}
+.editstrip.floating .ttl,.editstrip.floating .sub{grid-column:2}
+.editstrip.floating .btn{grid-column:3;grid-row:1 / span 2}
+.ins-s.tight{gap:6px;padding-top:9px;padding-bottom:9px}
+.kindrow{display:flex;align-items:center;gap:8px;min-width:0}
+.kindrow .grow{min-width:0;overflow-wrap:anywhere}
+.kinds{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.kinds .note{flex-basis:100%;margin:0}
+.ins-s.sec{gap:8px;padding-top:6px;padding-bottom:10px}
+.ins-s h4.sec-t{margin:0}
+.sec-h{display:flex;align-items:center;gap:6px;width:100%;padding:6px 0;border:0;background:none;color:var(--color-fg-3);cursor:pointer;font:inherit;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;text-align:left}
+.sec-h:hover{color:var(--color-fg)}
+.sec-h .grow{flex:1}
+.sec-h .cnt{font-weight:500;letter-spacing:0;background:var(--color-surface-2);border-radius:10px;padding:0 7px;color:var(--color-fg-2)}
+.tools{gap:10px}
+.tools .note{margin:1px 0 6px}
+.afrow{display:flex;align-items:center;gap:8px;min-width:0}
+.afrow select.sm{flex:1;min-width:0;height:var(--control-h-sm);font-size:12px}
+.fieldlist.main{max-height:min(44vh,360px);overflow-y:auto}
+.fieldlist li{position:relative}
+.fieldlist li .acts{position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;padding-left:6px;background:var(--color-surface-2);border-radius:6px;opacity:0}
+.fieldlist li:hover .acts,.fieldlist li:focus-within .acts,.fieldlist li.sel .acts{opacity:1}
+.fieldlist li.sel .acts{background:var(--color-accent-soft)}
+.fieldlist .frow{min-height:28px;padding:4px 6px}
+.fieldlist.cands .acts{position:static;opacity:1;background:none;padding:0}
