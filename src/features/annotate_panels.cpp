@@ -457,7 +457,7 @@ MiniBar::MiniBar(AnnotController* c, AnnotTool* t) : QFrame(c->view()->viewport(
     setAutoFillBackground(true);
     auto* l = new QHBoxLayout(this); l->setContentsMargins(3, 3, 3, 3); l->setSpacing(2);
     auto add = [&](const QString& icon, const QString& tip, Type ty, const char* name) {
-        auto* b = new QToolButton; b->setAutoRaise(true); b->setIcon(icons::get(icon)); b->setToolTip(tip); b->setObjectName(name);
+        auto* b = new QToolButton; b->setAutoRaise(true); b->setIcon(icons::get(icon)); b->setToolTip(tip); b->setAccessibleName(tip); b->setObjectName(name);
         b->setAccessibleName(tip);
         connect(b, &QToolButton::clicked, this, [this, ty] {
             auto& st = StyleState::instance();
