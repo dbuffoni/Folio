@@ -2,3 +2,4 @@ build*/
 .cache/
 *.folio-tmp
 compile_commands.json
+dist/
