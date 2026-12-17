@@ -102,7 +102,8 @@ Item {
     }
 
     Connections {
-        target: root.controller
+        target: root.ready ? root.controller : null
+        ignoreUnknownSignals: true
         function onInlineChanged() {
             if (root.controller.inlineActive) { te.text = root.controller.inlineText; te.forceActiveFocus(); te.selectAll() }
         }

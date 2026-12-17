@@ -29,4 +29,5 @@ set(FOLIO_FEATURES_APP
 # GUI tests (tests/gui/*.cpp) that are ported to the new shell
 set(FOLIO_GUI_TESTS
   tests/gui/test_screens.cpp
+  tests/gui/test_annotate_gui.cpp
 )
