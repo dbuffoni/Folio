@@ -1,38 +1,16 @@
-// Help: six-slide tutorial (FR-APP-17), About, keyboard shortcuts.
+// Help: six-slide tutorial (FR-APP-17), About dialog, keyboard shortcut cheat sheet (FR-APP-17). The dialogs are QML
+// (qml/app/AppTutorialDialog.qml, AppAboutDialog.qml, AppShortcutsDialog.qml); this file supplies their data.
 #pragma once
-#include <QDialog>
-
-class QLabel;
-class QPushButton;
-class QStackedWidget;
+#include <QString>
+#include <QVariantList>
 
 namespace folio {
 class MainWindow;
 
-class TutorialDialog : public QDialog {
-    Q_OBJECT
-public:
-    static constexpr int kSlides = 6;
-    explicit TutorialDialog(QWidget* parent = nullptr);
-    int slide() const { return m_index; }
-    void goTo(int i);
-    QString title() const;
-    QPushButton *back, *next, *skip;
-    bool finishedByUser() const { return m_finished; }
-private:
-    QStackedWidget* m_stack;
-    QLabel* m_dots;
-    int m_index = 0;
-    bool m_finished = false;
-};
-
-class ShortcutsDialog : public QDialog {
-    Q_OBJECT
-public:
-    explicit ShortcutsDialog(MainWindow* w);
-    int rowCount() const;
-};
-
-QString aboutText();
+QString aboutText();                       // rich-text body of the About dialog (licences, versions)
 bool tutorialDone();
+void setTutorialDone();
+QVariantList tutorialSlides();             // [{icon, title, body, tags[]}], always 6
+/// Cheat sheet rows [{text, shortcut}] built from every registered command with a shortcut plus the fixed mouse/scroll keys.
+QVariantList shortcutRows(MainWindow& w);
 }

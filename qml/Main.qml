@@ -24,7 +24,6 @@ ApplicationWindow {
             onActivated: model.action.trigger()
         }
     }
-    Shortcut { sequence: "Ctrl+K"; onActivated: palette.open() }
     Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; onActivated: shell.currentIndex = (shell.currentIndex + 1) % (shell.tabs.length + 1) }
     Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; onActivated: shell.currentIndex = (shell.currentIndex + shell.tabs.length) % (shell.tabs.length + 1) }
 

@@ -21,11 +21,15 @@ Popup {
     property int dialogId: 0
     default property alias content: body.data
     property alias footerExtra: extra.data
+    // handleAccept: the accept button / Enter emit acceptRequested() instead of closing (wizards, slide shows)
+    property bool handleAccept: false
+    signal acceptRequested()
     signal accepted()
     signal rejected()
     property bool done: false
 
     function accept() { if (!acceptEnabled) return; if (done) return; done = true; accepted(); close(); shell.finishDialog(dialogId, true, result) }
+    function activate() { if (handleAccept) acceptRequested(); else accept() }
     function reject() { if (done) return; done = true; rejected(); close(); shell.finishDialog(dialogId, false, ({})) }
 
     parent: Overlay.overlay
@@ -45,11 +49,12 @@ Popup {
         color: Theme.surface
         border.width: 1; border.color: Theme.border
     }
-    Keys.onReturnPressed: (e) => { if (acceptEnabled && !(Window.activeFocusItem instanceof TextArea)) accept() }
-    Keys.onEnterPressed: (e) => { if (acceptEnabled && !(Window.activeFocusItem instanceof TextArea)) accept() }
 
     contentItem: ColumnLayout {
         spacing: 0
+        focus: true
+        Keys.onReturnPressed: (e) => { if (root.acceptEnabled && !(Window.activeFocusItem instanceof TextArea)) root.activate() }
+        Keys.onEnterPressed: (e) => { if (root.acceptEnabled && !(Window.activeFocusItem instanceof TextArea)) root.activate() }
         Text {
             text: root.title
             visible: root.title !== ""
@@ -69,7 +74,7 @@ Popup {
             RowLayout { id: extra; spacing: Theme.s2 }
             Item { Layout.fillWidth: true }
             FButton { objectName: "dialog-reject"; visible: root.showReject; text: root.rejectText; outlined: true; onClicked: root.reject() }
-            FButton { objectName: "dialog-accept"; text: root.acceptText; primary: true; danger: false; enabled: root.acceptEnabled; onClicked: root.accept() }
+            FButton { objectName: "dialog-accept"; text: root.acceptText; primary: true; danger: false; enabled: root.acceptEnabled; onClicked: root.activate() }
         }
     }
 }

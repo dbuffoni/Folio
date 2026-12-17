@@ -6,9 +6,8 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
-#include <QMessageBox>
+#include <QLocale>
 #include <QPointer>
-#include <QPushButton>
 #include <QThreadPool>
 
 namespace folio {
@@ -33,20 +32,21 @@ DocumentPage* restore(MainWindow& w, const recovery::Entry& e) {
     return p;
 }
 
+QVariantList entryRows(const QList<recovery::Entry>& entries) {
+    QVariantList rows;
+    for (const auto& e : entries)
+        rows << QVariantMap{{"id", e.id}, {"title", e.title.isEmpty() ? QObject::tr("Untitled") : e.title}, {"path", e.originalPath},
+                            {"saved", QLocale().toString(e.saved, QLocale::ShortFormat)}, {"size", QLocale().formattedDataSize(e.size)}};
+    return rows;
+}
+
 void offer(MainWindow& w) {
     const auto entries = recovery::list(dir());
     if (entries.isEmpty()) return;
-    QStringList names;
-    for (const auto& e : entries) names << QStringLiteral("• %1 (%2)").arg(e.title.isEmpty() ? QObject::tr("Untitled") : e.title, e.saved.toString(Qt::TextDate));
-    QMessageBox mb(QMessageBox::Question, QObject::tr("Restore unsaved changes"),
-                   QObject::tr("Folio found unsaved changes from a previous session:") + "\n\n" + names.join('\n'), QMessageBox::NoButton, &w);
-    auto* restoreBtn = mb.addButton(QObject::tr("Restore"), QMessageBox::AcceptRole);
-    auto* discard = mb.addButton(QObject::tr("Discard"), QMessageBox::DestructiveRole);
-    mb.addButton(QObject::tr("Ask me later"), QMessageBox::RejectRole);
-    mb.setDefaultButton(restoreBtn);
-    mb.exec();
-    if (mb.clickedButton() == restoreBtn) { for (const auto& e : entries) restore(w, e); }
-    else if (mb.clickedButton() == discard) { for (const auto& e : entries) recovery::remove(dir(), e.id); }
+    const QVariantMap res = w.execDialog("app/AppRecoveryDialog", {{"entries", entryRows(entries)}});
+    const QString action = res.value("accepted").toBool() ? res.value("action", "restore").toString() : QStringLiteral("later");
+    if (action == "restore") { for (const auto& e : entries) restore(w, e); }
+    else if (action == "discard") { for (const auto& e : entries) recovery::remove(dir(), e.id); }
 }
 }
 
