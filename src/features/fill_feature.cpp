@@ -5,23 +5,16 @@
 #include "ui/icons.h"
 #include <QActionGroup>
 #include <QFile>
-#include <QFileDialog>
 #include <QJsonDocument>
-#include <QMessageBox>
-#include <QToolBar>
-#include <QToolButton>
 
 namespace folio::fillsign {
-void installSignActions(MainWindow& w, QToolBar* tb);
-void installProfileActions(MainWindow& w, QToolBar* tb);
-
 class FillSignFeature : public Feature {
 public:
     const char* id() const override { return "fill-sign"; }
 
     void install(MainWindow& w) override {
-        QMenu* tools = w.menu("tools");
-        QToolBar* tb = w.toolbar(Mode::FillSign);
+        ActionList* tools = w.menu("tools");
+        ActionList* tb = w.toolbar(Mode::FillSign);
         auto ctl = [&w]() { return controller(w.current()); };
         auto cmd = [&](const QString& id, const QString& text, const QString& icon, const QKeySequence& sc, const QString& tip, std::function<void(FillController*)> fn, bool checkable = false) {
             QAction* a = w.addCommand(id, text, icon, sc, tools);
@@ -57,7 +50,7 @@ public:
             w.toast(QObject::tr("Form flattened."), [d] { d->undo(); });
         });
         QAction* exp = cmd("fill.export", tr("E&xport field data\u2026"), "download", QKeySequence(), tr("Save the field values as a JSON file"), [&w](FillController* c) {
-            QString path = QFileDialog::getSaveFileName(&w, QObject::tr("Export field data"), QString(), QObject::tr("JSON (*.json)"));
+            QString path = w.saveFileName(QObject::tr("Export field data"), QStringLiteral("form-data.json"), QObject::tr("JSON (*.json)"));
             if (path.isEmpty()) return;
             QFile f(path);
             if (!f.open(QIODevice::WriteOnly)) { w.error(QObject::tr("The file could not be written."), f.errorString()); return; }
@@ -65,7 +58,7 @@ public:
             w.toast(QObject::tr("Field data exported."));
         });
         QAction* imp = cmd("fill.import", tr("&Import field data\u2026"), "upload", QKeySequence(), tr("Fill the form from a JSON file"), [&w](FillController* c) {
-            QString path = QFileDialog::getOpenFileName(&w, QObject::tr("Import field data"), QString(), QObject::tr("JSON (*.json)"));
+            QString path = w.openFileName(QObject::tr("Import field data"), QObject::tr("JSON (*.json)"));
             if (path.isEmpty()) return;
             QFile f(path);
             if (!f.open(QIODevice::ReadOnly)) { w.error(QObject::tr("The file could not be read."), f.errorString()); return; }
@@ -83,8 +76,6 @@ public:
         QAction* ctext = cmd("fill.cover.text", tr("&Type text"), "text-cursor-input", ks(Qt::Key_T), tr("Click anywhere on a flat form to type"), coverMode(CoverTool::Mode::Text), true);
         QAction* ccheck = cmd("fill.cover.check", tr("Check &mark"), "check", ks(Qt::Key_C), tr("Click to add a check mark"), coverMode(CoverTool::Mode::Check), true);
         QAction* ccross = cmd("fill.cover.cross", tr("C&ross mark"), "x", ks(Qt::Key_X), tr("Click to add a cross"), coverMode(CoverTool::Mode::Cross), true);
-        QAction* cstop = new QAction(&w); cstop->setObjectName("fill.cover.stop");
-        (void)cstop;
         QAction* areas = cmd("fill.areas", tr("Show fillable &areas"), "square-dashed", ks(Qt::Key_W), tr("Suggest fillable areas on flat pages"), [](FillController* c) {
             bool on = !c->cover->showAreas();
             if (on && c->page->view()->tool() != c->cover) { c->cover->setMode(CoverTool::Mode::Text); c->useTool(c->cover); }
@@ -103,24 +94,23 @@ public:
         tb->addSeparator();
         tb->addAction(ctext); tb->addAction(ccheck); tb->addAction(ccross); tb->addAction(areas);
         tb->addSeparator();
-        installSignActions(w, tb);
+        installSignActions(w);
         tb->addSeparator();
-        installProfileActions(w, tb);
+        installProfileActions(w);
         tb->addSeparator();
-        auto* formBtn = new QToolButton;
-        formBtn->setText(QObject::tr("Form")); formBtn->setIcon(icons::get("form-input"));
-        formBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); formBtn->setPopupMode(QToolButton::InstantPopup);
-        formBtn->setToolTip(QObject::tr("Clear, reset, flatten, import and export the form")); formBtn->setAccessibleName(QObject::tr("Form"));
-        auto* formMenu = new QMenu(formBtn);
+        ActionList* formMenu = tb->addMenu(QObject::tr("Form"), "form-input");
         for (QAction* a : {clear, reset, flat, imp, exp}) formMenu->addAction(a);
-        formBtn->setMenu(formMenu);
-        tb->addWidget(formBtn);
         // secondary buttons lose their label first when the window is narrow (the tooltip still names them)
         for (QAction* a : {hi, prev, next}) a->setProperty("iconOnly", true);
         for (QAction* a : {ccheck, ccross, areas, w.action("sign.initials"), w.action("sign.date"), w.action("profile.edit")}) if (a) a->setProperty("labelPriority", 2);
+        // the fields list is also useful while filling
+        QAction* fl = cmd("fill.fieldslist", tr("Form fields &list"), "list", ks(Qt::Key_I), tr("Show the list of form fields"), [](FillController* c) {
+            c->page->activeInspector() == "fill-props" ? c->page->hideInspector() : c->page->showInspector("fill-props");
+        });
+        (void)fl;
 
         // ---- field authoring on the Edit toolbar (own group only) ----
-        QToolBar* eb = w.toolbar(Mode::Edit);
+        ActionList* eb = w.toolbar(Mode::Edit);
         eb->addSeparator();
         QAction* toggle = cmd("author.toggle", tr("Create or edit &fields"), "form-input", ks(Qt::Key_F), tr("Create or edit form fields (Fill form to go back)"), [](FillController* c) {}, true);
         QObject::disconnect(toggle, &QAction::triggered, nullptr, nullptr);
@@ -157,19 +147,11 @@ public:
             if (!toggle->isChecked()) toggle->setChecked(true);
             c->author->detect();
         });
-        auto* menuBtn = new QToolButton;
-        menuBtn->setText(QObject::tr("Add field"));
-        menuBtn->setIcon(icons::get("plus"));
-        menuBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        menuBtn->setPopupMode(QToolButton::InstantPopup);
-        menuBtn->setToolTip(QObject::tr("Choose a field type to draw"));
-        auto* m = new QMenu(menuBtn);
+        eb->addAction(toggle);
+        ActionList* m = eb->addMenu(QObject::tr("Add field"), "plus");
         m->addAction(sel);
         m->addSeparator();
         for (auto* a : toolActs) m->addAction(a);
-        menuBtn->setMenu(m);
-        eb->addAction(toggle);
-        eb->addWidget(menuBtn);
         eb->addAction(det);
         QAction* del = cmd("author.delete", tr("Delete field"), "trash-2", QKeySequence(), tr("Delete the selected field (Delete)"), [](FillController* c) { c->author->deleteSelected(); });
         eb->addAction(del);

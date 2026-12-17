@@ -1,9 +1,11 @@
 // Per-document controller and process-wide data for Fill & Sign.
 #include "features/fill_ctl.h"
 #include "ui/settings.h"
+#include "ui/themestate.h"
 #include <QAction>
-#include <QTimer>
+#include <QBuffer>
 #include <QCoreApplication>
+#include <QTimer>
 
 namespace folio::fillsign {
 
@@ -29,6 +31,18 @@ std::optional<profile::Profile> defaultProfile() {
 }
 void invalidateProfile() { g_profileValid = false; }
 
+QColor accentColor() { return ThemeState::instance().dark() ? QColor(0x6b, 0x9b, 0xff) : QColor(0x25, 0x63, 0xeb); }
+
+QString imageDataUrl(const QImage& im) {
+    if (im.isNull()) return {};
+    QByteArray b; QBuffer buf(&b); buf.open(QIODevice::WriteOnly); im.save(&buf, "PNG");
+    return QStringLiteral("data:image/png;base64,") + QString::fromLatin1(b.toBase64());
+}
+
+static QHash<QString, QPointer<QObject>> g_dialogs;
+void setActiveDialog(const QString& key, QObject* o) { g_dialogs[key] = o; }
+QObject* activeDialog(const QString& key) { return g_dialogs.value(key); }
+
 FillController* controller(DocumentPage* p) { return p ? p->data<FillController>("fill") : nullptr; }
 
 FillController::FillController(DocumentPage* p, MainWindow* w) : QObject(p), page(p), win(w) {
@@ -37,14 +51,19 @@ FillController::FillController(DocumentPage* p, MainWindow* w) : QObject(p), pag
     cover = new CoverTool(p);
     author = new AuthorTool(p);
     place = new PlaceTool(p);
+    autofill = new AutofillCtl(this);
     for (Overlay* o : std::initializer_list<Overlay*>{form, cover, author, place}) v->addOverlay(o);
     // Form fields must win over text selection and other generic overlays added by features installed after us.
     QTimer::singleShot(0, p, [v, f = QPointer<FormOverlay>(form)] { if (f) { v->removeOverlay(f); v->addOverlay(f); } });
-    p->addInspector("fill-props", author->panel());
+    p->addCanvasItem("fillsign", qmlUrl("fillsign/FillCanvas"), this);
+    p->addInspector("fill-props", tr("Form fields"), qmlUrl("fillsign/FillFieldsPanel"), this);
+    p->addInspector("fill-autofill", tr("Auto-fill"), qmlUrl("fillsign/FillAutofillPanel"), autofill);
     p->setData("fill", this);
+    connect(form, &FormOverlay::authoringChanged, this, &FillController::authoringChanged);
     connect(p, &DocumentPage::modeChanged, this, [this](Mode m) {
         if (m != Mode::FillSign) { if (page->view()->tool() == cover || page->view()->tool() == place) stopTools(); }
-        if (m != Mode::Edit) { if (page->view()->tool() == author) stopTools(); author->clearProposals(); form->setAuthoring(false); }
+        if (m != Mode::Edit) { if (page->view()->tool() == author) stopTools(); author->clearProposals(); form->setAuthoring(false); emit authoringChanged(); }
+        emit modeChanged();
     });
 }
 
@@ -55,17 +74,22 @@ void FillController::useTool(Overlay* t) {
     if (v->tool() == place) place->cancel();
     form->closeEditor(true);
     v->setTool(t);
-    v->viewport()->update();
+    v->update();
     for (const char* id : {"fill.cover.text", "fill.cover.check", "fill.cover.cross"}) if (QAction* a = win->action(id)) { QSignalBlocker b(a); a->setChecked(false); }
     if (t == cover) {
         const char* id = cover->mode() == CoverTool::Mode::Text ? "fill.cover.text" : cover->mode() == CoverTool::Mode::Check ? "fill.cover.check" : "fill.cover.cross";
         if (QAction* a = win->action(id)) { QSignalBlocker b(a); a->setChecked(true); }
     }
+    emit author->activeChanged();
+}
+void FillController::goToField(qint64 id) {
+    if (form->authoring()) {
+        author->select(id);
+        if (auto f = fill::findField(*page->doc(), id)) page->view()->ensureVisible(f->page, f->rect, 60);
+    } else form->focusField(id);
 }
 void FillController::stopTools() { useTool(nullptr); }
 
-} // namespace folio::fillsign
-
-namespace folio::fillsign {
 double settings_percent() { return settings::store().value("fill/defaultSizePercent", 100).toDouble(); }
-}
+
+} // namespace folio::fillsign
