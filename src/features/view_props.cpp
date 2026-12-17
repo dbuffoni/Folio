@@ -111,7 +111,7 @@ class ViewProps : public Feature {
 public:
     const char* id() const override { return "view-props"; }
     void install(MainWindow& w) override {
-        auto* a = w.addCommand("file.properties", QObject::tr("Document &properties…"), "info", QKeySequence(Qt::CTRL | Qt::Key_D), w.menu("file"));
+        auto* a = w.addCommand("file.properties", QObject::tr("Document &properties…"), "info", QKeySequence(Qt::ALT | Qt::Key_Return), w.menu("file"));
         QObject::connect(a, &QAction::triggered, &w, [&w] {
             if (auto* p = w.current()) { auto* d = new PropertiesDialog(p, &w); d->setAttribute(Qt::WA_DeleteOnClose); d->open(); }
         });

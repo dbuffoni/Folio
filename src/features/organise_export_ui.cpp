@@ -187,8 +187,8 @@ bool SnapshotTool::mouseRelease(DocView& v, const PageHit&, QMouseEvent* e) {
     if (!img.isNull()) { QApplication::clipboard()->setImage(img); emit captured(img); }
     return true;
 }
-bool SnapshotTool::keyPress(DocView&, QKeyEvent* e) {
-    if (e->key() != Qt::Key_Escape) return false;
+bool SnapshotTool::keyPress(DocView& v, QKeyEvent* e) {
+    if (e->key() != Qt::Key_Escape || v.tool() != this) return false;
     m_drag = false; emit updateRequested(); emit cancelled();
     return true;
 }

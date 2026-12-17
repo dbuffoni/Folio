@@ -31,7 +31,7 @@ public:
             return a;
         };
         auto tr = [](const char* s) { return QObject::tr(s); };
-        auto ks = [](Qt::Key k) { return QKeySequence(Qt::ALT | Qt::SHIFT | k); };
+        auto ks = [](Qt::Key k) { return QKeySequence(Qt::CTRL | Qt::ALT | k); };
 
         // ---- form filling ----
         QAction* hi = cmd("fill.highlight", tr("Highlight &fields"), "scan-search", ks(Qt::Key_H), tr("Tint the form fields"),
@@ -85,7 +85,7 @@ public:
         QAction* ccross = cmd("fill.cover.cross", tr("C&ross mark"), "x", ks(Qt::Key_X), tr("Click to add a cross"), coverMode(CoverTool::Mode::Cross), true);
         QAction* cstop = new QAction(&w); cstop->setObjectName("fill.cover.stop");
         (void)cstop;
-        QAction* areas = cmd("fill.areas", tr("Show fillable &areas"), "square-dashed", ks(Qt::Key_A), tr("Suggest fillable areas on flat pages"), [](FillController* c) {
+        QAction* areas = cmd("fill.areas", tr("Show fillable &areas"), "square-dashed", ks(Qt::Key_W), tr("Suggest fillable areas on flat pages"), [](FillController* c) {
             bool on = !c->cover->showAreas();
             if (on && c->page->view()->tool() != c->cover) { c->cover->setMode(CoverTool::Mode::Text); c->useTool(c->cover); }
             c->cover->setShowAreas(on);

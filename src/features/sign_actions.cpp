@@ -159,7 +159,7 @@ bool stampFromSelection(MainWindow& w, FillController* c) {
 
 void installSignActions(MainWindow& w, QToolBar* tb) {
     QMenu* tools = w.menu("tools");
-    auto ks = [](Qt::Key k) { return QKeySequence(Qt::ALT | Qt::SHIFT | k); };
+    auto ks = [](Qt::Key k) { return QKeySequence(Qt::CTRL | Qt::ALT | k); };
     auto mk = [&](const QString& id, const QString& text, const QString& icon, const QKeySequence& sc, const QString& tip, QMenu* menu) {
         QAction* a = w.addCommand(id, text, icon, sc, menu ? menu : tools);
         a->setToolTip(sc.isEmpty() ? tip : tip + " (" + sc.toString(QKeySequence::NativeText) + ")");
@@ -177,7 +177,7 @@ void installSignActions(MainWindow& w, QToolBar* tb) {
     for (QString kind : {QString("signature"), QString("initials")}) {
         const bool ini = kind == "initials";
         QAction* a = mk(ini ? "sign.initials" : "sign.sign", ini ? QObject::tr("&Initials") : QObject::tr("&Sign"), ini ? "pen-line" : "signature",
-                        ks(ini ? Qt::Key_I : Qt::Key_S), ini ? QObject::tr("Place your initials (first use creates them)") : QObject::tr("Place your signature (first use creates one)"), nullptr);
+                        ks(ini ? Qt::Key_N : Qt::Key_S), ini ? QObject::tr("Place your initials (first use creates them)") : QObject::tr("Place your signature (first use creates one)"), nullptr);
         auto* menu = new QMenu(&w);
         menu->setObjectName(ini ? "sign-initials-menu" : "sign-menu");
         QObject::connect(menu, &QMenu::aboutToShow, &w, [&w, menu, kind, ini] {
