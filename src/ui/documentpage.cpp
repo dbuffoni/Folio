@@ -2,70 +2,23 @@
 #include "ui/feature.h"
 #include "ui/mainwindow.h"
 #include <QFileInfo>
-#include <QTabBar>
-#include <QButtonGroup>
-#include <QToolButton>
-#include <QVBoxLayout>
-#include <QHBoxLayout>
+#include <QQmlEngine>
 
 namespace folio {
-// Sidebar: a slim rail of icon buttons (never rotated, unlike QTabBar::West) next to the page of the chosen tool.
-class Sidebar : public QWidget {
-public:
-    explicit Sidebar(QWidget* parent) : QWidget(parent) {
-        setObjectName("sidebar");
-        auto* lay = new QHBoxLayout(this);
-        lay->setContentsMargins(0, 0, 0, 0); lay->setSpacing(0);
-        m_rail = new QWidget(this); m_rail->setObjectName("sidebar-rail"); m_rail->setAttribute(Qt::WA_StyledBackground); m_rail->setFixedWidth(44);
-        m_railLay = new QVBoxLayout(m_rail); m_railLay->setContentsMargins(4, 8, 4, 8); m_railLay->setSpacing(4); m_railLay->addStretch(1);
-        m_stack = new QStackedWidget(this);
-        lay->addWidget(m_rail); lay->addWidget(m_stack, 1);
-        m_group.setExclusive(true);
-    }
-    int addTab(QWidget* w, const QIcon& icon, const QString& tip) {
-        auto* b = new QToolButton(m_rail);
-        b->setObjectName("sidebar-tab"); b->setCheckable(true); b->setIcon(icon); b->setIconSize(QSize(20, 20));
-        b->setToolTip(tip); b->setAccessibleName(tip); b->setFixedSize(36, 36); b->setAutoRaise(true); b->setCursor(Qt::PointingHandCursor);
-        m_railLay->insertWidget(m_railLay->count() - 1, b);
-        m_group.addButton(b);
-        const int i = m_stack->addWidget(w);
-        QObject::connect(b, &QToolButton::clicked, m_stack, [this, w] { m_stack->setCurrentWidget(w); });
-        if (i == 0) { b->setChecked(true); }
-        m_buttons << b;
-        return i;
-    }
-    int count() const { return m_stack->count(); }
-    void setCurrentWidget(QWidget* w) { m_stack->setCurrentWidget(w); const int i = m_stack->indexOf(w); if (i >= 0 && i < m_buttons.size()) m_buttons[i]->setChecked(true); }
-private:
-    QWidget* m_rail; QVBoxLayout* m_railLay; QStackedWidget* m_stack; QButtonGroup m_group; QList<QToolButton*> m_buttons;
-};
+QUrl qmlUrl(const QString& rel) { return QUrl(QStringLiteral("qrc:/qt/qml/Folio/Ui/") + rel + (rel.endsWith(QLatin1String(".qml")) ? QString() : QStringLiteral(".qml"))); }
 
-DocumentPage::DocumentPage(PdfDoc* doc, MainWindow* win) : QWidget(win), m_doc(doc), m_win(win) {
+static QVariantMap panelMap(const QString& id, const QString& title, const QString& icon, const QUrl& url, QObject* c) {
+    return {{"id", id}, {"title", title}, {"icon", icon}, {"url", url}, {"controller", QVariant::fromValue<QObject*>(c)}};
+}
+
+DocumentPage::DocumentPage(PdfDoc* doc, MainWindow* win) : QObject(win), m_doc(doc), m_win(win) {
     doc->setParent(this);
-    auto* lay = new QHBoxLayout(this);
-    lay->setContentsMargins(0, 0, 0, 0);
-    m_split = new QSplitter(Qt::Horizontal, this);
-    m_split->setChildrenCollapsible(false);
-    lay->addWidget(m_split);
-    m_sidebar = new Sidebar(m_split);
-    m_sidebar->setMinimumWidth(150);
-    m_canvas = new QStackedWidget(m_split);
-    m_view = new DocView(doc, m_canvas);
-    m_canvas->addWidget(m_view);
-    m_inspector = new QStackedWidget(m_split);
-    m_inspector->setMinimumWidth(230);
-    m_inspector->hide();
-    m_split->addWidget(m_sidebar);
-    m_split->addWidget(m_canvas);
-    m_split->addWidget(m_inspector);
-    m_split->setStretchFactor(0, 0);
-    m_split->setStretchFactor(1, 1);
-    m_split->setStretchFactor(2, 0);
-    m_split->setHandleWidth(1);
-    m_split->setSizes({230, 900, 260});
+    m_view = new DocView(doc);
+    m_view->setParent(this);
+    QQmlEngine::setObjectOwnership(m_view, QQmlEngine::CppOwnership);
     connect(doc, &PdfDoc::dirtyChanged, this, &DocumentPage::titleChanged);
+    connect(doc, &PdfDoc::changed, this, &DocumentPage::undoChanged);
     for (Feature* f : FeatureRegistry::all()) f->documentOpened(*this);
-    m_sidebar->setVisible(m_sidebar->count() > 0);
 }
 
 DocumentPage::~DocumentPage() {
@@ -76,43 +29,61 @@ DocumentPage::~DocumentPage() {
 
 QString DocumentPage::title() const {
     QString t = m_doc->path().isEmpty() ? tr("Untitled") : QFileInfo(m_doc->path()).fileName();
-    return m_doc->isDirty() ? t + QStringLiteral(" \u25CF") : t;
+    return t;
 }
+bool DocumentPage::dirty() const { return m_doc->isDirty(); }
 
 void DocumentPage::setMode(Mode m) {
     if (m == m_mode) return;
     m_mode = m;
-    QWidget* w = m_modeCanvas.value(m);
-    m_canvas->setCurrentWidget(w ? w : m_view);
     emit modeChanged(m);
 }
-void DocumentPage::addModeCanvas(Mode m, QWidget* w) {
-    m_modeCanvas[m] = w;
-    m_canvas->addWidget(w);
-    if (m == m_mode) m_canvas->setCurrentWidget(w);
+
+void DocumentPage::addModeCanvas(Mode m, const QUrl& qml, QObject* c) {
+    m_modeCanvas[m] = {QString(), QString(), QString(), qml, c};
+    emit modeChanged(m_mode);
+}
+QVariantMap DocumentPage::modeCanvasInfo() const {
+    auto it = m_modeCanvas.constFind(m_mode);
+    if (it == m_modeCanvas.constEnd()) return {};
+    return panelMap({}, {}, {}, it->url, it->controller);
 }
 
-int DocumentPage::addSidebarTab(const QString& id, QWidget* w, const QIcon& icon, const QString& title) {
-    m_sideTabs[id] = w;
-    int i = m_sidebar->addTab(w, icon, title);
-    m_sidebar->setVisible(true);
-    return i;
+int DocumentPage::addSidebarTab(const QString& id, const QString& title, const QString& icon, const QUrl& qml, QObject* c) {
+    m_tabsList.append({id, title, icon, qml, c});
+    m_sideTabs.append(panelMap(id, title, icon, qml, c));
+    if (m_sideCurrent.isEmpty()) m_sideCurrent = id;
+    emit panelsChanged();
+    return m_sideTabs.size() - 1;
 }
-void DocumentPage::showSidebarTab(const QString& id) { if (auto* w = m_sideTabs.value(id)) { m_sidebar->setCurrentWidget(w); m_sidebar->show(); } }
-QWidget* DocumentPage::sidebarTab(const QString& id) const { return m_sideTabs.value(id); }
-void DocumentPage::setSidebarVisible(bool v) { m_sidebar->setVisible(v && m_sidebar->count() > 0); }
-bool DocumentPage::sidebarVisible() const { return !m_sidebar->isHidden(); }
+void DocumentPage::showSidebarTab(const QString& id) {
+    for (const auto& t : m_tabsList) if (t.id == id) { m_sideCurrent = id; m_sideVisible = true; emit panelsChanged(); return; }
+}
+QObject* DocumentPage::sidebarController(const QString& id) const {
+    for (const auto& t : m_tabsList) if (t.id == id) return t.controller;
+    return nullptr;
+}
+void DocumentPage::setSidebarVisible(bool v) { if (v == m_sideVisible) return; m_sideVisible = v; emit panelsChanged(); }
 
-void DocumentPage::addInspector(const QString& id, QWidget* w) { m_insp[id] = w; m_inspector->addWidget(w); }
+void DocumentPage::addInspector(const QString& id, const QString& title, const QUrl& qml, QObject* c) { m_insp[id] = {id, title, {}, qml, c}; }
 void DocumentPage::showInspector(const QString& id) {
-    QWidget* w = m_insp.value(id);
-    if (!w) return;
-    m_inspector->setCurrentWidget(w);
-    m_inspector->show();
+    if (!m_insp.contains(id)) return;
     m_inspectorId = id;
     emit inspectorChanged(id);
 }
-void DocumentPage::hideInspector() { m_inspector->hide(); m_inspectorId.clear(); emit inspectorChanged({}); }
+void DocumentPage::hideInspector() { m_inspectorId.clear(); emit inspectorChanged({}); }
+QVariantMap DocumentPage::inspectorInfo() const {
+    auto it = m_insp.constFind(m_inspectorId);
+    if (it == m_insp.constEnd()) return {};
+    return panelMap(it->id, it->title, {}, it->url, it->controller);
+}
+
+void DocumentPage::addCanvasItem(const QString& id, const QUrl& qml, QObject* c, const QList<int>& modes) {
+    QVariantList ml; for (int m : modes) ml << m;
+    m_canvasItems << QVariantMap{{"id", id}, {"url", qml}, {"controller", QVariant::fromValue<QObject*>(c)}, {"modes", ml}};
+    emit panelsChanged();
+}
+
 void DocumentPage::setData(const QString& key, QObject* o) { m_data[key] = o; }
 void DocumentPage::applyViewState(int page, double zoom) {
     if (zoom > 0) m_view->setZoom(zoom);

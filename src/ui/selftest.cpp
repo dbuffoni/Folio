@@ -3,6 +3,7 @@
 #include "ui/icons.h"
 #include "ui/mainwindow.h"
 #include <QApplication>
+#include <QQuickWindow>
 #include <QDir>
 #include <QFileInfo>
 #include <QImageReader>
@@ -55,7 +56,7 @@ int run(const QString& pdfPath) {
     DocumentPage* p = w.openFile(pdfPath, true);
     if (!p) return fail(QStringLiteral("main window could not open the file"));
     for (int i = 0; i < 100 && p->view()->pendingTiles() > 0; ++i) { QApplication::processEvents(); QThread::msleep(20); }
-    const QImage shot = w.grab().toImage();
+    const QImage shot = w.window()->grabWindow();
     if (shot.isNull() || shot.width() < 200) return fail(QStringLiteral("window did not paint"));
     const QString platform = QGuiApplication::platformName();
     w.closeDocument(p, false);

@@ -2,13 +2,14 @@
 #include "ui/feature.h"
 #include "ui/mainwindow.h"
 #include <QActionGroup>
+#include <functional>
 
 namespace folio {
 class ShellView : public Feature {
 public:
     const char* id() const override { return "shell-view"; }
     void install(MainWindow& w) override {
-        QMenu* view = w.menu("view");
+        ActionList* view = w.menu("view");
         auto cur = [&w]() -> DocView* { auto* p = w.current(); return p ? p->view() : nullptr; };
         auto add = [&](const QString& id, const QString& text, const QString& icon, const QKeySequence& sc, std::function<void(DocView*)> fn) {
             QAction* a = w.addCommand(id, text, icon, sc, view);

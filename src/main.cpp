@@ -1,4 +1,6 @@
+#include "features/app_prefs.h"
 #include "ui/mainwindow.h"
+#include "ui/qmlregister.h"
 #include "ui/selftest.h"
 #include "ui/settings.h"
 #include "ui/singleinstance.h"
@@ -25,6 +27,7 @@ int main(int argc, char** argv) {
     cli.addOption(newInstance);
     cli.process(app);
 
+    folio::registerQmlTypes();
     if (cli.isSet(selftest)) return folio::selftest::run(cli.value(selftest));
 
     // Files are forwarded as absolute paths: the running instance has another working directory.
@@ -36,12 +39,12 @@ int main(int argc, char** argv) {
         if (single.forward(files)) return 0;
         // The running instance did not answer: fall through and start normally.
     }
+    folio::prefs::applyTheme();
+    folio::registerQmlTypes();
     folio::MainWindow w;
     QObject::connect(&single, &folio::SingleInstance::openRequested, &w, [&w](const QStringList& list) {
         for (const QString& f : list) w.openFile(f);
-        if (w.isMinimized()) w.showNormal();
-        w.raise();
-        w.activateWindow();
+        w.activate();
     });
     w.show();
     for (const QString& f : files) w.openFile(f);

@@ -1,5 +1,9 @@
 #include "ui/textselect.h"
 #include <QApplication>
+#include <QPalette>
+#include <QPainter>
+#include <QMouseEvent>
+#include <QKeyEvent>
 #include <QDateTime>
 #include <QMouseEvent>
 #include <QPainter>

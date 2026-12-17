@@ -1,6 +1,7 @@
 #include "features/app_prefs.h"
 #include "ui/settings.h"
 #include "ui/theme.h"
+#include "ui/themestate.h"
 #include <QApplication>
 #include <QGuiApplication>
 #include <QPalette>
@@ -30,6 +31,7 @@ void applyTheme() {
     if (QApplication::style()->objectName().compare("fusion", Qt::CaseInsensitive) != 0) QApplication::setStyle(QStyleFactory::create("Fusion"));
     const bool dark = theme() == Theme::Dark || (theme() == Theme::System && ui_theme::platformPrefersDark(o.palette));
     QApplication::setPalette(ui_theme::palette(dark));
+    ThemeState::instance().setDark(dark);
     qApp->setStyleSheet(ui_theme::styleSheet(QApplication::palette()));
 }
 

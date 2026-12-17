@@ -1,294 +1,133 @@
 #include "ui/mainwindow.h"
 #include "ui/feature.h"
-#include "ui/home.h"
-#include "ui/icons.h"
-#include "ui/perf.h"
+#include "ui/iconprovider.h"
 #include "ui/settings.h"
-#include <QActionGroup>
-#include <QApplication>
-#include <QCloseEvent>
-#include <QComboBox>
-#include <QDragEnterEvent>
-#include <QRegularExpression>
-#include <algorithm>
-#include <QFrame>
-#include <QResizeEvent>
-#include <QShowEvent>
+#include "ui/themestate.h"
+#include "features/app_prefs.h"
+#include <QCoreApplication>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QInputDialog>
-#include <QLabel>
-#include <QMenuBar>
-#include <QMessageBox>
-#include <QMimeData>
-#include <QPushButton>
-#include <QSpinBox>
-#include <QStatusBar>
-#include <QToolButton>
-#include <QTimer>
-#include <QVBoxLayout>
+#include <QQmlContext>
+#include <QQuickWindow>
+#include <QUrl>
 
 namespace folio {
 
-static const struct { Mode m; const char* id; const char* text; const char* icon; } kModes[] = {
-    {Mode::View, "view", QT_TRANSLATE_NOOP("MainWindow", "View"), "eye"},
-    {Mode::Organise, "organise", QT_TRANSLATE_NOOP("MainWindow", "Organise"), "layout-grid"},
-    {Mode::Annotate, "annotate", QT_TRANSLATE_NOOP("MainWindow", "Annotate"), "highlighter"},
-    {Mode::FillSign, "fillsign", QT_TRANSLATE_NOOP("MainWindow", "Fill && Sign"), "signature"},
-    {Mode::Edit, "edit", QT_TRANSLATE_NOOP("MainWindow", "Edit"), "pencil"},
+namespace {
+MainWindow::DialogHook g_dialogHook;
+MainWindow::FileHook g_fileHook;
+const struct { Mode m; const char* text; const char* icon; } kModes[] = {
+    {Mode::View, QT_TRANSLATE_NOOP("MainWindow", "View"), "eye"},
+    {Mode::Organise, QT_TRANSLATE_NOOP("MainWindow", "Organise"), "layout-grid"},
+    {Mode::Annotate, QT_TRANSLATE_NOOP("MainWindow", "Annotate"), "highlighter"},
+    {Mode::FillSign, QT_TRANSLATE_NOOP("MainWindow", "Fill & Sign"), "signature"},
+    {Mode::Edit, QT_TRANSLATE_NOOP("MainWindow", "Edit"), "pencil"},
 };
+}
+void MainWindow::setDialogHook(DialogHook h) { g_dialogHook = std::move(h); }
+void MainWindow::setFileHook(FileHook h) { g_fileHook = std::move(h); }
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+MainWindow::MainWindow(QObject* parent) : QObject(parent) {
     setObjectName("mainwindow");
-    setWindowTitle(QStringLiteral("Folio"));
-    setWindowIcon(QIcon(QStringLiteral(":/logo.svg")));
-    setAcceptDrops(true);
-    resize(1180, 800);
-    setMinimumSize(640, 420);
-
-    auto* central = new QWidget(this);
-    auto* lay = new QVBoxLayout(central);
-    lay->setContentsMargins(0, 0, 0, 0);
-    lay->setSpacing(0);
-    m_tabs = new QTabBar(central);
-    m_tabs->setObjectName("doc-tabs");
-    m_tabs->setTabsClosable(false);   // each document tab gets a themed close button (addDocument)
-    m_tabs->setMovable(true);
-    m_tabs->setExpanding(false);
-    m_tabs->setDocumentMode(true);
-    m_tabs->setDrawBase(true);
-    m_tabs->setElideMode(Qt::ElideMiddle);
-    m_tabs->setChangeCurrentOnDrag(false);
-    m_tabs->addTab(icons::get("house"), tr("Home"));
-    m_tabs->setTabData(0, QVariant::fromValue<quintptr>(0));
-    m_tabs->setTabButton(0, QTabBar::RightSide, nullptr);
-    m_tabs->setTabButton(0, QTabBar::LeftSide, nullptr);
-    m_tabs->setIconSize(QSize(16, 16));
-    m_tabs->setUsesScrollButtons(true);
-    m_stack = new QStackedWidget(central);
-    m_home = new HomeWidget;
-    m_stack->addWidget(m_home);
-    lay->addWidget(m_stack, 1);
-    setCentralWidget(central);
-
-    connect(m_tabs, &QTabBar::currentChanged, this, &MainWindow::onTabChanged);
-    connect(m_tabs, &QTabBar::tabCloseRequested, this, [this](int i) { if (auto* p = qobject_cast<DocumentPage*>(reinterpret_cast<QWidget*>(m_tabs->tabData(i).value<quintptr>()))) closeDocument(p); });
-    connect(m_home, &HomeWidget::openRequested, this, [this](const QString& p) { openFile(p); });
-
-    // document tabs live in the first row, above the mode bar
-    auto* tabRow = addToolBar(tr("Documents"));
-    tabRow->setObjectName("doc-tabbar");
-    tabRow->setMovable(false);
-    tabRow->setFloatable(false);
-    m_tabs->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-    tabRow->addWidget(m_tabs);
-    auto* newTab = new QToolButton;
-    newTab->setObjectName("new-tab");
-    newTab->setIcon(icons::get("plus"));
-    newTab->setAutoRaise(true);
-    newTab->setToolTip(tr("Open a PDF (Ctrl+O)"));
-    newTab->setAccessibleName(tr("Open a PDF"));
-    connect(newTab, &QToolButton::clicked, this, [this] { if (auto* a = action("file.open")) a->trigger(); });
-    tabRow->addWidget(newTab);
-    auto* tabFill = new QWidget; tabFill->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    tabRow->addWidget(tabFill);
-    addToolBarBreak();
-
-    // mode bar
-    m_modeBar = addToolBar(tr("Modes"));
-    m_modeBar->setObjectName("modebar");
-    m_modeBar->setMovable(false);
-    m_modeBar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    m_modeBar->setIconSize(QSize(18, 18));
-    auto* grp = new QActionGroup(this);
-    for (const auto& md : kModes) {
-        QAction* a = m_modeBar->addAction(icons::get(md.icon), QCoreApplication::translate("MainWindow", md.text));
-        a->setCheckable(true);
-        a->setObjectName(QStringLiteral("mode-") + md.id);
-        grp->addAction(a);
-        m_modeActions[md.m] = a;
-        Mode mm = md.m;
-        connect(a, &QAction::triggered, this, [this, mm] { setMode(mm); });
-    }
-    m_modeActions[Mode::View]->setChecked(true);
-    addToolBarBreak();
-    for (const auto& md : kModes) {
-        auto* tb = addToolBar(QCoreApplication::translate("MainWindow", md.text));
-        tb->setObjectName(QStringLiteral("toolbar-") + md.id);
-        tb->setMovable(false);
-        tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        tb->setIconSize(QSize(18, 18));
-        tb->setVisible(md.m == Mode::View);
-        m_toolbars[md.m] = tb;
-    }
-
+    m_modeBar = new ActionList(this);
+    m_commands = new ActionList(this);
+    m_appMenu = new ActionList(this);
+    for (const auto& md : kModes) m_toolbars[md.m] = new ActionList(QCoreApplication::translate("MainWindow", md.text), this);
     buildMenus();
-    buildStatusBar();
+    m_toastTimer.setSingleShot(true);
+    connect(&m_toastTimer, &QTimer::timeout, this, &MainWindow::dismissToast);
+
+    m_engine.addImageProvider(QStringLiteral("icon"), new IconProvider);
+    m_engine.rootContext()->setContextProperty(QStringLiteral("shell"), this);
+    connect(&ThemeState::instance(), &ThemeState::darkChanged, this, [this] { emit windowTitleChanged(); });
     for (Feature* f : FeatureRegistry::all()) f->install(*this);
-    if (QAction* save = action("file.save"))
-        if (auto* b = qobject_cast<QToolButton*>(m_modeBar->widgetForAction(save))) b->setObjectName("primary-action");
     refreshActions();
-    updateToolbarLabels();
-    connect(m_home, &HomeWidget::openDialogRequested, this, [this] { if (auto* a = action("file.open")) a->trigger(); });
+    m_engine.load(qmlUrl(QStringLiteral("Main")));
+    for (QObject* o : m_engine.rootObjects()) if ((m_window = qobject_cast<QQuickWindow*>(o))) break;
+    if (!m_window) qFatal("Folio: qml/Main.qml did not create a window");
 }
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow() {
+    for (auto* p : m_pages) delete p;
+    m_pages.clear();
+}
+
+void MainWindow::show() { m_window->show(); }
+bool MainWindow::isMinimized() const { return m_window->windowStates() & Qt::WindowMinimized; }
+void MainWindow::activate() { if (isMinimized()) m_window->showNormal(); m_window->raise(); m_window->requestActivate(); }
+void MainWindow::resize(int w, int h) { m_window->resize(w, h); }
+bool MainWindow::close() { if (!maybeSaveAll()) return false; m_window->close(); return true; }
+QString MainWindow::windowTitle() const {
+    auto* p = current();
+    if (!p) return QStringLiteral("Folio");
+    return p->title() + (p->dirty() ? QStringLiteral(" *") : QString()) + QStringLiteral(" — Folio");
+}
+bool MainWindow::dark() const { return ThemeState::instance().dark(); }
+QString MainWindow::modeName(int m) const { for (const auto& md : kModes) if (int(md.m) == m) return QCoreApplication::translate("MainWindow", md.text); return {}; }
+QString MainWindow::modeIcon(int m) const { for (const auto& md : kModes) if (int(md.m) == m) return QString::fromLatin1(md.icon); return {}; }
 
 void MainWindow::buildMenus() {
     const struct { const char* id; const char* title; } menus[] = {
         {"file", QT_TR_NOOP("&File")}, {"edit", QT_TR_NOOP("&Edit")}, {"view", QT_TR_NOOP("&View")}, {"tools", QT_TR_NOOP("&Tools")}, {"help", QT_TR_NOOP("&Help")}};
     for (const auto& m : menus) {
-        QMenu* mn = menuBar()->addMenu(tr(m.title));
+        auto* mn = new ActionList(ActionList::plainText(tr(m.title)), this);
         mn->setObjectName(QStringLiteral("menu-") + m.id);
         m_menus[m.id] = mn;
+        m_appMenu->addSubmenu(mn);
     }
 }
+QString MainWindow::menuTitle(const QString& id) const { auto* m = m_menus.value(id); return m ? m->title() : QString(); }
 
-void MainWindow::buildStatusBar() {
-    auto* sb = statusBar();
-    sb->setSizeGripEnabled(false);
-    m_statusInfo = new QLabel;
-    sb->addWidget(m_statusInfo, 1);
-    auto tool = [this, sb](const char* icon, const QString& tip, const char* cmd, const char* name) {
-        auto* b = new QToolButton;
-        b->setObjectName(name);
-        b->setIcon(icons::get(icon));
-        b->setIconSize(QSize(16, 16));
-        b->setToolTip(tip);
-        b->setAccessibleName(tip);
-        b->setAutoRaise(true);
-        connect(b, &QToolButton::clicked, this, [this, cmd] { if (auto* a = action(cmd)) a->trigger(); });
-        sb->addPermanentWidget(b);
-        m_statusTools << b;
-        return b;
-    };
-    tool("chevron-up", tr("Previous page"), "view.prevpage", "prev-page");
-    m_pageLabel = new QLabel(tr("Page"), sb);
-    m_pageLabel->hide();   // the spin box is self-explanatory; kept for accessibility/tests
-    m_pageBox = new QSpinBox; m_pageBox->setObjectName("page-box"); m_pageBox->setMinimum(1); m_pageBox->setKeyboardTracking(false);
-    m_pageBox->setToolTip(tr("Go to page")); m_pageBox->setAccessibleName(tr("Page")); m_pageBox->setButtonSymbols(QAbstractSpinBox::NoButtons);
-    m_pageBox->setAlignment(Qt::AlignRight); m_pageBox->setFixedWidth(46);
-    sb->addPermanentWidget(m_pageBox);
-    m_pageCount = new QLabel(QStringLiteral("/ –"));
-    sb->addPermanentWidget(m_pageCount);
-    tool("chevron-down", tr("Next page"), "view.nextpage", "next-page");
-    auto* sep = new QFrame; sep->setFrameShape(QFrame::VLine); sep->setFixedHeight(16); m_statusTools << sep;
-    sb->addPermanentWidget(sep);
-    tool("minus", tr("Zoom out"), "view.zoomout", "zoom-out-btn");
-    m_zoomBox = new QComboBox; m_zoomBox->setObjectName("zoom-box"); m_zoomBox->setEditable(true); m_zoomBox->setInsertPolicy(QComboBox::NoInsert);
-    m_zoomBox->setMinimumContentsLength(7); m_zoomBox->setAccessibleName(tr("Zoom"));
-    m_zoomBox->addItems({tr("Fit width"), tr("Fit page"), tr("Actual size"), "50%", "75%", "100%", "125%", "150%", "200%", "300%", "400%"});
-    sb->addPermanentWidget(m_zoomBox);
-    tool("plus", tr("Zoom in"), "view.zoomin", "zoom-in-btn");
-    connect(m_pageBox, qOverload<int>(&QSpinBox::valueChanged), this, [this](int v) { if (auto* p = current(); p && p->view()->currentPage() != v - 1) p->view()->goToPage(v - 1); });
-    connect(m_zoomBox, &QComboBox::textActivated, this, [this](const QString& t) {
-        auto* p = current(); if (!p) return;
-        DocView* v = p->view();
-        if (t == tr("Fit width")) v->setFitMode(DocView::FitMode::Width);
-        else if (t == tr("Fit page")) v->setFitMode(DocView::FitMode::Page);
-        else if (t == tr("Actual size")) v->setFitMode(DocView::FitMode::Actual);
-        else { bool ok; double pc = QString(t).remove('%').toDouble(&ok); if (ok && pc > 0) v->setZoom(pc / 100.0 * 96.0 / 72.0); }
-    });
-    connect(m_zoomBox->lineEdit(), &QLineEdit::editingFinished, this, [this] { emit m_zoomBox->textActivated(m_zoomBox->currentText()); });
-}
-
-void MainWindow::updateToolbarLabels() {
-    // Labels are the default. When a toolbar cannot show them all inside the window, labels go away one by one,
-    // least important first (property "labelPriority", default 5; ties: rightmost first), until it fits. Actions with
-    // property "iconOnly" never show a label. The tooltip always names the action.
-    QList<QToolBar*> bars = m_toolbars.values();
-    bars << m_modeBar;
-    for (QToolBar* tb : bars) {
-        struct Item { QToolButton* b; int prio; int pos; };
-        tb->ensurePolished();
-        QList<Item> items;
-        int pos = 0;
-        for (QAction* a : tb->actions()) {
-            ++pos;
-            auto* b = qobject_cast<QToolButton*>(tb->widgetForAction(a));
-            if (!b || b->objectName() == QLatin1String("qt_toolbar_ext_button")) continue;
-            QVariant pr = a->property("labelPriority");
-            if (!pr.isValid() && b->defaultAction()) pr = b->defaultAction()->property("labelPriority");
-            if (!pr.isValid()) pr = b->property("labelPriority");
-            const bool iconOnly = a->property("iconOnly").toBool() || (b->defaultAction() && b->defaultAction()->property("iconOnly").toBool());
-            b->ensurePolished();
-            if (!a->property("iconTextSet").toBool() && !a->menu()) {   // toolbar label = action text without mnemonic, "…" and a trailing "(note)"
-                QString t = a->text(); t.remove(QLatin1Char('&'));
-                t.remove(QRegularExpression(QStringLiteral("\\s*\\(.*\\)\\s*$"))); t.remove(QStringLiteral("…")); t.remove(QStringLiteral("..."));
-                if (a->iconText() == a->text().remove(QLatin1Char('&')) || a->iconText().isEmpty()) a->setIconText(t.trimmed());
-                a->setProperty("iconTextSet", true);
-            }
-            b->setToolButtonStyle(iconOnly ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
-            b->updateGeometry();
-            if (!iconOnly && !b->text().isEmpty()) items.append({b, pr.isValid() ? pr.toInt() : 5, pos});
-        }
-        auto needed = [&] {
-            int need = 60;
-            for (QAction* a : tb->actions()) {
-                if (a->isSeparator()) { need += 18; continue; }
-                if (!a->isVisible()) continue;
-                if (QWidget* w = tb->widgetForAction(a)) need += std::max({w->sizeHint().width(), w->minimumSizeHint().width(), 24}) + tb->layout()->spacing();
-            }
-            return need;
-        };
-        std::sort(items.begin(), items.end(), [](const Item& x, const Item& y) { return x.prio != y.prio ? x.prio < y.prio : x.pos > y.pos; });
-        for (const Item& it : items) {
-            if (needed() <= width()) break;
-            it.b->setToolButtonStyle(Qt::ToolButtonIconOnly);
-            it.b->updateGeometry();
-        }
-    }
-}
-
-void MainWindow::resizeEvent(QResizeEvent* e) {
-    QMainWindow::resizeEvent(e);
-    fitTabs();
-    updateToolbarLabels();
-}
-
-void MainWindow::showEvent(QShowEvent* e) {
-    QTimer::singleShot(0, this, [this] { updateToolbarLabels(); fitTabs(); });
-    QMainWindow::showEvent(e);
-    updateToolbarLabels();
-}
-
-QAction* MainWindow::addCommand(const QString& id, const QString& text, const QString& icon, const QKeySequence& sc, QMenu* menu, bool needsDoc) {
-    auto* a = new QAction(icon.isEmpty() ? QIcon() : icons::get(icon), text, this);
+// ---------------------------------------------------------------------------------------------- commands
+QAction* MainWindow::addCommand(const QString& id, const QString& text, const QString& icon, const QKeySequence& sc, ActionList* menu, bool needsDoc) {
+    auto* a = new QAction(text, this);
     a->setObjectName(id);
     a->setData(id);
+    if (!icon.isEmpty()) a->setProperty("iconName", icon);
     if (!sc.isEmpty()) a->setShortcut(sc);
-    a->setShortcutContext(Qt::WindowShortcut);
-    a->setIconVisibleInMenu(false);
     if (menu) menu->addAction(a);
     m_actions[id] = a;
+    m_commands->addAction(a);
     if (needsDoc) { m_docActions << a; a->setEnabled(current() != nullptr); }
-    if (!sc.isEmpty()) a->setToolTip(QStringLiteral("%1 (%2)").arg(QString(text).remove('&'), sc.toString(QKeySequence::NativeText)));
     return a;
 }
 
-DocumentPage* MainWindow::current() const { return qobject_cast<DocumentPage*>(m_stack->currentWidget()); }
-QList<DocumentPage*> MainWindow::pages() const {
-    QList<DocumentPage*> l;
-    for (int i = 1; i < m_stack->count(); ++i) if (auto* p = qobject_cast<DocumentPage*>(m_stack->widget(i))) l << p;
+void MainWindow::refreshActions() {
+    const bool has = current() != nullptr;
+    for (QAction* a : m_docActions) a->setEnabled(has);
+}
+
+// ---------------------------------------------------------------------------------------------- documents
+DocumentPage* MainWindow::current() const { return m_index >= 1 && m_index <= m_pages.size() ? m_pages[m_index - 1] : nullptr; }
+
+QVariantList MainWindow::tabs() const {
+    QVariantList l;
+    for (auto* p : m_pages) l << QVariantMap{{"title", p->title()}, {"path", p->path()}, {"dirty", p->dirty()}, {"page", QVariant::fromValue<QObject*>(p)}};
     return l;
 }
-int MainWindow::tabOf(DocumentPage* p) const {
-    for (int i = 0; i < m_tabs->count(); ++i) if (m_tabs->tabData(i).value<quintptr>() == reinterpret_cast<quintptr>(p)) return i;
-    return -1;
+
+void MainWindow::setCurrentIndex(int i) {
+    i = std::clamp(i, 0, int(m_pages.size()));
+    if (i == m_index) return;
+    m_index = i;
+    DocumentPage* p = current();
+    if (p) p->setMode(m_mode);
+    refreshActions();
+    emit currentIndexChanged();
+    emit windowTitleChanged();
+    emit currentChanged(p);
 }
 
 void MainWindow::setMode(Mode m) {
-    if (m == m_mode) { m_modeActions[m]->setChecked(true); return; }
+    if (m == m_mode) return;
     m_mode = m;
-    m_modeActions[m]->setChecked(true);
-    for (auto it = m_toolbars.begin(); it != m_toolbars.end(); ++it) it.value()->setVisible(it.key() == m && current());
-    for (auto* p : pages()) p->setMode(m);
+    for (auto* p : m_pages) p->setMode(m);
     emit modeChanged(m);
 }
 
 DocumentPage* MainWindow::openFile(const QString& path, bool quiet) {
     QString abs = QFileInfo(path).absoluteFilePath();
-    for (auto* p : pages()) if (QFileInfo(p->path()) == QFileInfo(abs)) { m_tabs->setCurrentIndex(tabOf(p)); return p; }
+    for (auto* p : m_pages) if (QFileInfo(p->path()) == QFileInfo(abs)) { setCurrentIndex(indexOfPage(p)); return p; }
     QString err, pw;
     bool needPw = false;
     PdfDoc* d = nullptr;
@@ -297,113 +136,51 @@ DocumentPage* MainWindow::openFile(const QString& path, bool quiet) {
         if (d || !needPw) break;
         if (quiet) break;
         bool ok = false;
-        pw = QInputDialog::getText(this, tr("Password required"), attempt ? tr("Wrong password. Enter the password for %1").arg(QFileInfo(abs).fileName()) : tr("Enter the password for %1").arg(QFileInfo(abs).fileName()), QLineEdit::Password, {}, &ok);
+        pw = inputText(tr("Password required"), attempt ? tr("Wrong password. Enter the password for %1").arg(QFileInfo(abs).fileName()) : tr("Enter the password for %1").arg(QFileInfo(abs).fileName()), {}, true, &ok);
         if (!ok) break;
     }
     if (!d) {
         if (!quiet) error(tr("Folio could not open “%1”.").arg(QFileInfo(abs).fileName()), err);
         settings::removeRecent(abs);
+        emit recentChanged();
         return nullptr;
     }
     auto* page = addDocument(d);
     auto recent = settings::recentFiles();
     for (const auto& r : recent) if (r.path == abs && r.page > 0) { QTimer::singleShot(0, page, [page, r] { page->applyViewState(r.page, r.zoom); }); break; }
     settings::addRecent(abs);
-    m_home->refreshRecent();
+    emit recentChanged();
     return page;
 }
 
 DocumentPage* MainWindow::addDocument(PdfDoc* doc) {
     auto* page = new DocumentPage(doc, this);
     page->setMode(m_mode);
-    int idx = m_stack->addWidget(page);
-    int tab = m_tabs->addTab(icons::get("file-text"), page->title());
-    m_tabs->setTabData(tab, QVariant::fromValue<quintptr>(reinterpret_cast<quintptr>(page)));
-    Q_UNUSED(idx)
-    m_tabs->setTabToolTip(tab, doc->path());
-    auto* closeBtn = new QToolButton;
-    closeBtn->setIcon(icons::get("x"));
-    closeBtn->setIconSize(QSize(12, 12));
-    closeBtn->setAutoRaise(true);
-    closeBtn->setFixedSize(20, 20);
-    closeBtn->setToolTip(tr("Close (Ctrl+W)"));
-    closeBtn->setAccessibleName(tr("Close tab"));
-    closeBtn->setFocusPolicy(Qt::NoFocus);
-    connect(closeBtn, &QToolButton::clicked, this, [this, page] { closeDocument(page); });
-    m_tabs->setTabButton(tab, QTabBar::RightSide, closeBtn);
-    connect(page, &DocumentPage::titleChanged, this, [this, page] { updateTabTitle(page); });
-    m_tabs->setCurrentIndex(tab);
-    QTimer::singleShot(0, this, &MainWindow::fitTabs);
+    m_pages.append(page);
+    connect(page, &DocumentPage::titleChanged, this, [this] { emit tabsChanged(); emit windowTitleChanged(); });
+    connect(doc, &PdfDoc::changed, this, [this] { emit windowTitleChanged(); });
+    emit tabsChanged();
+    m_index = -1;
+    setCurrentIndex(m_pages.size());
     emit documentOpened(page);
     return page;
 }
 
-void MainWindow::updateTabTitle(DocumentPage* p) {
-    int i = tabOf(p);
-    if (i < 0) return;
-    m_tabs->setTabText(i, p->title());
-    QTimer::singleShot(0, this, &MainWindow::fitTabs);
-    m_tabs->setTabToolTip(i, p->path());
-    if (p == current()) setWindowTitle(p->title().remove(QStringLiteral(" \u25CF")) + (p->doc()->isDirty() ? QStringLiteral(" *") : QString()) + QStringLiteral(" — Folio"));
+void MainWindow::closeTab(int index) { if (index >= 1 && index <= m_pages.size()) closeDocument(m_pages[index - 1]); }
+void MainWindow::moveTab(int from, int to) {
+    if (from < 1 || to < 1 || from > m_pages.size() || to > m_pages.size() || from == to) return;
+    DocumentPage* cur = current();
+    m_pages.move(from - 1, to - 1);
+    m_index = cur ? indexOfPage(cur) : 0;
+    emit tabsChanged();
+    emit currentIndexChanged();
 }
-
-void MainWindow::onTabChanged(int index) {
-    if (index < 0) return;
-    QWidget* w = index == 0 ? static_cast<QWidget*>(m_home) : reinterpret_cast<QWidget*>(m_tabs->tabData(index).value<quintptr>());
-    m_stack->setCurrentWidget(w);
-    DocumentPage* p = current();
-    for (auto& c : m_viewConn) disconnect(c);
-    if (p) {
-        m_viewConn[0] = connect(p->view(), &DocView::currentPageChanged, this, [this] { updateStatus(); });
-        m_viewConn[1] = connect(p->view(), &DocView::zoomChanged, this, [this] { updateStatus(); });
-        m_viewConn[2] = connect(p->doc(), &PdfDoc::changed, this, [this] { updateStatus(); });
-        setWindowTitle(p->title().remove(QStringLiteral(" \u25CF")) + QStringLiteral(" — Folio"));
-        p->setMode(m_mode);
-    } else {
-        setWindowTitle(QStringLiteral("Folio"));
-    }
-    refreshActions();
-    updateStatus();
-    emit currentChanged(p);
-}
-
-void MainWindow::refreshActions() {
-    bool has = current() != nullptr;
-    for (QAction* a : m_docActions) a->setEnabled(has);
-    for (auto* tb : m_toolbars) { tb->setEnabled(has); tb->setVisible(has && m_toolbars.key(tb) == m_mode); }
-    m_modeBar->setVisible(true);
-}
-
-void MainWindow::fitTabs() {
-    // The tab strip is only as wide as its tabs, so the "+" button sits right next to the last one.
-    int w = 8;
-    const QFontMetrics fm(m_tabs->font());
-    for (int i = 0; i < m_tabs->count(); ++i) w += std::clamp(fm.horizontalAdvance(m_tabs->tabText(i)) + (i == 0 ? 46 : 84), 70, 240) + 2;
-    m_tabs->setMaximumWidth(std::max(120, std::min(w, width() - 120)));
-}
-
-void MainWindow::updateStatus() {
-    auto* p = current();
-    m_pageBox->setEnabled(p);
-    m_zoomBox->setEnabled(p);
-    for (QWidget* w : {static_cast<QWidget*>(m_pageBox), static_cast<QWidget*>(m_pageCount), static_cast<QWidget*>(m_zoomBox)}) w->setVisible(p != nullptr);
-    for (QWidget* w : m_statusTools) w->setVisible(p != nullptr);
-    if (!p) { m_pageCount->setText(QStringLiteral("/ –")); m_statusInfo->clear(); return; }
-    int n = p->doc()->pageCount();
-    QSignalBlocker b1(m_pageBox), b2(m_zoomBox);
-    m_pageBox->setMaximum(std::max(1, n));
-    m_pageBox->setValue(p->view()->currentPage() + 1);
-    m_pageCount->setText(QStringLiteral("/ %1").arg(n));
-    if (!m_zoomBox->lineEdit()->hasFocus()) m_zoomBox->setEditText(QStringLiteral("%1%").arg(int(std::round(p->view()->zoomPercent()))));
-}
-
-void MainWindow::showHome() { m_tabs->setCurrentIndex(0); }
 
 bool MainWindow::saveDocument(DocumentPage* p, bool saveAs) {
     PdfDoc* d = p->doc();
     QString path = d->path();
     if (saveAs || path.isEmpty()) {
-        path = QFileDialog::getSaveFileName(this, tr("Save PDF"), path.isEmpty() ? QDir::homePath() + "/Untitled.pdf" : path, tr("PDF documents (*.pdf)"));
+        path = saveFileName(tr("Save PDF"), path.isEmpty() ? QDir::homePath() + "/Untitled.pdf" : path, tr("PDF documents (*.pdf)"));
         if (path.isEmpty()) return false;
         if (!path.endsWith(".pdf", Qt::CaseInsensitive)) path += ".pdf";
     }
@@ -411,74 +188,151 @@ bool MainWindow::saveDocument(DocumentPage* p, bool saveAs) {
     if (!d->save(path, {}, &err)) { error(tr("Folio could not save the file."), err); return false; }
     d->markSaved(path);
     settings::addRecent(path);
-    updateTabTitle(p);
+    emit tabsChanged();
+    emit windowTitleChanged();
     toast(tr("Saved %1").arg(QFileInfo(path).fileName()));
     return true;
 }
 
 bool MainWindow::closeDocument(DocumentPage* p, bool ask) {
     if (ask && p->doc()->isDirty()) {
-        QMessageBox mb(QMessageBox::Question, tr("Unsaved changes"), tr("Save changes to “%1” before closing?").arg(p->title().remove(QStringLiteral(" \u25CF"))),
-                       QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
-        mb.setDefaultButton(QMessageBox::Save);
-        int r = mb.exec();
+        const int r = message(tr("Unsaved changes"), tr("Save changes to “%1” before closing?").arg(p->title()),
+                              QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save, "help");
         if (r == QMessageBox::Cancel) return false;
         if (r == QMessageBox::Save && !saveDocument(p)) return false;
     }
     emit documentClosing(p);
-    int i = tabOf(p);
-    m_tabs->blockSignals(true);
-    m_tabs->removeTab(i);
-    m_tabs->blockSignals(false);
-    m_stack->removeWidget(p);
-    p->deleteLater();
-    QTimer::singleShot(0, this, &MainWindow::fitTabs);
-    int next = std::min(i, m_tabs->count() - 1);
-    m_tabs->setCurrentIndex(next);
-    onTabChanged(next);
+    const int i = indexOfPage(p);
+    const bool wasCurrent = i == m_index;
+    m_pages.removeAll(p);
+    if (wasCurrent) m_index = std::min(i, int(m_pages.size()));
+    else if (i < m_index) --m_index;
+    delete p;
+    refreshActions();
+    emit tabsChanged();
+    emit currentIndexChanged();
+    emit windowTitleChanged();
+    emit currentChanged(current());
     return true;
 }
 
 bool MainWindow::maybeSaveAll() {
-    for (auto* p : pages()) {
+    for (auto* p : QList<DocumentPage*>(m_pages)) {
         if (!p->doc()->isDirty()) continue;
-        m_tabs->setCurrentIndex(tabOf(p));
+        setCurrentIndex(indexOfPage(p));
         if (!closeDocument(p)) return false;
     }
     return true;
 }
 
-void MainWindow::closeEvent(QCloseEvent* e) {
-    if (maybeSaveAll()) e->accept(); else e->ignore();
+void MainWindow::gotoPage(int page) { if (auto* p = current()) p->view()->goToPage(page); }
+
+// ---------------------------------------------------------------------------------------------- home
+void MainWindow::addHomeTile(const QString& id, const QString& title, const QString& icon, std::function<void()> run) {
+    m_tiles << QVariantMap{{"id", id}, {"title", title}, {"icon", icon}};
+    m_tileRun[id] = std::move(run);
+    emit tilesChanged();
 }
-
-void MainWindow::dragEnterEvent(QDragEnterEvent* e) { if (e->mimeData()->hasUrls()) e->acceptProposedAction(); }
-void MainWindow::dropEvent(QDropEvent* e) { for (const QUrl& u : e->mimeData()->urls()) if (u.isLocalFile()) openFile(u.toLocalFile()); }
-
-void MainWindow::toast(const QString& text, std::function<void()> undo, int ms) {
-    if (undo) {
-        auto* w = new QWidget;
-        auto* l = new QHBoxLayout(w); l->setContentsMargins(0, 0, 0, 0);
-        l->addWidget(new QLabel(text));
-        auto* b = new QPushButton(tr("Undo")); b->setFlat(true);
-        l->addWidget(b);
-        statusBar()->addWidget(w);
-        connect(b, &QPushButton::clicked, this, [undo, w] { undo(); w->deleteLater(); });
-        QTimer::singleShot(ms, w, &QWidget::deleteLater);
-        w->setObjectName("toast");
-    } else {
-        statusBar()->showMessage(text, ms);
+void MainWindow::runTile(const QString& id) { if (auto f = m_tileRun.value(id)) f(); }
+QVariantList MainWindow::recent() const {
+    QVariantList l;
+    for (const auto& r : settings::recentFiles()) {
+        QFileInfo fi(r.path);
+        l << QVariantMap{{"path", r.path}, {"name", fi.fileName()}, {"dir", fi.absolutePath()}, {"opened", QDateTime::fromMSecsSinceEpoch(r.opened).toString(Qt::ISODate)},
+                         {"openedMs", r.opened}, {"exists", fi.exists()}, {"size", fi.size()}};
     }
+    return l;
+}
+void MainWindow::removeRecent(const QString& p) { settings::removeRecent(p); emit recentChanged(); }
+void MainWindow::clearRecent() { settings::clearRecent(); emit recentChanged(); }
+void MainWindow::openUrls(const QVariantList& urls) {
+    for (const auto& u : urls) { QUrl url = u.toUrl(); const QString f = url.isLocalFile() ? url.toLocalFile() : u.toString(); if (f.endsWith(".pdf", Qt::CaseInsensitive)) openFile(f); }
 }
 
-void MainWindow::error(const QString& text, const QString& details) {
-    qWarning().noquote() << text << details;
-    if (qEnvironmentVariableIsSet("FOLIO_NO_DIALOGS")) return;
-    QMessageBox mb(QMessageBox::Warning, tr("Folio"), text, QMessageBox::Ok, this);
-    if (!details.isEmpty()) mb.setDetailedText(details);
-    mb.exec();
+// ---------------------------------------------------------------------------------------------- toast, dialogs
+void MainWindow::toast(const QString& text, std::function<void()> undo, int ms) {
+    m_toast = text; m_toastUndo = std::move(undo);
+    m_toastTimer.start(ms);
+    emit toastChanged();
+}
+void MainWindow::toastUndo() { auto f = m_toastUndo; dismissToast(); if (f) f(); }
+void MainWindow::dismissToast() { m_toast.clear(); m_toastUndo = nullptr; m_toastTimer.stop(); emit toastChanged(); }
+void MainWindow::error(const QString& text, const QString& details) { message(tr("Folio"), text, QMessageBox::Ok, QMessageBox::Ok, "error", details); }
+
+QVariantMap MainWindow::execDialog(const QString& name, const QVariantMap& props, QObject* controller) {
+    QVariantMap res;
+    if (g_dialogHook && g_dialogHook(name, props, res)) return res;
+    const int id = m_nextDialog++;
+    QEventLoop loop;
+    Pending pend{&loop};
+    m_dialogs[id] = &pend;
+    emit dialogRequested(id, qmlUrl(name), props, controller);
+    loop.exec();
+    m_dialogs.remove(id);
+    res = pend.result;
+    res["accepted"] = pend.accepted;
+    return res;
 }
 
-void MainWindow::addHomeTile(const QString& id, const QString& title, const QString& icon, std::function<void()> run) { m_home->addTile(id, title, icon, std::move(run)); }
+void MainWindow::finishDialog(int id, bool accepted, const QVariantMap& result) {
+    auto it = m_dialogs.find(id);
+    if (it == m_dialogs.end()) return;
+    it.value()->accepted = accepted;
+    it.value()->result = result;
+    it.value()->loop->quit();
+}
 
+int MainWindow::message(const QString& title, const QString& text, QMessageBox::StandardButtons buttons, QMessageBox::StandardButton def, const QString& icon, const QString& details) {
+    struct B { QMessageBox::StandardButton b; const char* text; const char* role; };
+    static const B all[] = {{QMessageBox::Save, QT_TR_NOOP("Save"), "accept"}, {QMessageBox::Ok, QT_TR_NOOP("OK"), "accept"}, {QMessageBox::Yes, QT_TR_NOOP("Yes"), "accept"},
+        {QMessageBox::Discard, QT_TR_NOOP("Discard"), "destructive"}, {QMessageBox::No, QT_TR_NOOP("No"), "reject"}, {QMessageBox::Close, QT_TR_NOOP("Close"), "reject"},
+        {QMessageBox::Cancel, QT_TR_NOOP("Cancel"), "reject"}};
+    QVariantList bl;
+    for (const auto& b : all) if (buttons & b.b) bl << QVariantMap{{"id", int(b.b)}, {"text", tr(b.text)}, {"role", b.role}, {"default", b.b == def}};
+    QVariantMap res = execDialog("MessageDialog", {{"title", title}, {"text", text}, {"details", details}, {"icon", icon}, {"buttons", bl}});
+    if (res.contains("button")) return res.value("button").toInt();
+    return res.value("accepted").toBool() ? int(QMessageBox::Ok) : int(buttons & QMessageBox::Cancel ? QMessageBox::Cancel : QMessageBox::Close);
+}
+
+bool MainWindow::confirm(const QString& title, const QString& text, const QString& okText) {
+    QVariantMap res = execDialog("MessageDialog", {{"title", title}, {"text", text}, {"icon", "help"},
+        {"buttons", QVariantList{QVariantMap{{"id", int(QMessageBox::Cancel)}, {"text", tr("Cancel")}, {"role", "reject"}}, QVariantMap{{"id", int(QMessageBox::Ok)}, {"text", okText.isEmpty() ? tr("OK") : okText}, {"role", "accept"}, {"default", true}}}}});
+    return res.value("button").toInt() == int(QMessageBox::Ok);
+}
+
+QString MainWindow::inputText(const QString& title, const QString& label, const QString& text, bool password, bool* ok) {
+    QVariantMap res = execDialog("InputDialog", {{"title", title}, {"label", label}, {"text", text}, {"password", password}});
+    if (ok) *ok = res.value("accepted").toBool();
+    return res.value("text").toString();
+}
+
+QStringList MainWindow::openFileNames(const QString& title, const QString& filter, const QString& dir) {
+    if (g_fileHook) return g_fileHook("openMany", title, dir);
+    return QFileDialog::getOpenFileNames(nullptr, title, dir, filter);
+}
+QString MainWindow::openFileName(const QString& title, const QString& filter, const QString& dir) {
+    if (g_fileHook) { auto l = g_fileHook("open", title, dir); return l.value(0); }
+    return QFileDialog::getOpenFileName(nullptr, title, dir, filter);
+}
+QString MainWindow::saveFileName(const QString& title, const QString& suggested, const QString& filter) {
+    if (g_fileHook) { auto l = g_fileHook("save", title, suggested); return l.value(0); }
+    return QFileDialog::getSaveFileName(nullptr, title, suggested, filter);
+}
+QString MainWindow::directoryName(const QString& title, const QString& dir) {
+    if (g_fileHook) { auto l = g_fileHook("dir", title, dir); return l.value(0); }
+    return QFileDialog::getExistingDirectory(nullptr, title, dir);
+}
+
+ProgressTask* MainWindow::beginProgress(const QString& title, const QString& text, bool cancellable) {
+    auto* t = new ProgressTask(this);
+    t->m_title = title; t->m_text = text; t->m_cancellable = cancellable;
+    m_progress = t;
+    emit progressChanged();
+    return t;
+}
+void MainWindow::endProgress(ProgressTask* t) {
+    if (t) t->finish();
+    if (m_progress == t) { m_progress = nullptr; emit progressChanged(); }
+    if (t) t->deleteLater();
+}
 } // namespace folio
