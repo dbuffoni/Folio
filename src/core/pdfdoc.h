@@ -34,6 +34,7 @@ struct DocInfo {
 struct RenderOptions {
     double scale = 1.0;               // device px per point
     QRectF clip;                      // page space; empty = whole page
+    QRect devRect;                    // if not null: exact device-pixel rectangle at `scale` (overrides clip)
     bool annotations = true;
     bool invert = false;              // reading mode helper (post-process)
 };

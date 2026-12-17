@@ -1,128 +1,67 @@
-# Architecture
+# Folio architecture (Qt6 / MuPDF)
 
-A one-page map of how Folio is put together. The full specification is [SPEC.md](../SPEC.md) §8;
-where the code differs from it, the reason is in [docs/adr](adr) (notably
-[0006](adr/0006-port-and-toolchain-deviations.md)).
-
-## In one paragraph
-
-One SvelteKit app (static SPA) runs unchanged in a Tauri 2 shell and as a website. All PDF work is
-done by PDFium compiled to WebAssembly in a Web Worker. Business logic is plain TypeScript that
-depends only on interfaces ("ports"); the browser and the desktop supply the implementations
-("adapters"). Rust does only what a browser cannot do.
+Folio is a native Linux desktop application: **C++20, Qt 6 Widgets, MuPDF**, SQLite (QtSql) for signatures/profiles.
+The web/Tauri implementation (0.1.x) is preserved on branch `backup/web-0.1.12`; its TypeScript services are the
+reference for *behaviour* (`git show backup/web-0.1.12:packages/services/src/<file>.ts`), SPEC.md for *requirements*.
 
 ## Layers
 
 ```
-apps/web  ─ Svelte UI (lib/ui, routes) · adapters: engine worker, platform/web, platform/tauri
-   │
-packages/app      view-models: AppModel, DocumentSession, ToolController, dialogs, command registry
-   │
-packages/services one service per area: document, page, merge, split, annotation, form, …
-   │
-packages/core     command bus + history, geometry, events, settings, errors, ranges, text layer
-   │
-packages/ports    interfaces only: PdfEngine, FileService, Database, SecretStore, HttpClient, …
-
-adapters (implement ports)
-  packages/engine-pdfium   PdfEngine over PDFium WASM, plus the worker RPC
-  packages/db              migrations and repositories over the Database port
-  packages/ai              OpenAI-compatible provider for Smart Fill
-  apps/web/src/lib/platform  web.ts (File System Access, OPFS, SQLite WASM) and tauri.ts
-  apps/desktop/src-tauri     Rust: scoped file I/O, keyring, HTTP proxy, SQLite, OS integration
+src/core/      libfolio_core   MuPDF wrapper + document services. No widgets. Unit-tested with Qt Test.
+src/ui/        shell           MainWindow, DocumentPage, DocView (async tiles), overlays, icons, settings, perf meter.
+src/features/  features        One file (or folder) per feature, self-registering through FOLIO_FEATURE(Class).
+tests/unit     Qt Test, no GUI (QTEST_GUILESS_MAIN)           tests/gui   Qt Test with real widgets, QT_QPA_PLATFORM=offscreen
+tests/support  PDF builders (testpdf.h) – fixtures are generated, never committed as binaries
 ```
+`src/core` must not include any `QtWidgets` header. Feature code talks to the shell only through the public headers
+(`ui/mainwindow.h`, `ui/documentpage.h`, `ui/docview.h`, `ui/feature.h`).
 
-| Package | Role | May import |
-|---|---|---|
-| `ports` | Types and interfaces; no code with side effects | nothing |
-| `core` | Pure logic shared by everything | `ports` |
-| `services` | PDF operations expressed as commands | `core`, `ports` |
-| `app` | State the UI binds to; no DOM, no Svelte | `services`, `core`, `ports`, `db`, `ai` |
-| `engine-pdfium` | The only code that knows PDFium; no PDFium type leaves it | `core`, `ports` |
-| `db`, `ai` | Persistence and AI adapters | `core`, `ports` |
-| `testkit` | Fixture builders, fakes and oracles for tests only | anything |
-| `apps/web` | Svelte components and platform wiring | packages; Tauri only in `platform/tauri.ts` |
-| `apps/cli` | `folio-cli`, a headless driver over the same services | packages |
+## Coordinates
+Everything the UI sees is **page space**: points (1/72"), origin top-left, y down, page rotation already applied
+(MuPDF's fz_page space). `PdfDoc::pageToPdf(i)/pdfToPage(i)` convert to/from PDF user space; use them whenever you
+write a content stream, a `/Rect`, `/QuadPoints`, `/CropBox`... through the `pdf_*` API.
 
-The arrows are enforced by `pnpm lint` (`.dependency-cruiser.cjs` plus ESLint): packages never import
-`apps/*`, logic packages never import Node built-ins or `@tauri-apps/*`, `app` never sees the engine
-except through the port, and cycles are errors.
+## Document model and undo
+`PdfDoc` owns the `pdf_document`. **All mutations go through `PdfDoc::edit(label, fn, pagesTouched)`**:
+it snapshots the file before `fn`, restores it if `fn` throws, pushes one undo step and emits `changed(pages)`
+(empty list = structure changed). Undo/redo reopen the snapshot (MuPDF's own journal is unreliable for page-tree
+changes, verified). Never keep `fz_page*`, `pdf_obj*` or `pdf_annot*` across an `edit()`/undo; re-fetch by index.
+Use `guard(ctx, [&]{ ... })` around MuPDF calls: it turns MuPDF errors into `PdfError`.
+Threading: `render()`, `pageSize()`, `thumbnail()` are safe from any thread (display lists; per-thread cloned
+contexts). Everything else runs on the GUI thread. Long jobs (compress, OCR, export, merge) run in `QtConcurrent`
+workers on their own `PdfDoc` copies/bytes and report progress with a cancel flag; the UI never blocks.
 
-## Conventions that hold the design together
+## Rendering and responsiveness
+`DocView` paints from a tile cache (512 px tiles, `QThreadPool`), with a low-res page preview as placeholder, a
+prefetch band, quantised scales while zooming and an exact re-render once zoom settles. Paint never waits for MuPDF.
+`perf::LatencyMeter` records input-to-paint latency (`scroll`, `zoom`, `mouse`, `key`); GUI tests assert p95 budgets
+(`tests/gui/test_shell.cpp::scrollLatency`). **Any new interaction must call `perf::LatencyMeter::instance().begin("<kind>")`
+at the input handler** and keep handlers under ~8 ms: no MuPDF text extraction, file IO or SQLite on the paint path.
 
-- **Coordinates** at every port are PDF user space: points, origin bottom-left, y up, before page
-  rotation. Conversion to screen space happens only in `@folio/core` geometry helpers.
-- **Every document change is a `Command`** run through the session's command bus
-  (`core/history.ts`). A command declares what it invalidated, so views re-render only that. Undo is
-  either a real inverse or a checkpoint snapshot; the same snapshots back crash recovery
-  (`services/recovery.ts`).
-- **Errors** are typed `FolioError` subclasses with a stable code; the UI maps them to messages in
-  `apps/web/src/lib/i18n/messages/en.json`. No user-facing string lives outside that file.
-- **Models emit `changed`**; `apps/web/src/lib/live.svelte.ts` turns that into Svelte reactivity so
-  models stay framework-free and testable in Node.
+## Extension points
+* `Feature::install(MainWindow&)` – menus (`menu("file"|"edit"|"view"|"tools"|"help")`), toolbars (`toolbar(Mode)`),
+  commands (`addCommand(id, text, icon, shortcut, menu, needsDoc)` — every command appears in the command palette),
+  home tiles (`addHomeTile`).
+* `Feature::documentOpened(DocumentPage&)` – sidebar tabs (`addSidebarTab`), inspector panes (`addInspector`),
+  overlays/tools on `view()`, a per-mode canvas (`addModeCanvas(Mode, QWidget*)`, e.g. the Organise grid),
+  per-document controllers (`setData`).
+* `Overlay` (ui/docview.h): paint and receive mouse/key input in page space. A *tool* is an overlay set with
+  `DocView::setTool()`; it receives events first. `TextSelection` (ui/textselect.h) is installed on every document
+  (`doc page->data<TextSelection>("text-selection")`).
+* Icons: Lucide SVGs in `resources/icons` (add a file, re-run cmake; `icons::get("name")`). Colours follow the palette.
 
-## How a user action flows
+## UI rules
+Native widgets and the system style/palette: no stylesheets that hard-code colours, no custom title bar. Light/dark
+come from the platform. Every user-visible string is `tr()`; English only for now. Every action has a keyboard path and
+a tooltip with the shortcut. Dialogs use `QDialogButtonBox`. Destructive actions are undoable or confirmed.
 
-```
-click / shortcut / palette entry
-  → CommandRegistry (app/registry.ts) finds the AppCommand, checks `when`
-  → ToolController or a feature model (app/tools.ts, app/features.ts)
-  → service builds a Command (services/*.ts)
-  → DocumentSession.run → History.apply → PdfEngine (RPC to the worker)
-  → Command reports an Invalidation → models emit `changed` → Svelte re-renders
-```
+## Tests (what "done" means for a feature)
+1. Unit tests in `tests/unit/test_<area>.cpp` for the core logic (QTEST_GUILESS_MAIN), tag test names with requirement
+   ids from SPEC.md in the function name or a comment (`FR-ORG-04`).
+2. A GUI test in `tests/gui/test_<area>.cpp` driving the real `MainWindow` offscreen with QTest mouse/key events:
+   user flow, undo, save + reopen. Verify saved PDFs with oracles where useful (`qpdf --check`, `mutool`, `pdftotext`).
+3. Latency: any new per-event path gets a p95 assertion.
+4. Screenshots at 800x600 / 1024x700 / 1360x860 / 1920x1080 via `QWidget::grab()` for the main screens of the feature.
 
-## The PDF engine
-
-`PdfEngine` (`ports/engine.ts`) is the contract; `engine-pdfium` implements it on
-`@embedpdf/pdfium`. In the app it runs inside a Web Worker and the UI holds a proxy created by
-`connectEngine` over the typed RPC in `engine-pdfium/src/rpc.ts`; in tests and the CLI the same code
-runs directly in Node. Rendering returns RGBA bytes (`RasterImage`) so services stay testable headlessly; behind the worker
-boundary the RPC layer turns them into an `ImageBitmap` so the UI thread draws without copying. Details: [ADR 0001](adr/0001-pdf-engine-packaging.md),
-[0002](adr/0002-annotation-appearance-streams.md), [0003](adr/0003-text-edit-fidelity.md).
-
-## Platform and storage
-
-`createPlatform()` (`apps/web/src/lib/platform/index.ts`) picks the adapter set once at start-up and
-imports the Tauri module dynamically, so the website bundle contains no Tauri code.
-
-| Concern | Web | Desktop (Tauri) |
-|---|---|---|
-| Files | File System Access API, with input/download fallback | Rust commands inside a dynamic scope: only paths the user handed over |
-| App database | SQLite WASM in memory, persisted to OPFS | `rusqlite` behind `db_execute` / `db_select` |
-| Secrets | Passphrase-encrypted store or memory | OS keyring, memory if no daemon |
-| AI requests | Direct `fetch` to the configured endpoint | Rust HTTP proxy with a confirmed host |
-| Recovery files | OPFS, else IndexedDB | App data directory |
-
-Database schema and migrations: `packages/db/src/migrations`, decisions in
-[ADR 0005](adr/0005-app-database.md). Nothing leaves the device unless the user switches on Smart
-Fill with their own key (SPEC §12).
-
-## UI structure
-
-`apps/web/src/lib/ui` holds components only: title bar and tabs, mode bar (View, Organise, Annotate,
-Fill & Sign, Edit), toolbar per mode, sidebar (thumbnails, outline, annotations, attachments,
-search), inspector, canvas and page views, status bar, dialogs, command palette. They read models
-through `live()` and call model methods; they hold no business rules.
-
-## Testing and verification
-
-| Suite | Command | What it proves |
-|---|---|---|
-| Unit | `pnpm test` | services, models, core, db against the real engine in Node |
-| Conformance | `pnpm test:conformance` | every `PdfEngine` implementation, also through the RPC boundary |
-| Interop | `pnpm test:interop` | output checked by qpdf, pdfcpu, mutool, poppler; golden images |
-| E2E | `pnpm test:e2e` | Playwright against the web build, three browsers, axe, visual baselines |
-| Traceability | `pnpm trace` | every Release 1 requirement has a test ([matrix](traceability.md)) |
-
-Fixtures are generated by `packages/testkit` builders, not stored as binaries.
-
-## Where to start
-
-| To change… | Look at |
-|---|---|
-| What an operation does to the PDF | `packages/services/src/<area>.ts` |
-| What the UI can do and in which order | `packages/app/src/{tools,features,registry}.ts` |
-| How something looks | `apps/web/src/lib/ui/*.svelte`, `apps/web/src/app.css` |
-| A new platform capability | add to `ports/platform.ts`, implement in `platform/web.ts` and `platform/tauri.ts` (+ Rust command) |
-| A deviation from the spec | write an ADR from `docs/adr/0000-template.md` |
+## Build
+See docs/BUILDING.md. `cmake -G Ninja -B build && ninja -C build && ctest --test-dir build --output-on-failure`.

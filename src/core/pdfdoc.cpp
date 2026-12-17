@@ -241,12 +241,13 @@ QImage PdfDoc::render(int page, const RenderOptions& o) const {
         fz_rect clip = o.clip.isEmpty() ? b : fz_intersect_rect(b, toFz(o.clip));
         fz_matrix ctm = fz_scale(float(o.scale), float(o.scale));
         fz_irect ib = fz_round_rect(fz_transform_rect(clip, ctm));
+        if (!o.devRect.isNull()) ib = fz_make_irect(o.devRect.left(), o.devRect.top(), o.devRect.right() + 1, o.devRect.bottom() + 1);
         if (fz_is_empty_irect(ib)) { ib.x1 = ib.x0 + 1; ib.y1 = ib.y0 + 1; }
         pix = fz_new_pixmap_with_bbox(c, fz_device_bgr(c), ib, nullptr, 1);
         fz_clear_pixmap_with_value(c, pix, 0xff);
         fz_device* dev = fz_new_draw_device(c, ctm, pix);
         fz_try(c) {
-            fz_run_display_list(c, dl, dev, fz_identity, fz_rect_from_irect(ib), nullptr);
+            fz_run_display_list(c, dl, dev, fz_identity, fz_infinite_rect, nullptr);
             fz_close_device(c, dev);
         }
         fz_always(c) fz_drop_device(c, dev);
