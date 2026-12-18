@@ -32,11 +32,12 @@ class TestAppScreens : public QObject {
             QImage img = w.window()->grabWindow();
             uishots::save(img, name);
             QVERIFY2(uishots::looksPainted(img), qPrintable(name));
-            QQuickItem* b = anyItem(w, "dialog-reject");
-            if (!b || !b->isVisible()) b = anyItem(w, "dialog-accept");
-            if (!b) b = anyItem(w, "progress-cancel");
-            if (b) QTest::mouseClick(w.window(), Qt::LeftButton, {}, uitest::centerOf(b));
-            else qWarning("no button to close %s", qPrintable(name));
+            QTest::keyClick(w.window(), Qt::Key_Escape);                       // dialogs close on Escape
+            QTest::qWait(100);
+            for (const char* btn : {"tutorial-skip", "dialog-reject", "dialog-accept"}) {      // anything still open: press a button
+                QQuickItem* b = anyItem(w, btn);
+                if (b && b->isVisible() && b->isEnabled()) { QTest::mouseClick(w.window(), Qt::LeftButton, {}, uitest::centerOf(b)); break; }
+            }
         });
         show();
     }

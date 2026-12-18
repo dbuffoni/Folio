@@ -11,6 +11,7 @@ FDialog {
     property var flagsChecked: ({})
     title: qsTr("Remove hidden data")
     acceptText: qsTr("Remove")
+    rejectText: any ? qsTr("Cancel") : qsTr("Close")
     dangerAccept: true
     dialogWidth: 480
     acceptEnabled: any && flagsOf() !== 0
