@@ -8,6 +8,12 @@ set(FOLIO_FEATURES_SHELL
   src/features/app_prefs.cpp
 )
 set(FOLIO_FEATURES_VIEW
+  src/features/view_sidebar.cpp
+  src/features/view_find.cpp
+  src/features/view_props.cpp
+  src/features/view_print.cpp
+  src/features/view_links.cpp
+  src/features/view_toolbar.cpp
 )
 set(FOLIO_FEATURES_ORGANISE
 )
@@ -22,4 +28,5 @@ set(FOLIO_FEATURES_APP
 # GUI tests (tests/gui/*.cpp) that are ported to the new shell
 set(FOLIO_GUI_TESTS
   tests/gui/test_screens.cpp
+  tests/gui/test_view_gui.cpp
 )

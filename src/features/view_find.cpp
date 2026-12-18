@@ -1,60 +1,14 @@
 #include "features/view_find.h"
 #include "features/view_sidebar.h"
 #include "ui/feature.h"
-#include "ui/icons.h"
 #include "ui/mainwindow.h"
 #include "ui/perf.h"
 #include "ui/textselect.h"
-#include <QApplication>
-#include <QHBoxLayout>
-#include <QKeyEvent>
-#include <QLabel>
-#include <QLineEdit>
-#include <QShortcut>
-#include <QToolButton>
 
 namespace folio {
-namespace {
-QToolButton* mkButton(const QString& icon, const QString& tip, bool checkable = false) {
-    auto* b = new QToolButton;
-    b->setIcon(icons::get(icon));
-    b->setToolTip(tip);
-    b->setAccessibleName(tip);
-    b->setCheckable(checkable);
-    b->setAutoRaise(true);
-    b->setFocusPolicy(Qt::TabFocus);
-    return b;
-}
-}
-
 FindController::FindController(DocumentPage* page) : QObject(page), m_page(page), m_view(page->view()) {
     setObjectName("view-find");
     m_runner = new view::SearchRunner(page->doc(), this);
-    m_bar = new QFrame(m_view);
-    m_bar->setObjectName("find-bar");
-    m_bar->setFrameShape(QFrame::StyledPanel);
-    m_bar->setAutoFillBackground(true);
-    m_bar->hide();
-    auto* l = new QHBoxLayout(m_bar);
-    l->setContentsMargins(6, 4, 6, 4); l->setSpacing(2);
-    m_input = new QLineEdit;
-    m_input->setObjectName("find-input");
-    m_input->setPlaceholderText(tr("Find in document"));
-    m_input->setClearButtonEnabled(true);
-    m_input->setMinimumWidth(190);
-    m_input->setAccessibleName(tr("Find in document"));
-    m_case = mkButton("case-sensitive", tr("Match case"), true); m_case->setObjectName("find-case");
-    m_word = mkButton("whole-word", tr("Whole words"), true); m_word->setObjectName("find-word");
-    m_prev = mkButton("chevron-up", tr("Previous match (Shift+F3)")); m_prev->setObjectName("find-prev");
-    m_next = mkButton("chevron-down", tr("Next match (F3)")); m_next->setObjectName("find-next");
-    m_close = mkButton("x", tr("Close (Esc)")); m_close->setObjectName("find-close");
-    m_status = new QLabel; m_status->setObjectName("find-status"); m_status->setMinimumWidth(90);
-    for (QWidget* w : std::initializer_list<QWidget*>{m_input, m_case, m_word, m_status, m_prev, m_next, m_close}) l->addWidget(w);
-    auto* esc = new QShortcut(QKeySequence(Qt::Key_Escape), m_view, [this] { if (barVisible()) close(); }, Qt::WidgetShortcut);
-    Q_UNUSED(esc)
-    m_input->installEventFilter(this);
-    m_view->installEventFilter(this);
-
     m_debounce.setSingleShot(true); m_debounce.setInterval(150);
     m_highlightTimer.setSingleShot(true); m_highlightTimer.setInterval(40);
     m_docTimer.setSingleShot(true); m_docTimer.setInterval(500);
@@ -62,13 +16,6 @@ FindController::FindController(DocumentPage* page) : QObject(page), m_page(page)
     connect(&m_highlightTimer, &QTimer::timeout, this, &FindController::pushHighlights);
     connect(&m_docTimer, &QTimer::timeout, this, [this] { if (barVisible() && !m_opts.needle.isEmpty()) restart(); });
     connect(page->doc(), &PdfDoc::changed, this, [this] { if (barVisible() && !m_opts.needle.isEmpty()) m_docTimer.start(); });
-    connect(m_input, &QLineEdit::textChanged, this, [this](const QString& t) { m_opts.needle = t; m_debounce.start(); });
-    connect(m_input, &QLineEdit::returnPressed, this, [this] { if (m_debounce.isActive()) { m_debounce.stop(); restart(); } else next(); });
-    connect(m_case, &QToolButton::toggled, this, [this](bool on) { m_opts.caseSensitive = on; restart(); });
-    connect(m_word, &QToolButton::toggled, this, [this](bool on) { m_opts.wholeWord = on; restart(); });
-    connect(m_next, &QToolButton::clicked, this, &FindController::next);
-    connect(m_prev, &QToolButton::clicked, this, &FindController::previous);
-    connect(m_close, &QToolButton::clicked, this, &FindController::close);
     connect(m_runner, &view::SearchRunner::pageHits, this, &FindController::onPage);
     connect(m_runner, &view::SearchRunner::finished, this, &FindController::onFinished);
     connect(m_runner, &view::SearchRunner::progress, this, [this](int, int, int) { updateStatus(); });
@@ -76,72 +23,66 @@ FindController::FindController(DocumentPage* page) : QObject(page), m_page(page)
 
 FindController::~FindController() = default;
 
-SearchResultsPanel* FindController::panel() const {
-    auto* p = qobject_cast<SearchResultsPanel*>(m_page->sidebarTab("search"));
+SearchResults* FindController::panel() const {
+    auto* p = qobject_cast<SearchResults*>(m_page->sidebarController("search"));
     if (p && !m_wired) {
         m_wired = true;
         auto* self = const_cast<FindController*>(this);
-        connect(p, &SearchResultsPanel::hitActivated, self, [self](int g) { self->select(g, true); });
+        connect(p, &SearchResults::hitActivated, self, [self](int g) { self->select(g, true); });
     }
     return p;
 }
-bool FindController::barVisible() const { return m_bar->isVisibleTo(m_view); }
+QObject* FindController::resultsObject() const { return panel(); }
 int FindController::hitCount() const { auto* p = panel(); return p ? p->count() : 0; }
 bool FindController::searching() const { return m_runner->running(); }
-
-void FindController::reposition() {
-    m_bar->adjustSize();
-    const int w = std::min(m_bar->sizeHint().width(), m_view->width() - 24);
-    m_bar->setGeometry(std::max(8, m_view->viewport()->width() - w - 14), 8, w, m_bar->sizeHint().height());
-    m_bar->raise();
-}
-
-bool FindController::eventFilter(QObject* o, QEvent* e) {
-    if (o == m_view && (e->type() == QEvent::Resize || e->type() == QEvent::Show) && m_bar->isVisible()) reposition();
-    if (o == m_input && e->type() == QEvent::KeyPress) {
-        auto* k = static_cast<QKeyEvent*>(e);
-        if (k->key() == Qt::Key_Escape) { close(); return true; }
-        if ((k->key() == Qt::Key_Return || k->key() == Qt::Key_Enter) && (k->modifiers() & Qt::ShiftModifier)) { m_debounce.stop(); previous(); return true; }
-        if (k->key() == Qt::Key_F3) { if (k->modifiers() & Qt::ShiftModifier) previous(); else next(); return true; }
-        if (k->key() == Qt::Key_Down) { next(); return true; }
-        if (k->key() == Qt::Key_Up) { previous(); return true; }
-    }
-    return QObject::eventFilter(o, e);
-}
 
 void FindController::open(bool focus) {
     perf::LatencyMeter::instance().begin("key");
     QString seed;
     if (auto* sel = m_page->data<TextSelection>("text-selection"); sel && sel->hasSelection()) seed = sel->text().section('\n', 0, 0).simplified().left(120);
-    m_bar->show();
-    reposition();
-    if (!seed.isEmpty() && seed != m_input->text()) m_input->setText(seed);   // triggers a search
-    if (focus) { m_input->setFocus(); m_input->selectAll(); }
-    else if (!m_input->text().isEmpty()) restart();
-    if (!m_input->text().isEmpty() && m_current < 0 && m_runner->searchId() == 0) restart();
+    panel();                                         // wire the results list
+    if (!m_visible) { m_visible = true; emit barVisibleChanged(); }
+    if (!seed.isEmpty() && seed != m_opts.needle) { m_opts.needle = seed; emit queryChanged(); m_debounce.stop(); restart(); }
+    else if (!m_opts.needle.isEmpty() && m_current < 0 && m_runner->searchId() == 0) restart();
+    if (focus) emit focusRequested();
 }
 
 void FindController::close() {
     m_debounce.stop();
     m_runner->cancel();
     m_done = true;
-    m_bar->hide();
+    if (m_visible) { m_visible = false; emit barVisibleChanged(); }
     m_view->setSearchHighlights({}, {-1, -1});
     if (auto* p = panel()) { p->clear(); p->setStatus(tr("Press Ctrl+F to search.")); }
     m_current = -1; m_cur = {-1, -1};
-    m_view->setFocus();
+    m_status.clear();
+    emit statusChanged();
+    m_view->forceActiveFocus();
+}
+
+void FindController::typed(const QString& text) {
+    if (text == m_opts.needle) return;
+    m_opts.needle = text;
+    emit queryChanged();
+    m_debounce.start();
+}
+
+void FindController::submit(bool backwards) {
+    if (m_debounce.isActive()) {
+        m_debounce.stop(); restart();
+        return;
+    }
+    if (backwards) previous(); else next();
 }
 
 void FindController::setQuery(const QString& text) {
-    if (!barVisible()) open(false);
-    QSignalBlocker b(m_input);
-    m_input->setText(text);
-    m_opts.needle = text;
+    if (!m_visible) open(false);
+    if (text != m_opts.needle) { m_opts.needle = text; emit queryChanged(); }
     m_debounce.stop();
     restart();
 }
-void FindController::setCaseSensitive(bool on) { m_case->setChecked(on); }
-void FindController::setWholeWord(bool on) { m_word->setChecked(on); }
+void FindController::setCaseSensitive(bool on) { if (on == m_opts.caseSensitive) return; m_opts.caseSensitive = on; emit optionsChanged(); restart(); }
+void FindController::setWholeWord(bool on) { if (on == m_opts.wholeWord) return; m_opts.wholeWord = on; emit optionsChanged(); restart(); }
 
 void FindController::restart() {
     m_runner->cancel();
@@ -190,7 +131,8 @@ void FindController::updateStatus() {
     if (m_opts.needle.isEmpty()) s.clear();
     else if (n == 0) s = m_done ? tr("No results") : tr("Searching…");
     else s = (m_current >= 0 ? tr("%1 of %2").arg(m_current + 1).arg(n) : QString::number(n)) + (m_done ? QString() : QStringLiteral("+"));
-    m_status->setText(s);
+    if (s != m_status) m_status = s;
+    emit statusChanged();
     if (p) {
         if (n == 0) p->setStatus(m_opts.needle.isEmpty() ? tr("Type to search.") : (m_done ? tr("No results for “%1”.").arg(m_opts.needle) : tr("Searching…")));
         else p->setStatus(tr("%n result(s)", nullptr, n) + (m_done ? QString() : tr(", searching…")));
@@ -242,9 +184,12 @@ public:
         QObject::connect(find, &QAction::triggered, &w, [ctl] { if (auto* c = ctl()) c->open(true); });
         QObject::connect(fn, &QAction::triggered, &w, [ctl] { if (auto* c = ctl()) c->next(); });
         QObject::connect(fp, &QAction::triggered, &w, [ctl] { if (auto* c = ctl()) c->previous(); });
-        w.toolbar(Mode::View)->addAction(find);
     }
-    void documentOpened(DocumentPage& p) override { p.setData("view-find", new FindController(&p)); }
+    void documentOpened(DocumentPage& p) override {
+        auto* c = new FindController(&p);
+        p.setData("view-find", c);
+        p.addCanvasItem("find-bar", qmlUrl("view/ViewFindBar"), c);
+    }
 };
 FOLIO_FEATURE(ViewFind)
 } // namespace folio

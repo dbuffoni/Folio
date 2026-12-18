@@ -1,32 +1,32 @@
-// Document properties dialog (FR-VIEW-11).
+// Document properties dialog (FR-VIEW-11). The dialog is qml/view/ViewPropertiesDialog.qml; the data comes from here.
 #pragma once
 #include "core/view_docprops.h"
-#include <QDialog>
-
-class QFormLayout;
-class QLabel;
-class QTreeWidget;
+#include <QObject>
+#include <QVariantList>
 
 namespace folio {
 class DocumentPage;
 
-class PropertiesDialog : public QDialog {
+class PropertiesController : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QVariantList rows READ rows NOTIFY changed)         // [{key, label, value}]
+    Q_PROPERTY(QVariantList fonts READ fonts NOTIFY changed)       // [{name, type, embedded}]
+    Q_PROPERTY(bool ready READ ready NOTIFY changed)
 public:
-    explicit PropertiesDialog(DocumentPage* page, QWidget* parent = nullptr);
-    bool ready() const { return m_ready; }             // worker finished (sizes and fonts shown)
-    QString value(const QString& field) const;         // text of a form row by object name, e.g. "title", "pages", "size"
-    QTreeWidget* fontTree() const { return m_fonts; }
+    explicit PropertiesController(DocumentPage* page, QObject* parent = nullptr);
+    bool ready() const { return m_ready; }               // worker finished (sizes and fonts shown)
+    QVariantList rows() const { return m_rows; }
+    QVariantList fonts() const { return m_fonts; }
+    Q_INVOKABLE QString value(const QString& key) const; // text of a row by key, e.g. "title", "pages", "size"
 signals:
+    void changed();
     void scanned();
 private slots:
     void onProps(const folio::view::DocProps& p);
 private:
-    QLabel* row(const QString& key, const QString& label);
+    void set(const QString& key, const QString& value);
     DocumentPage* m_page;
-    QFormLayout* m_form;
-    QTreeWidget* m_fonts;
-    QMap<QString, QLabel*> m_rows;
+    QVariantList m_rows, m_fonts;
     bool m_ready = false;
 };
 }

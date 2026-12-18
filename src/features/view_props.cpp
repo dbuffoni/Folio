@@ -3,76 +3,52 @@
 #include "features/app_prefs.h"
 #include "ui/feature.h"
 #include "ui/mainwindow.h"
-#include <QDialogButtonBox>
 #include <QFileInfo>
-#include <QFormLayout>
-#include <QHeaderView>
-#include <QLabel>
 #include <QLocale>
 #include <QPointer>
 #include <QRegularExpression>
-#include <QTabWidget>
-#include <QTreeWidget>
-#include <QVBoxLayout>
+#include <QTimer>
 
 namespace folio {
-QLabel* PropertiesDialog::row(const QString& key, const QString& label) {
-    auto* l = new QLabel(QStringLiteral("…"));
-    l->setObjectName("prop-" + key);
-    l->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    l->setWordWrap(true);
-    m_form->addRow(label, l);
-    m_rows[key] = l;
-    return l;
+void PropertiesController::set(const QString& key, const QString& value) {
+    for (int i = 0; i < m_rows.size(); ++i) {
+        QVariantMap r = m_rows[i].toMap();
+        if (r.value("key").toString() == key) { r["value"] = value; m_rows[i] = r; return; }
+    }
 }
 
-QString PropertiesDialog::value(const QString& f) const { auto* l = m_rows.value(f); return l ? l->text() : QString(); }
+QString PropertiesController::value(const QString& key) const {
+    for (const auto& v : m_rows) { const QVariantMap r = v.toMap(); if (r.value("key").toString() == key) return r.value("value").toString(); }
+    return {};
+}
 
-PropertiesDialog::PropertiesDialog(DocumentPage* page, QWidget* parent) : QDialog(parent), m_page(page) {
+PropertiesController::PropertiesController(DocumentPage* page, QObject* parent) : QObject(parent), m_page(page) {
     qRegisterMetaType<folio::view::DocProps>();
-    setObjectName("properties-dialog");
-    setWindowTitle(tr("Document properties"));
-    resize(520, 560);
-    auto* lay = new QVBoxLayout(this);
-    auto* tabs = new QTabWidget;
-    auto* gen = new QWidget;
-    m_form = new QFormLayout(gen);
-    m_form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     PdfDoc* d = page->doc();
     const DocInfo in = d->info();
-    auto set = [](QLabel* l, const QString& s) { l->setText(s.isEmpty() ? QObject::tr("—") : s); };
-    set(row("file", tr("File name:")), d->path().isEmpty() ? tr("(not saved yet)") : QFileInfo(d->path()).fileName());
-    set(row("location", tr("Location:")), d->path().isEmpty() ? QString() : QFileInfo(d->path()).absolutePath());
-    set(row("title", tr("Title:")), in.title);
-    set(row("author", tr("Author:")), in.author);
-    set(row("subject", tr("Subject:")), in.subject);
-    set(row("keywords", tr("Keywords:")), in.keywords);
-    set(row("creator", tr("Created with:")), in.creator);
-    set(row("producer", tr("PDF producer:")), in.producer);
-    set(row("version", tr("PDF version:")), in.version);
-    set(row("pages", tr("Pages:")), QString::number(d->pageCount()));
-    row("size", tr("Page size:"));
-    row("filesize", tr("File size:"));
-    row("created", tr("Created:"));
-    row("modified", tr("Modified:"));
-    row("encryption", tr("Encryption:"));
-    set(row("features", tr("Contents:")), QStringList{in.hasForm ? tr("form fields") : QString(), in.hasSignatures ? tr("digital signatures") : QString(), in.hasXfa ? tr("XFA form (not supported)") : QString()}.join(QStringLiteral(", ")).replace(QRegularExpression("^(, )+|(, )+$"), ""));
-    tabs->addTab(gen, tr("General"));
-    m_fonts = new QTreeWidget;
-    m_fonts->setObjectName("prop-fonts");
-    m_fonts->setRootIsDecorated(false);
-    m_fonts->setHeaderLabels({tr("Font"), tr("Type"), tr("Embedded")});
-    m_fonts->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    m_fonts->setAlternatingRowColors(true);
-    tabs->addTab(m_fonts, tr("Fonts"));
-    lay->addWidget(tabs, 1);
-    auto* bb = new QDialogButtonBox(QDialogButtonBox::Close);
-    connect(bb, &QDialogButtonBox::rejected, this, &QDialog::accept);
-    lay->addWidget(bb);
+    auto dash = [](const QString& s) { return s.isEmpty() ? QObject::tr("—") : s; };
+    auto row = [this](const QString& key, const QString& label, const QString& value) { m_rows << QVariantMap{{"key", key}, {"label", label}, {"value", value}}; };
+    const QString wait = QStringLiteral("…");
+    row("file", tr("File name:"), d->path().isEmpty() ? tr("(not saved yet)") : QFileInfo(d->path()).fileName());
+    row("location", tr("Location:"), dash(d->path().isEmpty() ? QString() : QFileInfo(d->path()).absolutePath()));
+    row("title", tr("Title:"), dash(in.title));
+    row("author", tr("Author:"), dash(in.author));
+    row("subject", tr("Subject:"), dash(in.subject));
+    row("keywords", tr("Keywords:"), dash(in.keywords));
+    row("creator", tr("Created with:"), dash(in.creator));
+    row("producer", tr("PDF producer:"), dash(in.producer));
+    row("version", tr("PDF version:"), dash(in.version));
+    row("pages", tr("Pages:"), QString::number(d->pageCount()));
+    row("size", tr("Page size:"), wait);
+    row("filesize", tr("File size:"), wait);
+    row("created", tr("Created:"), wait);
+    row("modified", tr("Modified:"), wait);
+    row("encryption", tr("Encryption:"), wait);
+    row("features", tr("Contents:"), dash(QStringList{in.hasForm ? tr("form fields") : QString(), in.hasSignatures ? tr("digital signatures") : QString(), in.hasXfa ? tr("XFA form (not supported)") : QString()}.join(QStringLiteral(", ")).replace(QRegularExpression("^(, )+|(, )+$"), "")));
 
     const view::DocSource src = view::sourceFor(*d);
     const QString path = d->path();
-    QPointer<PropertiesDialog> self(this);
+    QPointer<PropertiesController> self(this);
     view::runAsync([self, src, path] {
         view::DocProps props;
         std::unique_ptr<PdfDoc> pd(src.open());
@@ -82,28 +58,26 @@ PropertiesDialog::PropertiesDialog(DocumentPage* page, QWidget* parent) : QDialo
     });
 }
 
-void PropertiesDialog::onProps(const view::DocProps& p) {
+void PropertiesController::onProps(const view::DocProps& p) {
     const QString unit = prefs::units();
     QStringList sizes;
     for (const auto& g : p.sizes) sizes << (p.sizes.size() > 1 ? tr("%1 (%n page(s))", nullptr, g.count).arg(view::formatSize(g.size, unit)) : view::formatSize(g.size, unit));
-    m_rows["size"]->setText(sizes.isEmpty() ? tr("—") : sizes.join('\n'));
-    m_rows["filesize"]->setText(p.fileSize >= 0 ? tr("%1 (%2 bytes)").arg(QLocale().formattedDataSize(p.fileSize), QLocale().toString(p.fileSize)) : tr("Not saved yet"));
-    m_rows["created"]->setText(p.created.isEmpty() ? tr("—") : p.created);
-    m_rows["modified"]->setText(p.modified.isEmpty() ? tr("—") : p.modified);
+    set("size", sizes.isEmpty() ? tr("—") : sizes.join('\n'));
+    set("filesize", p.fileSize >= 0 ? tr("%1 (%2 bytes)").arg(QLocale().formattedDataSize(p.fileSize), QLocale().toString(p.fileSize)) : tr("Not saved yet"));
+    set("created", p.created.isEmpty() ? tr("—") : p.created);
+    set("modified", p.modified.isEmpty() ? tr("—") : p.modified);
     QString enc = p.encryption.isEmpty() ? (p.info.encrypted ? tr("Encrypted") : tr("Not encrypted")) : tr("Encrypted (%1)").arg(p.encryption);
     if (p.info.encrypted) {
         QStringList perms;
         perms << (p.printAllowed ? tr("printing allowed") : tr("printing not allowed")) << (p.copyAllowed ? tr("copying allowed") : tr("copying not allowed")) << (p.editAllowed ? tr("editing allowed") : tr("editing not allowed"));
         enc += "\n" + perms.join(", ");
     }
-    m_rows["encryption"]->setText(enc);
-    m_fonts->clear();
-    for (const auto& f : p.fonts) {
-        auto* it = new QTreeWidgetItem({f.name, f.type, f.embedded ? (f.subset ? tr("Yes (subset)") : tr("Yes")) : tr("No")});
-        m_fonts->addTopLevelItem(it);
-    }
-    if (p.fonts.isEmpty()) m_fonts->addTopLevelItem(new QTreeWidgetItem({tr("This document uses no fonts."), QString(), QString()}));
+    set("encryption", enc);
+    m_fonts.clear();
+    for (const auto& f : p.fonts)
+        m_fonts << QVariantMap{{"name", f.name}, {"type", f.type}, {"embedded", f.embedded ? (f.subset ? tr("Yes (subset)") : tr("Yes")) : tr("No")}};
     m_ready = true;
+    emit changed();
     emit scanned();
 }
 
@@ -113,7 +87,11 @@ public:
     void install(MainWindow& w) override {
         auto* a = w.addCommand("file.properties", QObject::tr("Document &properties…"), "info", QKeySequence(Qt::ALT | Qt::Key_Return), w.menu("file"));
         QObject::connect(a, &QAction::triggered, &w, [&w] {
-            if (auto* p = w.current()) { auto* d = new PropertiesDialog(p, &w); d->setAttribute(Qt::WA_DeleteOnClose); d->open(); }
+            auto* p = w.current();
+            if (!p) return;
+            auto* ctl = new PropertiesController(p, p);
+            w.execDialog("view/ViewPropertiesDialog", {}, ctl);
+            QTimer::singleShot(1000, ctl, &QObject::deleteLater);       // the dialog fades out first
         });
     }
 };

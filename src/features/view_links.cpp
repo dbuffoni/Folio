@@ -9,7 +9,6 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPointer>
-#include <QPushButton>
 #include <QTimer>
 
 namespace folio::links {
@@ -25,29 +24,25 @@ bool schemeAllowed(const QUrl& u) {
     return u.isValid() && ok.contains(u.scheme().toLower());
 }
 
-bool confirmAndOpen(QWidget* parent, const QString& uri) {
-    const QUrl url = QUrl::fromUserInput(uri);
+bool confirmAndOpen(MainWindow* w, const QString& uri) {
     const QUrl parsed(uri);
     if (!parsed.isValid() || parsed.scheme().isEmpty() || !schemeAllowed(parsed)) {
-        if (auto* mw = qobject_cast<MainWindow*>(parent ? parent->window() : nullptr)) mw->toast(QObject::tr("Folio does not open links of this type."));
+        if (w) w->toast(QObject::tr("Folio does not open links of this type."));
         return false;
     }
-    bool ok;
+    bool ok = false;
     if (g_confirm) ok = g_confirm(uri);
-    else {
+    else if (w) {
         const QString shown = parsed.scheme() == "mailto" ? parsed.path() : (parsed.host().isEmpty() ? uri : parsed.host());
-        QMessageBox mb(QMessageBox::Question, QObject::tr("Open link"), QObject::tr("Open %1?").arg(shown), QMessageBox::NoButton, parent);
-        mb.setInformativeText(uri.toHtmlEscaped());
-        mb.setTextFormat(Qt::PlainText);
-        QPushButton* open = mb.addButton(QObject::tr("Open"), QMessageBox::AcceptRole);
-        mb.addButton(QMessageBox::Cancel);
-        mb.setDefaultButton(QMessageBox::Cancel);
-        mb.exec();
-        ok = mb.clickedButton() == static_cast<QAbstractButton*>(open);
+        const QVariantList buttons{
+            QVariantMap{{"id", int(QMessageBox::Cancel)}, {"text", QObject::tr("Cancel")}, {"role", "reject"}, {"default", true}},
+            QVariantMap{{"id", int(QMessageBox::Open)}, {"text", QObject::tr("Open")}, {"role", "accept"}}};
+        const QVariantMap res = w->execDialog("MessageDialog", {{"title", QObject::tr("Open link")}, {"text", QObject::tr("Open %1?").arg(shown)},
+                                                                {"details", uri}, {"icon", "help"}, {"buttons", buttons}});
+        ok = res.value("button").toInt() == int(QMessageBox::Open);
     }
     if (!ok) return false;
     if (g_open) g_open(parsed); else QDesktopServices::openUrl(parsed);
-    Q_UNUSED(url)
     return true;
 }
 }
@@ -94,7 +89,7 @@ public:
             if (l.uri.startsWith('#') || (!l.external() && l.page < 0)) { int n = m_page->doc()->resolveLinkPage(l.uri); if (n >= 0) { v->goToPage(n); return; } }
             const QString uri = l.uri;
             QPointer<DocumentPage> pg = m_page;
-            QTimer::singleShot(0, v, [pg, uri] { if (pg) links::confirmAndOpen(pg->view(), uri); });   // never inside the mouse handler
+            QTimer::singleShot(0, v, [pg, uri] { if (pg) links::confirmAndOpen(pg->window(), uri); });   // never inside the mouse handler
         }
     }
     const QVector<LinkInfo>& linksFor(int page, bool) {

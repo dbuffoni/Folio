@@ -8,7 +8,8 @@ Item {
     property bool active: false
     Timer { id: hideTimer; interval: 900; onTriggered: root.active = false }
     Connections { target: root.view; function onScrolled() { root.active = true; hideTimer.restart() } }
-    HoverHandler { id: hh; acceptedDevices: PointerDevice.Mouse }
+    // a full-size HoverHandler here would swallow the canvas' own hover events (link cursor); hover only on the bar strips
+    readonly property bool barHovered: vhover.hovered || hhover.hovered
 
     // vertical
     Rectangle {
@@ -16,7 +17,8 @@ Item {
         visible: root.view && root.view.contentHeight > root.view.height + 1
         anchors.right: parent.right; anchors.rightMargin: 2; y: 4; height: parent.height - 8; width: 10
         color: "transparent"
-        opacity: root.active || hh.hovered || vdrag.active ? 1 : 0
+        HoverHandler { id: vhover; acceptedDevices: PointerDevice.Mouse }
+        opacity: root.active || root.barHovered || vdrag.active ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
         Rectangle {
             id: vthumb
@@ -40,7 +42,8 @@ Item {
         visible: root.view && root.view.contentWidth > root.view.width + 1
         anchors.bottom: parent.bottom; anchors.bottomMargin: 2; x: 4; width: parent.width - 8 - 12; height: 10
         color: "transparent"
-        opacity: root.active || hh.hovered || hdrag.active ? 1 : 0
+        HoverHandler { id: hhover; acceptedDevices: PointerDevice.Mouse }
+        opacity: root.active || root.barHovered || hdrag.active ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
         Rectangle {
             height: 6; anchors.bottom: parent.bottom; radius: 3

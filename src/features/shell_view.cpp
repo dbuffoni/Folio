@@ -43,12 +43,7 @@ public:
         view->addSeparator();
         QAction* sb = w.addCommand("view.sidebar", QObject::tr("Show &sidebar"), "panel-left", QKeySequence(Qt::Key_F4), view);
         QObject::connect(sb, &QAction::triggered, &w, [&w] { if (auto* p = w.current()) p->setSidebarVisible(!p->sidebarVisible()); });
-        w.toolbar(Mode::View)->addAction(sb);
-        w.toolbar(Mode::View)->addSeparator();
-        w.toolbar(Mode::View)->addAction(zout);
-        w.toolbar(Mode::View)->addAction(zin);
-        w.toolbar(Mode::View)->addAction(w.action("view.fitwidth"));
-        w.toolbar(Mode::View)->addAction(w.action("view.fitpage"));
+        Q_UNUSED(zin) Q_UNUSED(zout) Q_UNUSED(sb)      // the View toolbar is assembled by view_toolbar.cpp
         // mode shortcuts
         const struct { Mode m; Qt::Key k; } km[] = {{Mode::View, Qt::Key_1}, {Mode::Organise, Qt::Key_2}, {Mode::Annotate, Qt::Key_3}, {Mode::FillSign, Qt::Key_4}, {Mode::Edit, Qt::Key_5}};
         for (auto& e : km) {

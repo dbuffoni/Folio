@@ -1,355 +1,332 @@
 #include "features/view_sidebar.h"
 #include "features/view_links.h"
 #include "ui/feature.h"
-#include "ui/icons.h"
 #include "ui/mainwindow.h"
 #include "ui/perf.h"
-#include <QAbstractTextDocumentLayout>
-#include <QApplication>
-#include <QLabel>
-#include <QPainter>
+#include <QHash>
+#include <QMutex>
 #include <QPointer>
-#include <QScrollBar>
-#include <QStyledItemDelegate>
-#include <QTextDocument>
+#include <QQmlEngine>
+#include <QQuickImageProvider>
 #include <QTimer>
-#include <QVBoxLayout>
 
 namespace folio {
 namespace {
-constexpr int kThumbW = 120, kThumbH = 160, kCellW = 148, kCellH = 202;
+constexpr int kThumbMaxSide = 320;      // rendered size (2x the 160 px cell)
+}
+
+// ------------------------------------------------------------------ thumbnail provider
+/// What the image loader thread needs to render a page of one document. `doc` is cleared (under the mutex) when
+/// the controller goes away, so a request that arrives late simply yields an empty image.
+struct ThumbSource {
+    QMutex mutex;
+    PdfDoc* doc = nullptr;
+    std::atomic<int> rendered{0};
+};
+
+namespace {
+QMutex g_regMutex;
+QHash<QString, std::shared_ptr<ThumbSource>>& registry() { static QHash<QString, std::shared_ptr<ThumbSource>> r; return r; }
+
+/// image://thumb/<document key>/<version>/<row>
+class ThumbProvider : public QQuickImageProvider {
+public:
+    ThumbProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
+    QImage requestImage(const QString& id, QSize* size, const QSize&) override {
+        const QStringList parts = id.split('/');
+        QImage img;
+        if (parts.size() >= 3) {
+            std::shared_ptr<ThumbSource> src;
+            { QMutexLocker l(&g_regMutex); src = registry().value(parts[0]); }
+            const int row = parts[2].toInt();
+            if (src) {
+                QMutexLocker l(&src->mutex);
+                if (src->doc && row >= 0 && row < src->doc->pageCount()) {
+                    try { img = src->doc->thumbnail(row, kThumbMaxSide); } catch (const std::exception&) {}
+                    if (!img.isNull()) ++src->rendered;
+                }
+            }
+        }
+        if (size) *size = img.size();
+        return img;
+    }
+};
 }
 
 // ------------------------------------------------------------------ thumbnails
-class ThumbModel : public QAbstractListModel {
-public:
-    ThumbModel(DocumentPage* p, ThumbnailPanel* panel) : QAbstractListModel(panel), m_page(p), m_panel(panel) { m_n = p->doc()->pageCount(); }
-    int rowCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : m_n; }
-    QVariant data(const QModelIndex& i, int role) const override {
-        if (!i.isValid()) return {};
-        if (role == Qt::DisplayRole) return i.row() + 1;
-        if (role == Qt::ToolTipRole) return QObject::tr("Page %1").arg(i.row() + 1);
-        return {};
-    }
-    void reset() { beginResetModel(); m_n = m_page->doc()->pageCount(); endResetModel(); }
-    void touch(int row) { if (row >= 0 && row < m_n) emit dataChanged(index(row), index(row)); }
-    int n() const { return m_n; }
-private:
-    DocumentPage* m_page; ThumbnailPanel* m_panel; int m_n;
-};
-
-class ThumbDelegate : public QStyledItemDelegate {
-public:
-    ThumbDelegate(ThumbnailPanel* p) : QStyledItemDelegate(p), m_p(p) {}
-    QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex&) const override { return {kCellW, kCellH}; }
-    void paint(QPainter* p, const QStyleOptionViewItem& opt, const QModelIndex& idx) const override {
-        const bool sel = opt.state & QStyle::State_Selected;
-        p->save();
-        p->setRenderHint(QPainter::Antialiasing);
-        if (sel) {
-            QColor hl = opt.palette.color(QPalette::Highlight), soft = hl; soft.setAlpha(45);
-            p->setBrush(soft); p->setPen(QPen(hl, 2));
-            p->drawRoundedRect(QRectF(opt.rect).adjusted(5, 3, -5, -3), 8, 8);
-        } else if (opt.state & QStyle::State_MouseOver) {
-            QColor h = opt.palette.color(QPalette::WindowText); h.setAlpha(14);
-            p->setBrush(h); p->setPen(Qt::NoPen);
-            p->drawRoundedRect(QRectF(opt.rect).adjusted(5, 3, -5, -3), 8, 8);
-        }
-        p->setBrush(Qt::NoBrush);
-        QRect box(opt.rect.center().x() - kThumbW / 2, opt.rect.top() + 8, kThumbW, kThumbH);
-        const QPixmap* pm = m_p->pixmapFor(idx.row());
-        if (pm && !pm->isNull()) {
-            QSizeF s = pm->size().scaled(kThumbW, kThumbH, Qt::KeepAspectRatio);
-            QRect r(QPoint(box.center().x() - int(s.width()) / 2, box.bottom() - int(s.height())), s.toSize());
-            p->setPen(QPen(opt.palette.color(QPalette::Mid), 1));
-            p->drawPixmap(r, *pm);
-            p->drawRect(r.adjusted(0, 0, -1, -1));
-        } else {
-            QSizeF ps = m_p->m_page->doc()->pageSize(idx.row());
-            QSizeF s = ps.scaled(kThumbW, kThumbH, Qt::KeepAspectRatio);
-            QRect r(QPoint(box.center().x() - int(s.width()) / 2, box.bottom() - int(s.height())), s.toSize());
-            p->fillRect(r, opt.palette.color(QPalette::Base));
-            p->setPen(opt.palette.color(QPalette::Mid)); p->drawRect(r.adjusted(0, 0, -1, -1));
-        }
-        p->setPen(sel ? opt.palette.color(QPalette::Highlight) : opt.palette.color(QPalette::PlaceholderText));
-        QFont nf = opt.font; nf.setBold(sel); p->setFont(nf);
-        p->drawText(QRect(opt.rect.left(), box.bottom() + 4, opt.rect.width(), 22), Qt::AlignCenter, QString::number(idx.row() + 1));
-        p->restore();
-    }
-private:
-    ThumbnailPanel* m_p;
-};
-
-namespace {
-class ThumbJob : public QRunnable {
-public:
-    ThumbJob(QPointer<ThumbnailPanel> panel, PdfDoc* d, quint64 gen, std::shared_ptr<std::atomic<quint64>> epoch, std::shared_ptr<std::atomic<int>> lo, std::shared_ptr<std::atomic<int>> hi, int row)
-        : m_panel(panel), m_d(d), m_gen(gen), m_epoch(epoch), m_lo(lo), m_hi(hi), m_row(row) { setAutoDelete(true); }
-    void run() override {
-        QImage img;
-        const bool wanted = m_epoch->load() == m_gen && m_row >= m_lo->load() && m_row <= m_hi->load();
-        if (wanted) { try { img = m_d->thumbnail(m_row, 2 * kThumbH); } catch (const std::exception&) {} }
-        QPointer<ThumbnailPanel> p = m_panel;
-        if (p) QMetaObject::invokeMethod(p.data(), "onThumb", Qt::QueuedConnection, Q_ARG(quint64, m_gen), Q_ARG(int, m_row), Q_ARG(QImage, img));
-    }
-private:
-    QPointer<ThumbnailPanel> m_panel; PdfDoc* m_d; quint64 m_gen; std::shared_ptr<std::atomic<quint64>> m_epoch; std::shared_ptr<std::atomic<int>> m_lo, m_hi; int m_row;
-};
-}
-
-ThumbnailPanel::ThumbnailPanel(DocumentPage* page) : QListView(page), m_page(page) {
+ThumbnailController::ThumbnailController(DocumentPage* page) : QAbstractListModel(page), m_page(page) {
     setObjectName("thumbnails");
-    qRegisterMetaType<quint64>("quint64");
-    m_epoch = std::make_shared<std::atomic<quint64>>(m_gen);
-    m_lo = std::make_shared<std::atomic<int>>(0); m_hi = std::make_shared<std::atomic<int>>(-1);
-    m_pool.setMaxThreadCount(2);
-    m_model = new ThumbModel(page, this);
-    setModel(m_model);
-    setItemDelegate(new ThumbDelegate(this));
-    setUniformItemSizes(true);
-    setViewMode(QListView::ListMode);
-    setMovement(QListView::Static);
-    setSelectionMode(QAbstractItemView::SingleSelection);
-    setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    setFrameShape(QFrame::NoFrame);
-    setAccessibleName(tr("Page thumbnails"));
-    verticalScrollBar()->setSingleStep(40);
-    auto go = [this](const QModelIndex& i) {
-        if (m_syncing || !i.isValid()) return;
-        perf::LatencyMeter::instance().begin("mouse");
-        m_page->view()->goToPage(i.row());
-    };
-    connect(this, &QListView::clicked, this, [this, go](const QModelIndex& i) { go(i); m_page->view()->setFocus(); });
-    connect(this, &QListView::activated, this, [this, go](const QModelIndex& i) { go(i); m_page->view()->setFocus(); });
-    connect(selectionModel(), &QItemSelectionModel::currentChanged, this, [go](const QModelIndex& c, const QModelIndex&) { go(c); });
-    connect(page->view(), &DocView::currentPageChanged, this, &ThumbnailPanel::syncCurrent);
-    connect(page->doc(), &PdfDoc::changed, this, &ThumbnailPanel::docChanged);
-    syncCurrent(page->view()->currentPage());
+    m_src = std::make_shared<ThumbSource>();
+    m_src->doc = page->doc();
+    static std::atomic<int> counter{0};
+    m_key = QStringLiteral("d%1").arg(++counter);
+    { QMutexLocker l(&g_regMutex); registry().insert(m_key, m_src); }
+    m_n = page->doc()->pageCount();
+    m_ver.fill(m_nextVer++, m_n);
+    connect(page->view(), &DocView::currentPageChanged, this, &ThumbnailController::setCurrent);
+    connect(page->doc(), &PdfDoc::changed, this, &ThumbnailController::docChanged);
+    m_current = page->view()->currentPage();
 }
 
-ThumbnailPanel::~ThumbnailPanel() { m_epoch->store(0); m_pool.clear(); m_pool.waitForDone(); }
+ThumbnailController::~ThumbnailController() { detach(); }
 
-int ThumbnailPanel::pageCount() const { return m_model->n(); }
-int ThumbnailPanel::currentRow() const { return currentIndex().row(); }
-
-void ThumbnailPanel::syncCurrent(int page) {
-    if (page < 0 || page >= m_model->n()) return;
-    m_syncing = true;
-    setCurrentIndex(m_model->index(page));
-    scrollTo(m_model->index(page), QAbstractItemView::EnsureVisible);
-    m_syncing = false;
+void ThumbnailController::detach() {
+    { QMutexLocker l(&g_regMutex); registry().remove(m_key); }
+    QMutexLocker l(&m_src->mutex);       // waits for a render in flight; later requests see no document
+    m_src->doc = nullptr;
 }
 
-void ThumbnailPanel::docChanged(const QList<int>& pages) {
-    ++m_gen; m_epoch->store(m_gen);
-    m_pending.clear();
-    if (pages.isEmpty()) { m_cache.clear(); m_model->reset(); syncCurrent(m_page->view()->currentPage()); }
-    else for (int p : pages) { m_cache.remove(p); m_model->touch(p); }
-    viewport()->update();
+int ThumbnailController::renderedCount() const { return m_src->rendered.load(); }
+
+QHash<int, QByteArray> ThumbnailController::roleNames() const {
+    return {{NumberRole, "number"}, {AspectRole, "aspect"}, {SourceRole, "source"}};
 }
 
-void ThumbnailPanel::updateWanted() {
-    const QRect vp = viewport()->rect();
-    int lo = 0, hi = -1;
-    const int n = m_model->n();
-    if (n > 0 && isVisible()) {
-        const QModelIndex first = indexAt(QPoint(4, 4));
-        const int perScreen = std::max(1, vp.height() / kCellH + 2);
-        lo = first.isValid() ? first.row() : 0;
-        hi = std::min(n - 1, lo + perScreen);
-        lo = std::max(0, lo - 1);
+QVariant ThumbnailController::data(const QModelIndex& i, int role) const {
+    if (!i.isValid() || i.row() >= m_n) return {};
+    switch (role) {
+    case NumberRole: return i.row() + 1;
+    case Qt::ToolTipRole: return tr("Page %1").arg(i.row() + 1);
+    case AspectRole: {                                  // height / width of the page as displayed
+        const QSizeF s = m_page->doc()->pageSize(i.row());
+        return s.width() > 0 ? s.height() / s.width() : 1.414;
     }
-    m_lo->store(lo); m_hi->store(hi);
-}
-
-const QPixmap* ThumbnailPanel::pixmapFor(int row) {
-    updateWanted();
-    auto it = m_cache.constFind(row);
-    if (it != m_cache.constEnd()) return &*it;
-    if (!m_pending.contains(row)) {
-        m_pending.insert(row);
-        m_pool.start(new ThumbJob(this, m_page->doc(), m_gen, m_epoch, m_lo, m_hi, row), 10000 - std::abs(row - m_page->view()->currentPage()));
+    case SourceRole: return QStringLiteral("image://thumb/%1/%2/%3").arg(m_key).arg(m_ver.value(i.row())).arg(i.row());
     }
-    return nullptr;
+    return {};
 }
 
-void ThumbnailPanel::onThumb(quint64 gen, int row, const QImage& img) {
-    if (gen != m_gen) return;
-    m_pending.remove(row);
-    if (img.isNull()) return;                      // not wanted any more: requested again if it becomes visible
-    if (m_cache.size() > 600) m_cache.clear();
-    m_cache.insert(row, QPixmap::fromImage(img));
-    ++m_rendered;
-    update(m_model->index(row));
+void ThumbnailController::setCurrent(int page) {
+    if (page < 0 || page >= m_n || page == m_current) return;
+    m_current = page;
+    emit currentChanged();
 }
 
-void ThumbnailPanel::scrollContentsBy(int dx, int dy) { QListView::scrollContentsBy(dx, dy); updateWanted(); }
-void ThumbnailPanel::resizeEvent(QResizeEvent* e) { QListView::resizeEvent(e); updateWanted(); }
+void ThumbnailController::activate(int row) {
+    if (row < 0 || row >= m_n) return;
+    perf::LatencyMeter::instance().begin("mouse");
+    m_page->view()->goToPage(row);
+    m_page->view()->forceActiveFocus();
+}
+
+void ThumbnailController::step(int delta) {
+    const int r = std::clamp(m_current + delta, 0, std::max(0, m_n - 1));
+    if (r == m_current) return;
+    perf::LatencyMeter::instance().begin("key");
+    m_page->view()->goToPage(r);
+}
+
+void ThumbnailController::docChanged(const QList<int>& pages) {
+    if (pages.isEmpty()) {
+        beginResetModel();
+        m_n = m_page->doc()->pageCount();
+        m_ver.fill(m_nextVer++, m_n);
+        endResetModel();
+        emit countChanged();
+        m_current = std::clamp(m_page->view()->currentPage(), 0, std::max(0, m_n - 1));
+        emit currentChanged();
+    } else {
+        for (int p : pages) if (p >= 0 && p < m_n) { m_ver[p] = m_nextVer++; emit dataChanged(index(p), index(p)); }
+    }
+}
 
 // ------------------------------------------------------------------ outline
-OutlinePanel::OutlinePanel(DocumentPage* page) : m_page(page) {
+OutlineController::OutlineController(DocumentPage* page) : QAbstractListModel(page), m_page(page) {
     setObjectName("outline");
-    m_tree = new QTreeWidget;
-    m_tree->setHeaderHidden(true);
-    m_tree->setFrameShape(QFrame::NoFrame);
-    m_tree->setUniformRowHeights(true);
-    m_tree->setAccessibleName(tr("Bookmarks"));
-    m_empty = new QLabel(tr("This document has no bookmarks."));
-    m_empty->setAlignment(Qt::AlignCenter);
-    m_empty->setWordWrap(true);
-    addWidget(m_tree); addWidget(m_empty);
-    connect(m_tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* it) { activate(it); });
-    connect(m_tree, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* it) { activate(it); });
-    connect(page->doc(), &PdfDoc::changed, this, [this](const QList<int>& pages) { if (pages.isEmpty() && m_loaded) { m_loaded = false; QTimer::singleShot(0, this, &OutlinePanel::load); } });
-    QTimer::singleShot(0, this, &OutlinePanel::load);   // after the document is on screen, never inside open
+    connect(page->doc(), &PdfDoc::changed, this, [this](const QList<int>& pages) {
+        if (pages.isEmpty() && m_loaded) { m_loaded = false; QTimer::singleShot(0, this, &OutlineController::load); }
+    });
+    QTimer::singleShot(0, this, &OutlineController::load);   // after the document is on screen, never inside open
 }
 
-void OutlinePanel::load() {
+QHash<int, QByteArray> OutlineController::roleNames() const {
+    return {{TitleRole, "title"}, {DepthRole, "depth"}, {HasChildrenRole, "hasChildren"}, {ExpandedRole, "expanded"},
+            {PageRole, "page"}, {UriRole, "uri"}, {TipRole, "tip"}};
+}
+
+void OutlineController::load() {
     if (m_loaded) return;
-    m_loaded = true;
-    m_tree->clear();
     QVector<OutlineItem> items;
     try { items = m_page->doc()->outline(); } catch (const std::exception&) {}
-    build(items, nullptr);
-    setCurrentWidget(m_tree->topLevelItemCount() ? static_cast<QWidget*>(m_tree) : m_empty);
+    beginResetModel();
+    m_nodes.clear();
+    flatten(items, 0);
+    rebuildVisible();
+    m_loaded = true;
+    endResetModel();
+    emit loadedChanged();
 }
 
-void OutlinePanel::build(const QVector<OutlineItem>& items, QTreeWidgetItem* parent) {
+void OutlineController::flatten(const QVector<OutlineItem>& items, int depth) {
     for (const OutlineItem& o : items) {
-        auto* it = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(m_tree);
-        it->setText(0, o.title.isEmpty() ? tr("(untitled)") : o.title);
-        it->setData(0, Qt::UserRole, o.page);
-        it->setData(0, Qt::UserRole + 1, o.uri);
-        if (o.page >= 0) it->setToolTip(0, tr("Page %1").arg(o.page + 1)); else if (!o.uri.isEmpty()) it->setToolTip(0, o.uri);
-        build(o.children, it);
-        it->setExpanded(o.open);
+        Node n;
+        n.title = o.title.isEmpty() ? tr("(untitled)") : o.title;
+        n.page = o.page; n.uri = o.uri; n.depth = depth; n.hasChildren = !o.children.isEmpty(); n.open = o.open;
+        m_nodes.append(n);
+        flatten(o.children, depth + 1);
     }
 }
 
-int OutlinePanel::itemCount() const {
-    int n = 0;
-    QTreeWidgetItemIterator it(m_tree);
-    while (*it) { ++n; ++it; }
-    return n;
+void OutlineController::rebuildVisible() {
+    m_visible.clear();
+    int hideBelow = -1;                                 // depth of the closest closed ancestor, -1 = none
+    for (int i = 0; i < m_nodes.size(); ++i) {
+        const Node& n = m_nodes[i];
+        if (hideBelow >= 0 && n.depth > hideBelow) continue;
+        hideBelow = -1;
+        m_visible.append(i);
+        if (n.hasChildren && !n.open) hideBelow = n.depth;
+    }
 }
 
-void OutlinePanel::activate(QTreeWidgetItem* it) {
-    if (!it) return;
-    const int page = it->data(0, Qt::UserRole).toInt();
-    const QString uri = it->data(0, Qt::UserRole + 1).toString();
+QVariant OutlineController::data(const QModelIndex& idx, int role) const {
+    if (!idx.isValid() || idx.row() >= m_visible.size()) return {};
+    const Node& n = m_nodes[m_visible[idx.row()]];
+    switch (role) {
+    case Qt::DisplayRole: case TitleRole: return n.title;
+    case DepthRole: return n.depth;
+    case HasChildrenRole: return n.hasChildren;
+    case ExpandedRole: return n.open;
+    case PageRole: return n.page;
+    case UriRole: return n.uri;
+    case Qt::ToolTipRole: case TipRole: return n.page >= 0 ? tr("Page %1").arg(n.page + 1) : n.uri;
+    }
+    return {};
+}
+
+QString OutlineController::titleAt(int row) const { return row >= 0 && row < m_visible.size() ? m_nodes[m_visible[row]].title : QString(); }
+int OutlineController::pageAt(int row) const { return row >= 0 && row < m_visible.size() ? m_nodes[m_visible[row]].page : -1; }
+
+void OutlineController::toggle(int row) {
+    if (row < 0 || row >= m_visible.size()) return;
+    const int ni = m_visible[row];
+    Node& n = m_nodes[ni];
+    if (!n.hasChildren) return;
+    if (n.open) {                                       // collapse: drop the visible rows below it
+        int last = row;
+        while (last + 1 < m_visible.size() && m_nodes[m_visible[last + 1]].depth > n.depth) ++last;
+        n.open = false;
+        if (last > row) { beginRemoveRows({}, row + 1, last); m_visible.remove(row + 1, last - row); endRemoveRows(); }
+    } else {                                            // expand: show the descendants whose ancestors are all open
+        n.open = true;
+        QVector<int> add;
+        int hideBelow = -1;
+        for (int j = ni + 1; j < m_nodes.size() && m_nodes[j].depth > n.depth; ++j) {
+            const Node& c = m_nodes[j];
+            if (hideBelow >= 0 && c.depth > hideBelow) continue;
+            hideBelow = -1;
+            add.append(j);
+            if (c.hasChildren && !c.open) hideBelow = c.depth;
+        }
+        if (!add.isEmpty()) {
+            beginInsertRows({}, row + 1, row + int(add.size()));
+            for (int k = 0; k < add.size(); ++k) m_visible.insert(row + 1 + k, add[k]);
+            endInsertRows();
+        }
+    }
+    emit dataChanged(index(row), index(row), {ExpandedRole});
+}
+
+void OutlineController::expandAll() {
+    beginResetModel();
+    for (Node& n : m_nodes) if (n.hasChildren) n.open = true;
+    rebuildVisible();
+    endResetModel();
+}
+
+void OutlineController::activate(int row) {
+    if (row < 0 || row >= m_visible.size()) return;
+    const Node& n = m_nodes[m_visible[row]];
     perf::LatencyMeter::instance().begin("mouse");
-    if (page >= 0) { m_page->view()->goToPage(page); m_page->view()->setFocus(); }
-    else if (!uri.isEmpty()) links::confirmAndOpen(m_page->view(), uri);
+    if (n.page >= 0) { m_page->view()->goToPage(n.page); m_page->view()->forceActiveFocus(); }
+    else if (!n.uri.isEmpty()) {
+        const QString uri = n.uri;
+        QPointer<DocumentPage> pg = m_page;
+        QTimer::singleShot(0, this, [pg, uri] { if (pg) links::confirmAndOpen(pg->window(), uri); });   // never inside the click
+    }
 }
 
 // ------------------------------------------------------------------ search results
-namespace {
-class SnippetDelegate : public QStyledItemDelegate {
-public:
-    using QStyledItemDelegate::QStyledItemDelegate;
-    // fixed two-line rows: laying out rich text for every item would make a big result list stall the GUI thread
-    QSize sizeHint(const QStyleOptionViewItem& opt, const QModelIndex&) const override {
-        return {60, opt.fontMetrics.lineSpacing() * 2 + 6};
-    }
-    void paint(QPainter* p, const QStyleOptionViewItem& opt, const QModelIndex& i) const override {
-        QStyleOptionViewItem o = opt; initStyleOption(&o, i);
-        o.text.clear();
-        QApplication::style()->drawControl(QStyle::CE_ItemViewItem, &o, p, o.widget);
-        QTextDocument d; setup(d, opt, i);
-        p->save(); p->setClipRect(opt.rect); p->translate(opt.rect.left() + 4, opt.rect.top() + 3);
-        QAbstractTextDocumentLayout::PaintContext ctx;
-        ctx.palette.setColor(QPalette::Text, opt.palette.color(QPalette::Text));
-        d.documentLayout()->draw(p, ctx);
-        p->restore();
-    }
-private:
-    static void setup(QTextDocument& d, const QStyleOptionViewItem& opt, const QModelIndex& i) {
-        d.setDefaultFont(opt.font);
-        d.setDocumentMargin(0);
-        d.setTextWidth(std::max(60, opt.rect.width() - 8));
-        d.setHtml(i.data(Qt::UserRole + 5).toString());
-    }
-};
-}
-
-SearchResultsPanel::SearchResultsPanel(QWidget* parent) : QWidget(parent) {
+SearchResults::SearchResults(QObject* parent) : QAbstractListModel(parent) {
     setObjectName("search-results");
-    auto* l = new QVBoxLayout(this); l->setContentsMargins(0, 0, 0, 0); l->setSpacing(0);
-    m_status = new QLabel(tr("Press Ctrl+F to search."));
-    m_status->setMargin(6); m_status->setWordWrap(true);
-    m_list = new QListWidget;
-    m_list->setFrameShape(QFrame::NoFrame);
-    m_list->setItemDelegate(new SnippetDelegate(m_list));
-    m_list->setUniformItemSizes(false);
-    m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    m_list->setWordWrap(true);
-    m_list->setAccessibleName(tr("Search results"));
-    l->addWidget(m_status); l->addWidget(m_list, 1);
-    connect(m_list, &QListWidget::itemClicked, this, [this](QListWidgetItem* it) { if (!m_setting) emit hitActivated(it->data(Qt::UserRole).toInt()); });
-    connect(m_list, &QListWidget::itemActivated, this, [this](QListWidgetItem* it) { if (!m_setting) emit hitActivated(it->data(Qt::UserRole).toInt()); });
+    m_status = tr("Press Ctrl+F to search.");
 }
 
-void SearchResultsPanel::clear() { m_pages.clear(); m_flat.clear(); m_list->clear(); m_total = 0; }
-void SearchResultsPanel::setStatus(const QString& s) { m_status->setText(s); }
+QHash<int, QByteArray> SearchResults::roleNames() const {
+    return {{PageRole, "page"}, {BeforeRole, "before"}, {MatchRole, "match"}, {AfterRole, "after"}, {TipRole, "tip"}};
+}
 
-void SearchResultsPanel::addPage(int page, const QVector<view::SearchHit>& hits) {
+QVariant SearchResults::data(const QModelIndex& i, int role) const {
+    if (!i.isValid() || i.row() >= m_flat.size()) return {};
+    const auto& h = m_flat[i.row()];
+    switch (role) {
+    case PageRole: return h.page + 1;
+    case BeforeRole: return h.before;
+    case MatchRole: return h.match;
+    case AfterRole: return h.after;
+    case Qt::ToolTipRole: case TipRole: return tr("Page %1").arg(h.page + 1);
+    }
+    return {};
+}
+
+void SearchResults::clear() {
+    beginResetModel();
+    m_pages.clear(); m_flat.clear(); m_total = 0; m_current = -1;
+    endResetModel();
+    emit countChanged();
+    emit currentChanged();
+}
+
+void SearchResults::setStatus(const QString& s) { if (s != m_status) { m_status = s; emit statusChanged(); } }
+
+void SearchResults::addPage(int page, const QVector<view::SearchHit>& hits) {
     if (hits.isEmpty() || m_pages.contains(page)) return;
     m_pages.insert(page, hits);
-    // global index of the first hit of this page = hits on earlier pages
-    int first = 0;
+    int first = 0;                                      // global index of this page's first hit = hits on earlier pages
     for (auto it = m_pages.constBegin(); it != m_pages.constEnd() && it.key() < page; ++it) first += int(it->size());
+    beginInsertRows({}, first, first + int(hits.size()) - 1);
     m_flat.insert(first, hits.size(), view::SearchHit());
     for (int i = 0; i < hits.size(); ++i) m_flat[first + i] = hits[i];
-    QSignalBlocker b(m_list);
-    for (int i = 0; i < hits.size(); ++i) {
-        const auto& h = hits[i];
-        auto* it = new QListWidgetItem;
-        it->setData(Qt::UserRole + 5, QStringLiteral("<span style='color:gray'>%1</span>&nbsp; %2<b>%3</b>%4").arg(tr("p. %1").arg(page + 1), h.before.toHtmlEscaped().replace(' ', "&nbsp;"), h.match.toHtmlEscaped(), h.after.toHtmlEscaped()));
-        it->setToolTip(tr("Page %1").arg(page + 1));
-        m_list->insertItem(first + i, it);
-    }
     m_total += int(hits.size());
-    // renumber the global indices of the items that follow
-    for (int r = first; r < m_list->count(); ++r) m_list->item(r)->setData(Qt::UserRole, r);
+    endInsertRows();
+    emit countChanged();
 }
 
-QPair<int, int> SearchResultsPanel::pageIndexOf(int global) const {
+QPair<int, int> SearchResults::pageIndexOf(int global) const {
     if (global < 0 || global >= m_flat.size()) return {-1, -1};
     int base = 0;
     for (auto it = m_pages.constBegin(); it != m_pages.constEnd(); ++it) { if (global < base + it->size()) return {it.key(), global - base}; base += int(it->size()); }
     return {-1, -1};
 }
-int SearchResultsPanel::globalIndexOf(int page, int idx) const {
+int SearchResults::globalIndexOf(int page, int idx) const {
     int base = 0;
     for (auto it = m_pages.constBegin(); it != m_pages.constEnd(); ++it) { if (it.key() == page) return base + idx; base += int(it->size()); }
     return -1;
 }
-const view::SearchHit& SearchResultsPanel::hit(int global) const { static const view::SearchHit none; return global >= 0 && global < m_flat.size() ? m_flat[global] : none; }
-QMap<int, QVector<QRectF>> SearchResultsPanel::rects() const {
+const view::SearchHit& SearchResults::hit(int global) const { static const view::SearchHit none; return global >= 0 && global < m_flat.size() ? m_flat[global] : none; }
+QMap<int, QVector<QRectF>> SearchResults::rects() const {
     QMap<int, QVector<QRectF>> out;
     for (auto it = m_pages.constBegin(); it != m_pages.constEnd(); ++it) { QVector<QRectF> r; for (const auto& h : *it) r << h.rect; out.insert(it.key(), r); }
     return out;
 }
-void SearchResultsPanel::setCurrent(int global) {
-    m_setting = true;
-    m_list->setCurrentRow(global);
-    if (global >= 0) m_list->scrollToItem(m_list->item(global));
-    m_setting = false;
-}
+void SearchResults::setCurrent(int global) { if (global != m_current) { m_current = global; emit currentChanged(); } }
 
 // ------------------------------------------------------------------ feature
 class ViewSidebar : public Feature {
 public:
     const char* id() const override { return "view-sidebar"; }
+    void install(MainWindow& w) override { w.engine()->addImageProvider(QStringLiteral("thumb"), new ThumbProvider); }
     void documentOpened(DocumentPage& p) override {
-        auto* thumbs = new ThumbnailPanel(&p);
-        p.addSidebarTab("thumbs", thumbs, icons::get("files"), QObject::tr("Page thumbnails"));
-        auto* outline = new OutlinePanel(&p);
-        p.addSidebarTab("outline", outline, icons::get("list-tree"), QObject::tr("Outline"));
-        auto* results = new SearchResultsPanel;
-        p.addSidebarTab("search", results, icons::get("search"), QObject::tr("Search results"));
+        auto* thumbs = new ThumbnailController(&p);
+        p.addSidebarTab("thumbs", QObject::tr("Page thumbnails"), "files", qmlUrl("view/ViewThumbPanel"), thumbs);
+        auto* outline = new OutlineController(&p);
+        p.addSidebarTab("outline", QObject::tr("Outline"), "list-tree", qmlUrl("view/ViewOutlinePanel"), outline);
+        auto* results = new SearchResults(&p);
+        p.addSidebarTab("search", QObject::tr("Search results"), "search", qmlUrl("view/ViewSearchPanel"), results);
         p.showSidebarTab("thumbs");
+    }
+    void documentClosing(DocumentPage& p) override {
+        if (auto* t = qobject_cast<ThumbnailController*>(p.sidebarController("thumbs"))) t->detach();
     }
 };
 FOLIO_FEATURE(ViewSidebar)
