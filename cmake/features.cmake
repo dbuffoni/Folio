@@ -79,6 +79,7 @@ set(FOLIO_GUI_TESTS
   tests/gui/test_profile_ui.cpp
   tests/gui/test_fillsign_shots.cpp
   tests/gui/test_edit_gui.cpp
+  tests/gui/test_release032_shots.cpp
   tests/gui/test_app_gui.cpp
   tests/gui/test_app_screens.cpp
 )

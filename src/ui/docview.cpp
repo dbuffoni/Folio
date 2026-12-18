@@ -346,11 +346,16 @@ void DocView::invalidatePages(const QList<int>& pages) {
 }
 
 void DocView::onDocChanged(const QList<int>& pages) {
-    if (pages.isEmpty()) {
+    // a changed page count (delete, insert, undo of either) always means a new layout, whatever pages the change names
+    if (pages.isEmpty() || m_doc->pageCount() != m_rects.size()) {
         const int n = m_doc->pageCount();
         if (m_current >= n) m_current = std::max(0, n - 1);
-        invalidatePages({});
+        // drop every tile first, then lay out: requesting tiles against the old page rectangles would ask for pages that are gone
+        ++m_epoch; m_wantEpoch->store(m_epoch);
+        m_tiles.clear(); m_previews.clear(); m_pending.clear(); m_pendingPreviews.clear();
+        m_rects.resize(std::min(int(m_rects.size()), n));
         relayout();
+        update();
     } else {
         invalidatePages(pages);
     }

@@ -50,8 +50,12 @@ MainWindow::MainWindow(QObject* parent) : QObject(parent) {
 }
 
 MainWindow::~MainWindow() {
-    for (auto* p : m_pages) delete p;
-    m_pages.clear();
+    // let QML drop its delegates before the pages go away (no null-property warnings at exit)
+    const QList<DocumentPage*> pages = m_pages;
+    m_pages.clear(); m_index = 0;
+    emit tabsChanged(); emit currentIndexChanged();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    for (auto* p : pages) delete p;
 }
 
 void MainWindow::show() { m_window->show(); }

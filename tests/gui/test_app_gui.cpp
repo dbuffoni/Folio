@@ -318,6 +318,32 @@ private slots:
         for (auto* pg : QList<DocumentPage*>(w.pages())) w.closeDocument(pg, false);
     }
 
+    // card 257: no toolbar button without a text label (spoken name) and a tooltip, in any mode, even when the bar shows icons only
+    void everyToolbarButtonHasNameAndTooltip_card257() {
+        MainWindow w; w.resize(1100, 800); w.show();
+        auto* p = w.openFile(tmp(testpdf::simple(1, 2), "tb.pdf"));
+        QVERIFY(p);
+        QStringList bad;
+        int checked = 0;
+        std::function<void(ActionList*, const QString&)> audit = [&](ActionList* l, const QString& where) {
+            for (int i = 0; i < l->rowCount(); ++i) {
+                const QModelIndex ix = l->index(i, 0);
+                const QString kind = l->data(ix, ActionList::KindRole).toString();
+                if (kind != "action" && kind != "menu") continue;
+                const QString text = l->data(ix, ActionList::TextRole).toString(), tip = l->data(ix, ActionList::TipRole).toString(), label = l->data(ix, ActionList::LabelRole).toString();
+                ++checked;
+                if (text.trimmed().isEmpty() && label.trimmed().isEmpty()) bad << where + " #" + QString::number(i) + ": no text";
+                if (tip.trimmed().isEmpty() && l->data(ix, ActionList::IconRole).toString() != "" && label.trimmed().isEmpty()) bad << where + " #" + QString::number(i) + ": icon without tooltip";
+            }
+        };
+        for (Mode m : {Mode::View, Mode::Organise, Mode::Annotate, Mode::FillSign, Mode::Edit}) {
+            w.setMode(m);
+            if (ActionList* tb = w.toolbar(m)) audit(tb, QString("mode %1").arg(int(m)));
+        }
+        QVERIFY(checked > 30);
+        QVERIFY2(bad.isEmpty(), qPrintable(bad.join("\n")));
+        w.closeDocument(p, false);
+    }
     // ---------------------------------------------------------------- viewer parity (0.3.2)
     void reloadWhenFileChangesOnDisk_FR_APP_08() {
         MainWindow w; w.resize(900, 700); w.show();
