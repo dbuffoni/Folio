@@ -43,12 +43,13 @@ Item {
             }
             FSpinBox {
                 objectName: "annot-filter-page"
-                implicitWidth: 112
+                implicitWidth: 104
                 from: 0; to: root.ready ? root.controller.pageCount : 1
                 value: root.ready ? root.controller.pageFilter : 0
-                textFromValue: function (v) { return v === 0 ? qsTr("Any page") : qsTr("Page %1").arg(v) }
+                textFromValue: function (v) { return v === 0 ? qsTr("Any") : String(v) }
                 valueFromText: function (t) { var n = parseInt(t.replace(/\D/g, "")); return isNaN(n) ? 0 : n }
                 validator: null
+                ToolTip.visible: hovered; ToolTip.delay: 600; ToolTip.text: qsTr("Filter by page")
                 onValueModified: root.controller.pageFilter = value
             }
         }

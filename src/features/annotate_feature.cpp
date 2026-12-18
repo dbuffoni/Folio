@@ -120,10 +120,10 @@ public:
             if (m_win->mode() != Mode::Annotate) m_win->setMode(Mode::Annotate);
             if (p->activeInspector() == "annotate") p->hideInspector(); else p->showInspector("annotate");
         });
-        tb->addSeparator();
-        tb->addAction(w.action("annotate.delete"));
+        w.action("annotate.delete")->setIconText(QObject::tr("Delete"));
+        w.action("annotate.flatten")->setIconText(QObject::tr("Flatten"));
+        opts->setIconText(QObject::tr("Options"));
         tb->addAction(w.action("annotate.flatten"));
-        opts->setProperty("iconOnly", true);
         opts->setToolTip(QObject::tr("Show or hide the tool options panel (%1)").arg(opts->shortcut().toString(QKeySequence::NativeText)));
         tb->addAction(opts);
         const std::pair<const char*, int> prio[] = {{"select", 9}, {"highlight", 9}, {"underline", 8}, {"strikeout", 8}, {"note", 8}, {"textbox", 8}, {"rect", 6}, {"ellipse", 5},
@@ -178,7 +178,7 @@ private:
     }
     void syncActions() {
         auto* t = toolOf();
-        for (auto it = m_actions.begin(); it != m_actions.end(); ++it) { QSignalBlocker b(it.value()); it.value()->setChecked(t && t->kind() == it.key()); }
+        for (auto it = m_actions.begin(); it != m_actions.end(); ++it) it.value()->setChecked(t && t->kind() == it.key());
         // a dropdown button shows the icon of its active tool
         for (auto it = m_groups.begin(); it != m_groups.end(); ++it) {
             QString icon = m_groupDefault.value(it.key());
