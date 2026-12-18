@@ -16,6 +16,13 @@ set(FOLIO_FEATURES_VIEW
   src/features/view_toolbar.cpp
 )
 set(FOLIO_FEATURES_ORGANISE
+  src/features/organise_feature.cpp
+  src/features/organise_grid.cpp
+  src/features/organise_thumbs.cpp
+  src/features/organise_dialogs.cpp
+  src/features/organise_export_ui.cpp
+  src/features/merge_wizard.cpp
+  src/features/split_wizard.cpp
 )
 set(FOLIO_FEATURES_ANNOTATE
 )
@@ -29,4 +36,5 @@ set(FOLIO_FEATURES_APP
 set(FOLIO_GUI_TESTS
   tests/gui/test_screens.cpp
   tests/gui/test_view_gui.cpp
+  tests/gui/test_organise_gui.cpp
 )
