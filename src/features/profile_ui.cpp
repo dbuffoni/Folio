@@ -255,6 +255,8 @@ void installProfileActions(MainWindow& w) {
     ActionList* tools = w.menu("tools");
     auto ks = [](Qt::Key k) { return QKeySequence(Qt::ALT | Qt::SHIFT | k); };
     QAction* prof = w.addCommand("profile.edit", QObject::tr("&Profiles\u2026"), "id-card", ks(Qt::Key_P), tools, false);
+    prof->setIconText(QObject::tr("Profiles"));
+    prof->setProperty("labelPriority", 2);
     prof->setToolTip(QObject::tr("Edit the profiles used for auto-fill (%1)").arg(ks(Qt::Key_P).toString(QKeySequence::NativeText)));
     QObject::connect(prof, &QAction::triggered, &w, [&w] { editProfilesDialog(w); });
     QAction* af = w.addCommand("profile.autofill", QObject::tr("A&uto-fill"), "sparkles", ks(Qt::Key_L), tools);

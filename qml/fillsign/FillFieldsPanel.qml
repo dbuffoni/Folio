@@ -40,7 +40,7 @@ FPanel {
             id: list
             objectName: "fill-fieldlist"
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.max(60, Math.min(contentHeight, 200))
+            Layout.preferredHeight: count === 0 ? 130 : Math.min(contentHeight, 200)
             clip: true
             interactive: contentHeight > height
             model: root.form ? root.form.fieldsModel : null

@@ -73,12 +73,12 @@ Item {
                 hint: qsTr("Auto-fill matches your profile to the fields of this document.")
             }
         }
-        RowLayout {
+        Flow {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0
             spacing: Theme.s2
             FButton { objectName: "autofill-scan"; text: qsTr("Scan"); iconName: "scan-search"; outlined: true; onClicked: root.controller.scan() }
             FButton { objectName: "autofill-apply"; text: qsTr("Apply selected"); primary: true; enabled: root.controller && root.controller.canApply; onClicked: root.controller.apply() }
-            Item { Layout.fillWidth: true }
             FButton { objectName: "autofill-profile"; text: qsTr("Profile\u2026"); iconName: "id-card"; outlined: true; onClicked: root.controller.editProfile() }
         }
     }

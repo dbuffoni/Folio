@@ -41,9 +41,9 @@ FDialog {
             FButton { objectName: "profile-new"; Layout.fillWidth: true; text: qsTr("New profile\u2026"); iconName: "plus"; outlined: true; onClicked: root.controller.newProfile() }
             Flow {
                 Layout.fillWidth: true; spacing: Theme.s1
-                FButton { objectName: "profile-rename"; text: qsTr("Rename\u2026"); enabled: root.controller && root.controller.hasCurrent; onClicked: root.controller.renameProfile() }
-                FButton { objectName: "profile-default"; text: qsTr("Make default"); enabled: root.controller && root.controller.hasCurrent; onClicked: root.controller.makeDefault() }
-                FButton { objectName: "profile-delete"; text: qsTr("Delete"); danger: true; enabled: root.controller && root.controller.hasCurrent; onClicked: root.controller.deleteProfile() }
+                FButton { objectName: "profile-rename"; outlined: true; text: qsTr("Rename\u2026"); enabled: root.controller && root.controller.hasCurrent; onClicked: root.controller.renameProfile() }
+                FButton { objectName: "profile-default"; outlined: true; text: qsTr("Make default"); enabled: root.controller && root.controller.hasCurrent; onClicked: root.controller.makeDefault() }
+                FButton { objectName: "profile-delete"; outlined: true; text: qsTr("Delete"); danger: true; enabled: root.controller && root.controller.hasCurrent; onClicked: root.controller.deleteProfile() }
             }
         }
         Rectangle { Layout.fillHeight: true; width: 1; color: Theme.border }
@@ -72,6 +72,7 @@ FDialog {
                         onActiveFocusChanged: if (activeFocus) flist.currentIndex = index
                         onEditingFinished: root.controller.setLabel(index, text)
                         Accessible.name: qsTr("Label")
+                        ToolTip.visible: hovered; ToolTip.text: qsTr("Edit to rename the label")
                     }
                     FTextField {
                         id: valueField
@@ -82,6 +83,7 @@ FDialog {
                         onActiveFocusChanged: if (activeFocus) flist.currentIndex = index
                         onTextEdited: invalid = root.controller.setValue(index, text) !== ""
                         Accessible.name: modelData.label
+                        ToolTip.visible: modelData.sensitive && hovered; ToolTip.text: qsTr("Sensitive: never sent anywhere")
                     }
                 }
             }

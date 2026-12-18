@@ -82,13 +82,13 @@ Item {
         echoMode: root.form && root.form.editorPassword ? TextInput.Password : TextInput.Normal
         horizontalAlignment: root.form ? root.form.editorAlign : Text.AlignLeft
         verticalAlignment: Text.AlignVCenter
-        color: Theme.text
+        color: "#111111"       // the editor sits on the (white) page in both themes
         placeholderText: root.form && root.form.editorSuggestion !== "" ? root.form.editorSuggestion + "  \u21E5" : ""
-        placeholderTextColor: Theme.textMuted
-        selectionColor: Theme.accentSoft; selectedTextColor: Theme.text
+        placeholderTextColor: "#6b7280"
+        selectionColor: "#bfd4ff"; selectedTextColor: "#111111"
         selectByMouse: true
         topPadding: 0; bottomPadding: 0; leftPadding: 4; rightPadding: 4
-        background: Rectangle { color: Theme.surface; border.width: 2; border.color: Theme.accent; radius: 2 }
+        background: Rectangle { color: "#ffffff"; border.width: 2; border.color: Theme.accent; radius: 2 }
         onTextEdited: root.form.editorText = text
         Keys.onReturnPressed: root.form.closeEditor(true)
         Keys.onEnterPressed: root.form.closeEditor(true)
@@ -118,7 +118,7 @@ Item {
         y: root.form ? root.form.editorRect.y : 0
         width: root.form ? root.form.editorRect.width : 0
         height: root.form ? root.form.editorRect.height : 0
-        color: Theme.surface; border.width: 2; border.color: Theme.accent; radius: 2
+        color: "#ffffff"; border.width: 2; border.color: Theme.accent; radius: 2
         clip: true
         Flickable {
             id: multiFlick
@@ -131,8 +131,8 @@ Item {
                 id: multiEditor
                 objectName: "fill-editor-multi"
                 font.pixelSize: root.form ? root.form.editorFont : 11
-                color: Theme.text
-                selectionColor: Theme.accentSoft; selectedTextColor: Theme.text
+                color: "#111111"
+                selectionColor: "#bfd4ff"; selectedTextColor: "#111111"
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
                 leftPadding: 4; rightPadding: 4; topPadding: 2; bottomPadding: 2
@@ -207,13 +207,13 @@ Item {
         height: root.cover ? root.cover.editorRect.height : 0
         font.pixelSize: root.cover ? root.cover.editorFont : 11
         verticalAlignment: Text.AlignVCenter
-        color: Theme.text
+        color: "#111111"
         placeholderText: root.cover ? root.cover.placeholder : ""
-        placeholderTextColor: Theme.textMuted
-        selectionColor: Theme.accentSoft; selectedTextColor: Theme.text
+        placeholderTextColor: "#6b7280"
+        selectionColor: "#bfd4ff"; selectedTextColor: "#111111"
         selectByMouse: true
         topPadding: 0; bottomPadding: 0; leftPadding: 3; rightPadding: 3
-        background: Rectangle { color: Theme.surface; border.width: 2; border.color: Theme.accent; radius: 2 }
+        background: Rectangle { color: "#ffffff"; border.width: 2; border.color: Theme.accent; radius: 2 }
         onTextEdited: root.cover.setEditorText(text)
         Keys.onReturnPressed: root.cover.commit()
         Keys.onEnterPressed: root.cover.commit()
@@ -232,7 +232,8 @@ Item {
         objectName: "sign-bar"
         visible: root.place !== null && root.place.barVisible
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom; anchors.bottomMargin: Theme.s3
+        // top of the canvas (below the banner): signatures usually go near the bottom of a page, where a bottom bar would cover them
+        y: (banner.visible ? banner.y + banner.height : 0) + Theme.s2
         width: Math.min(parent.width - 2 * Theme.s3, 720)
         height: barCol.implicitHeight + 2 * Theme.s3
         radius: Theme.radius

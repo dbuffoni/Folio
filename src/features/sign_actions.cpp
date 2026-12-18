@@ -99,6 +99,7 @@ void installSignActions(MainWindow& w) {
     // saved signatures: pick one, create, manage
     {
         ActionList* menu = tb->addMenu(QObject::tr("Signatures"), "chevron-down");
+        menu->setObjectName("sign-menu");
         auto* holder = new QObject(&w);
         QObject::connect(menu, &ActionList::aboutToShow, &w, [&w, menu, holder] {
             menu->clear();
@@ -156,6 +157,7 @@ void installSignActions(MainWindow& w) {
     // ---- Stamps ----
     {
         ActionList* menu = tb->addMenu(QObject::tr("Stamps"), "stamp");
+        menu->setObjectName("sign-stamp-menu");
         for (const auto& b : builtins()) {
             QAction* it = mk(QString("stamp.") + b.id, QObject::tr(b.en), b.mark ? (QString(b.id) == "check" ? "check" : QString(b.id) == "cross" ? "x" : "circle") : "stamp", QKeySequence(), QObject::tr("Place the stamp %1").arg(QObject::tr(b.en)), menu);
             QObject::connect(it, &QAction::triggered, &w, [&w, b] {

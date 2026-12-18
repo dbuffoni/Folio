@@ -32,4 +32,9 @@ set(FOLIO_FEATURES_APP
 set(FOLIO_GUI_TESTS
   tests/gui/test_screens.cpp
   tests/gui/test_fill_form_gui.cpp
+  tests/gui/test_fill_author_gui.cpp
+  tests/gui/test_sign_place.cpp
+  tests/gui/test_sign_ui.cpp
+  tests/gui/test_profile_ui.cpp
+  tests/gui/test_fillsign_shots.cpp
 )

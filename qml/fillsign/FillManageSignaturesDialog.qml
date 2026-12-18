@@ -16,7 +16,8 @@ FDialog {
         Layout.fillWidth: true; Layout.preferredHeight: 250
         clip: true; spacing: 4
         model: root.controller
-        currentIndex: count > 0 ? Math.max(0, currentIndex) : -1
+        currentIndex: 0
+        onCountChanged: currentIndex = count > 0 ? Math.max(0, Math.min(currentIndex, count - 1)) : -1
         ScrollBar.vertical: ScrollBar { }
         Accessible.name: qsTr("Saved signatures")
         delegate: ItemDelegate {
