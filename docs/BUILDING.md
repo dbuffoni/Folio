@@ -53,9 +53,11 @@ that a second launch forwards its file to the first. Without FUSE (containers, m
 
 ## Release
 
-Tag `vX.Y.Z` (matching `project(Folio VERSION ...)` in CMakeLists.txt and the metainfo release entry). The
-`release.yml` workflow builds the AppImage, runs the smoke test, computes the sha256 and creates a draft GitHub
-release; publish it after a look. `ci.yml` does the same on every push without the release.
-
-MuPDF is AGPL-3.0; Qt 6 is LGPL-3.0; Folio itself is GPL-3.0-or-later (AGPL-3.0 code may be combined with GPL-3.0
-code; the combined work is distributed under the AGPL's terms for MuPDF's part). See THIRD-PARTY-NOTICES.md and docs/LICENSING.md.
+1. Bump `project(Folio VERSION x.y.z)` in CMakeLists.txt and add the metainfo release entry; merge to `main` with CI green.
+2. Push the tag `vX.Y.Z` (`git tag vX.Y.Z && git push origin vX.Y.Z`). Do not create the release by hand: the workflow does it.
+3. `release.yml` checks the tag against the CMake version, builds the AppImage, runs the smoke test, verifies the sha256
+   and attaches both files to the release of the tag, titled exactly like the tag (`vX.Y.Z`). With no release yet it
+   creates a **draft**; publish it after a look. A draft left by an earlier run is replaced. If a release for the tag
+   already exists (for example one created by hand in the GitHub UI) it is kept as it is and only the assets are added
+   (`--clobber`), so there is never a second release for the same tag.
+4. `ci.yml` builds, tests and smoke-tests the AppImage on every push, without releasing.

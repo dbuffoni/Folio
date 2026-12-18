@@ -57,15 +57,25 @@ jobs:
         with:
           name: folio-appimage
           path: dist
-      - name: Create the draft release
+      - name: Publish the assets on the release of the tag
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Folio ${GITHUB_REF_NAME#v}" \
-            --notes "Folio ${GITHUB_REF_NAME#v} - AppImage for x86_64 Linux. Verify with sha256sum -c. Source: this tag (GPL-3.0-or-later; see docs/LICENSING.md)." \
-            dist/Folio-*.AppImage dist/Folio-*.AppImage.sha256
-          # `gh release view <tag>` cannot see drafts and would return a published release with the same tag,
-          # so check the draft we just created through the releases list instead.
-          drafts="$(gh api "repos/$GH_REPO/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$GITHUB_REF_NAME\" and .draft)] | length")"
-          [ "$drafts" -ge 1 ] || { echo "no draft release for $GITHUB_REF_NAME"; exit 1; }
+          # One release per tag, titled like the tag (v0.2.1, v0.3.0 ...). `gh release view <tag>` cannot see drafts,
+          # so look at the releases list: it shows published releases and drafts alike.
+          tag="$GITHUB_REF_NAME"
+          list() { gh api "repos/$GH_REPO/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$tag\")] | $1"; }
+          # a draft left by an earlier run of this workflow is replaced, never duplicated
+          for id in $(list '.[] | select(.draft) | .id'); do gh api -X DELETE "repos/$GH_REPO/releases/$id"; done
+          if [ "$(list 'length')" -ge 1 ]; then
+              # a release of this tag already exists (e.g. created by hand): keep it as it is and add the assets
+              gh release upload "$tag" dist/Folio-*.AppImage dist/Folio-*.AppImage.sha256 --clobber
+          else
+              gh release create "$tag" --draft --verify-tag --title "$tag" \
+                --notes "Folio ${tag#v} - AppImage for x86_64 Linux. Verify with sha256sum -c. Source: this tag (GPL-3.0-or-later; see docs/LICENSING.md)." \
+                dist/Folio-*.AppImage dist/Folio-*.AppImage.sha256
+          fi
+          [ "$(list 'length')" -eq 1 ] || { echo "expected exactly one release for $tag"; exit 1; }
+          n="$(list '.[0].assets | length')"
+          [ "$n" -ge 2 ] || { echo "release $tag has $n assets, expected the AppImage and its sha256"; exit 1; }
