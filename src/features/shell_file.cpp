@@ -3,6 +3,7 @@
 #include "ui/mainwindow.h"
 #include "ui/settings.h"
 #include <QApplication>
+#include <algorithm>
 #include <QFileInfo>
 #include <QKeySequence>
 
@@ -56,6 +57,32 @@ public:
             undo->setText(u ? QObject::tr("&Undo %1").arg(p->doc()->undoLabel()) : QObject::tr("&Undo"));
             redo->setText(r ? QObject::tr("&Redo %1").arg(p->doc()->redoLabel()) : QObject::tr("&Redo"));
         };
+        // keyboard tab order: move the current tab one step left or right (the strip itself is dragged with the mouse)
+        ActionList* view = w.menu("view");
+        view->addSeparator();
+        for (int dir : {-1, 1}) {
+            auto* a = w.addCommand(dir < 0 ? "tab.moveleft" : "tab.moveright", dir < 0 ? QObject::tr("Move tab &left") : QObject::tr("Move tab &right"),
+                                   dir < 0 ? "arrow-left" : "arrow-right", QKeySequence(Qt::CTRL | Qt::SHIFT | (dir < 0 ? Qt::Key_PageUp : Qt::Key_PageDown)), view);
+            QObject::connect(a, &QAction::triggered, &w, [&w, dir] {
+                const int i = w.currentIndex();
+                if (i < 1) return;
+                const int to = i + dir;
+                if (to < 1 || to > w.pages().size()) return;
+                w.moveTab(i, to);
+            });
+        }
+        // Edit > History: the whole undo list; choosing a row undoes or redoes up to that state
+        auto* hist = w.addCommand("edit.history", QObject::tr("&History…"), "history", {}, edit);
+        QObject::connect(hist, &QAction::triggered, &w, [&w] {
+            auto* p = w.current();
+            if (!p) return;
+            PdfDoc* d = p->doc();
+            const QVariantMap r = w.execDialog("app/AppHistoryDialog", {{"steps", d->history()}, {"position", d->historyPosition()}});
+            if (!r.value("accepted").toBool()) return;
+            const int target = std::clamp(r.value("target").toInt(), 0, int(d->history().size()));
+            while (d->historyPosition() > target && d->canUndo()) d->undo();
+            while (d->historyPosition() < target && d->canRedo()) d->redo();
+        });
         QObject::connect(&w, &MainWindow::currentChanged, &w, refresh);
         QObject::connect(&w, &MainWindow::documentOpened, &w, [&w, refresh](DocumentPage* p) {
             QObject::connect(p->doc(), &PdfDoc::changed, &w, refresh);

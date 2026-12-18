@@ -12,6 +12,7 @@ Item {
 
     Component { id: tutorial; AppTutorialDialog { } }
     Component { id: shortcuts; AppShortcutsDialog { } }
+    Component { id: history; AppHistoryDialog { } }
     Component { id: password; AppPasswordDialog { } }
     Component { id: ocr; AppOcrDialog { } }
     Component { id: hidden; AppHiddenDialog { } }
@@ -49,6 +50,18 @@ Item {
             compare(d.shown[0].text, "Save")
             f.text = "zzz"
             compare(d.shown.length, 0)
+        }
+        // FR-APP-05: the history dialog lists every step and only offers a jump to a different state
+        function test_history_dialog() {
+            var d = createTemporaryObject(history, host, { steps: ["Rotate pages", "Delete pages", "Add text"], position: 2, parent: host })
+            verify(d)
+            compare(d.rows.length, 4)
+            compare(d.rows[0], "Original document")
+            compare(d.target, 2)
+            verify(!d.acceptEnabled)
+            d.target = 0
+            verify(d.acceptEnabled)
+            compare(d.result.target, 0)
         }
         // FR-SEC-01: the password must be repeated
         function test_password_validation() {

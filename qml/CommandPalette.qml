@@ -44,6 +44,12 @@ Popup {
             model: typeof paletteModel !== "undefined" ? paletteModel : shell.commands
             function runCurrent() { var it = list.itemAtIndex(list.currentIndex); if (it && it.visible && it.enabled) it.activate() }
             ScrollBar.vertical: ScrollBar { }
+            Text {
+                objectName: "palette-empty"
+                anchors.centerIn: parent; visible: list.count === 0; width: parent.width - 48; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+                text: qsTr("No command matches “%1”. Try a shorter word, or part of a menu name such as “rotate” or “sign”.").arg(field.text)
+                color: Theme.textMuted; font.pixelSize: Theme.fontSize
+            }
             delegate: Item {
                 id: cmd
                 readonly property bool match: model.text !== "" && (typeof paletteModel !== "undefined" || field.text === "" || model.text.toLowerCase().indexOf(field.text.toLowerCase()) >= 0)
@@ -57,6 +63,8 @@ Popup {
                     anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 16; spacing: 12
                     Icon { name: model.icon; size: 16; color: cmd.enabled ? Theme.textMuted : Theme.textDisabled }
                     Text { text: model.text; Layout.fillWidth: true; elide: Text.ElideRight; color: cmd.enabled ? Theme.text : Theme.textDisabled; font.pixelSize: Theme.fontSize }
+                    Text { visible: field.text === "" && typeof paletteModel !== "undefined" && paletteModel.isRecent(model.action); text: qsTr("Recent")
+                           color: Theme.accent; font.pixelSize: Theme.fontSmall; objectName: "palette-recent-tag" }
                     Text { text: model.shortcut; color: Theme.textMuted; font.pixelSize: Theme.fontSmall }
                 }
                 MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; onClicked: cmd.activate(); onEntered: list.currentIndex = index }

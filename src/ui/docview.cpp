@@ -83,13 +83,47 @@ DocView::~DocView() { m_wantEpoch->store(0); m_pool.clear(); m_pool.waitForDone(
 
 int DocView::pageCount() const { return m_rects.size(); }
 
+QSizeF DocView::displaySize(int page) const {
+    const QSizeF s = m_doc->pageSize(page);
+    return (m_rot == 90 || m_rot == 270) ? QSizeF(s.height(), s.width()) : s;
+}
+QPointF DocView::pageToDisplay(int page, const QPointF& pt) const {
+    if (m_rot == 0 || page < 0 || page >= m_rects.size()) return pt;
+    const QSizeF s = m_doc->pageSize(page);
+    switch (m_rot) { case 90: return {s.height() - pt.y(), pt.x()}; case 180: return {s.width() - pt.x(), s.height() - pt.y()}; default: return {pt.y(), s.width() - pt.x()}; }
+}
+QPointF DocView::displayToPage(int page, const QPointF& d) const {
+    if (m_rot == 0 || page < 0 || page >= m_rects.size()) return d;
+    const QSizeF s = m_doc->pageSize(page);
+    switch (m_rot) { case 90: return {d.y(), s.height() - d.x()}; case 180: return {s.width() - d.x(), s.height() - d.y()}; default: return {s.width() - d.y(), d.x()}; }
+}
+QTransform DocView::unrotatedToDisplayPx(int page) const {
+    const QSizeF s = m_doc->pageSize(page) * m_zoom;
+    switch (m_rot) {
+    case 90: return QTransform(0, 1, -1, 0, s.height(), 0);       // (x,y) -> (H - y, x)
+    case 180: return QTransform(-1, 0, 0, -1, s.width(), s.height());
+    case 270: return QTransform(0, -1, 1, 0, 0, s.width());       // (x,y) -> (y, W - x)
+    default: return QTransform();
+    }
+}
+void DocView::setViewRotation(int deg) {
+    deg = ((deg % 360) + 360) % 360;
+    deg -= deg % 90;
+    if (deg == m_rot) return;
+    m_rot = deg;
+    relayout();
+    resetTiles();
+    emit viewRotationChanged(m_rot);
+    emit viewChanged();
+}
+
 double DocView::effectiveFit(FitMode m) const {
     const int n = m_doc ? m_doc->pageCount() : 0;
     if (n == 0) return 1.0;
     const double vw = width() - 2 * kMargin, vh = height() - 2 * kMargin;
     if (m == FitMode::Actual) return 96.0 / 72.0;
     if (m == FitMode::Page) {
-        QSizeF s = m_doc->pageSize(std::clamp(m_current, 0, n - 1));
+        QSizeF s = displaySize(std::clamp(m_current, 0, n - 1));
         double w = m_layout == Layout::TwoPage ? s.width() * 2 + kGap : s.width();
         return std::clamp(std::min(vw / w, vh / s.height()), kMinZoom, kMaxZoom);
     }
@@ -97,8 +131,8 @@ double DocView::effectiveFit(FitMode m) const {
     int lo = 0, hi = n;
     if (n > 400) { lo = std::max(0, m_current - 20); hi = std::min(n, m_current + 20); }   // sizes of far pages are not needed
     for (int i = lo; i < hi; ++i) {
-        double w = m_doc->pageSize(i).width();
-        if (m_layout == Layout::TwoPage && i + 1 < n) w += m_doc->pageSize(i + 1).width() + kGap / std::max(m_zoom, 0.1);
+        double w = displaySize(i).width();
+        if (m_layout == Layout::TwoPage && i + 1 < n) w += displaySize(i + 1).width() + kGap / std::max(m_zoom, 0.1);
         maxW = std::max(maxW, w);
     }
     return std::clamp(vw / maxW, kMinZoom, kMaxZoom);
@@ -118,8 +152,8 @@ void DocView::relayout() {
     double y = kMargin, maxRight = 0;
     if (m_layout == Layout::TwoPage) {
         for (int i = 0; i < n; i += 2) {
-            QSizeF a = m_doc->pageSize(i) * m_zoom;
-            QSizeF b = i + 1 < n ? m_doc->pageSize(i + 1) * m_zoom : QSizeF();
+            QSizeF a = displaySize(i) * m_zoom;
+            QSizeF b = i + 1 < n ? displaySize(i + 1) * m_zoom : QSizeF();
             double rowW = a.width() + (i + 1 < n ? kGap + b.width() : 0), rowH = std::max(a.height(), b.height());
             double x0 = std::max(kMargin, (vw - rowW) / 2);
             m_rects.push_back(QRectF(QPointF(x0, y), a));
@@ -129,7 +163,7 @@ void DocView::relayout() {
         }
     } else {
         for (int i = 0; i < n; ++i) {
-            QSizeF s = m_doc->pageSize(i) * m_zoom;
+            QSizeF s = displaySize(i) * m_zoom;
             double x0 = std::max(kMargin, (vw - s.width()) / 2);
             if (m_layout == Layout::Single) {
                 double cellH = std::max(vh, s.height() + 2 * kMargin);
@@ -207,12 +241,15 @@ PageHit DocView::hitTest(const QPointF& vp, bool clamp) const {
     if (best < 0) return h;
     if (!clamp && !m_rects[best].contains(c)) return h;
     h.page = best;
-    h.pt = (c - m_rects[best].topLeft()) / m_zoom;
+    h.pt = displayToPage(best, (c - m_rects[best].topLeft()) / m_zoom);
     return h;
 }
 
-QPointF DocView::toViewport(int page, const QPointF& pt) const { return pageRectInViewport(page).topLeft() + pt * m_zoom; }
-QRectF DocView::toViewport(int page, const QRectF& r) const { return QRectF(toViewport(page, r.topLeft()), r.size() * m_zoom); }
+QPointF DocView::toViewport(int page, const QPointF& pt) const { return pageRectInViewport(page).topLeft() + pageToDisplay(page, pt) * m_zoom; }
+QRectF DocView::toViewport(int page, const QRectF& r) const {
+    if (m_rot == 0) return QRectF(toViewport(page, r.topLeft()), r.size() * m_zoom);
+    return QRectF(toViewport(page, r.topLeft()), toViewport(page, r.bottomRight())).normalized();
+}
 
 void DocView::updateCurrentPage() {
     if (m_rects.isEmpty() || m_navigating) return;
@@ -261,7 +298,7 @@ void DocView::goToPage(int page, const QPointF& dest) {
     QRectF r = m_rects[page];
     double y = r.top() - (m_layout == Layout::Single ? 0 : kMargin / 2);
     if (m_layout == Layout::Single) y = r.center().y() - height() / 2.0;
-    if (dest.y() >= 0) y = r.top() + dest.y() * m_zoom - 24;
+    if (dest.y() >= 0) y = r.top() + pageToDisplay(page, dest).y() * m_zoom - 24;
     m_navigating = true;                                   // the scroll below must not pick a different 'current' page (small pages)
     setScrollY(y);
     m_navigating = false;
@@ -270,7 +307,7 @@ void DocView::goToPage(int page, const QPointF& dest) {
 
 void DocView::ensureVisible(int page, const QRectF& rp, int margin) {
     if (page < 0 || page >= m_rects.size()) return;
-    QRectF r = QRectF(m_rects[page].topLeft() + rp.topLeft() * m_zoom, rp.size() * m_zoom);
+    QRectF r = toViewport(page, rp).translated(m_sx, m_sy);
     if (r.top() - margin < m_sy) setScrollY(r.top() - margin);
     else if (r.bottom() + margin > m_sy + height()) setScrollY(r.bottom() + margin - height());
     if (r.left() - margin < m_sx) setScrollX(r.left() - margin);
@@ -343,10 +380,12 @@ void DocView::requestVisibleTiles() {
         const double pw = ps.width() * R, ph = ps.height() * R;
         const double f = S / R, df = f / m_dpr;          // logical px per device px at scale R
         QRectF r = m_rects[p];
-        double y0 = std::max(0.0, (top - r.top()) / df);
-        double y1 = std::min(ph, (bottom - r.top()) / df);
-        double x0 = std::max(0.0, (m_sx - r.left()) / df);
-        double x1 = std::min(pw, (m_sx + width() - r.left()) / df);
+        const QRectF vr = QRectF(m_sx - r.left(), top - r.top(), width(), bottom - top).intersected(QRectF(QPointF(0, 0), r.size()));
+        const QRectF u = vr.isEmpty() ? QRectF() : unrotatedToDisplayPx(p).inverted().mapRect(vr);   // visible part in unrotated pixels
+        double y0 = std::max(0.0, u.top() / df);
+        double y1 = std::min(ph, u.bottom() / df);
+        double x0 = std::max(0.0, u.left() / df);
+        double x1 = std::min(pw, u.right() / df);
         if (!vis) { y0 = 0; y1 = std::min(ph, 2.0 * m_tileSize); x0 = 0; x1 = std::min(pw, 2.0 * m_tileSize); }
         int tx0 = int(x0 / m_tileSize), tx1 = int(std::max(x0, x1 - 1) / m_tileSize), ty0 = int(y0 / m_tileSize), ty1 = int(std::max(y0, y1 - 1) / m_tileSize);
         for (int ty = ty0; ty <= ty1; ++ty) for (int tx = tx0; tx <= tx1; ++tx) requestTile(p, tx, ty, sk, vis ? 10 : 2);
@@ -408,33 +447,37 @@ void DocView::paint(QPainter* p) {
         p->drawRect(prAligned.adjusted(-0.5, -0.5, 0.5, 0.5));
         p->save();
         p->setClipRect(prAligned);
-        auto pv = m_previews.constFind(page);
-        if (pv != m_previews.constEnd()) p->drawPixmap(prAligned, *pv, QRectF(QPointF(0, 0), QSizeF(pv->size())));
+        p->translate(pr.topLeft());
+        p->setTransform(unrotatedToDisplayPx(page), true);      // from here on: unrotated page pixels at the current zoom
         QSizeF ps = m_doc->pageSize(page);
+        auto pv = m_previews.constFind(page);
+        if (pv != m_previews.constEnd()) p->drawPixmap(QRectF(QPointF(0, 0), ps * m_zoom), *pv, QRectF(QPointF(0, 0), QSizeF(pv->size())));
         const int tsz = m_tileSize;
         const double pw = ps.width() * R, ph = ps.height() * R;
         const double df = f / dp;
-        double vx0 = std::max(0.0, (-pr.left()) / df), vy0 = std::max(0.0, (-pr.top()) / df);
-        double vx1 = std::min(pw, (width() - pr.left()) / df), vy1 = std::min(ph, (height() - pr.top()) / df);
+        const QRectF vr = QRectF(0, 0, width(), height()).translated(-pr.left(), -pr.top()).intersected(QRectF(QPointF(0, 0), pr.size()));
+        const QRectF u = vr.isEmpty() ? QRectF() : unrotatedToDisplayPx(page).inverted().mapRect(vr);
+        double vx0 = std::max(0.0, u.left() / df), vy0 = std::max(0.0, u.top() / df);
+        double vx1 = std::min(pw, u.right() / df), vy1 = std::min(ph, u.bottom() / df);
+        if (!vr.isEmpty())
         for (int ty = int(vy0 / tsz); ty <= int(std::max(vy0, vy1 - 1) / tsz); ++ty)
             for (int tx = int(vx0 / tsz); tx <= int(std::max(vx0, vx1 - 1) / tsz); ++tx) {
                 qint64 key = mkKey(page, tx, ty, sk, m_invert);
                 QPixmap* t = m_tiles.object(key);
                 if (!t) continue;
-                QRectF d2(pr.left() + (tx * tsz) * df, pr.top() + (ty * tsz) * df, t->width() * df, t->height() * df);
+                QRectF d2((tx * tsz) * df, (ty * tsz) * df, t->width() * df, t->height() * df);
                 p->drawPixmap(d2, *t, QRectF(QPointF(0, 0), QSizeF(t->size())));
             }
+        p->scale(m_zoom, m_zoom);                               // from here on: page space (points)
         auto hit = m_hits.constFind(page);
         if (hit != m_hits.constEnd()) {
-            p->save(); p->translate(pr.topLeft()); p->scale(m_zoom, m_zoom);
             for (int i = 0; i < hit->size(); ++i) {
                 bool cur = m_curHit.first == page && m_curHit.second == i;
                 p->fillRect((*hit)[i], cur ? QColor(255, 140, 0, 130) : QColor(255, 235, 0, 110));
             }
-            p->restore();
         }
         for (Overlay* o : m_overlays) {
-            p->save(); p->translate(pr.topLeft()); p->scale(m_zoom, m_zoom); p->setRenderHint(QPainter::Antialiasing);
+            p->save(); p->setRenderHint(QPainter::Antialiasing);
             o->paintPage(*p, *this, page);
             p->restore();
         }

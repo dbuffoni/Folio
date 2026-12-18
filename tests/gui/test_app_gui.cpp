@@ -233,6 +233,64 @@ private slots:
         w.closeDocument(p, false);
     }
 
+    // ---------------------------------------------------------------- viewer parity (0.3.2)
+    void reloadWhenFileChangesOnDisk_FR_APP_08() {
+        MainWindow w; w.resize(900, 700); w.show();
+        const QString f = tmp(testpdf::simple(2, 5), "watch.pdf");
+        auto* p = w.openFile(f);
+        QVERIFY(p);
+        QCOMPARE(p->doc()->pageCount(), 2);
+        int asked = 0;
+        answer([&](const QString& n, const QVariantMap&) { if (n == "MessageDialog") ++asked; return QVariantMap{{"button", int(QMessageBox::Ok)}, {"accepted", true}}; });
+        QTest::qWait(1100);                                      // the file stamp must differ from the one recorded at open
+        { QFile out(f); QVERIFY(out.open(QIODevice::WriteOnly)); out.write(testpdf::simple(4, 5)); }
+        QTRY_COMPARE_WITH_TIMEOUT(asked, 1, 6000);
+        QTRY_COMPARE_WITH_TIMEOUT(w.current() ? w.current()->doc()->pageCount() : 0, 4, 6000);
+        // our own save does not ask again
+        w.current()->doc()->deletePages({0});
+        QVERIFY(w.saveDocument(w.current(), false));
+        QTest::qWait(1500);
+        QCOMPARE(asked, 1);
+        w.closeDocument(w.current(), false);
+    }
+    void historyListJumpsToAnyState_FR_APP_05() {
+        MainWindow w; w.resize(900, 700); w.show();
+        auto* p = w.openFile(tmp(testpdf::simple(5, 5), "hist.pdf"));
+        QVERIFY(p);
+        p->doc()->deletePages({0});
+        p->doc()->deletePages({0});
+        p->doc()->deletePages({0});
+        QCOMPARE(p->doc()->pageCount(), 2);
+        QCOMPARE(p->doc()->history().size(), 3);
+        QVariantMap seenProps;
+        answer([&](const QString& n, const QVariantMap& props) { if (n == "app/AppHistoryDialog") seenProps = props; return QVariantMap{{"accepted", true}, {"target", 1}}; });
+        w.action("edit.history")->trigger();
+        QCOMPARE(seenProps.value("position").toInt(), 3);
+        QCOMPARE(seenProps.value("steps").toStringList().size(), 3);
+        QCOMPARE(p->doc()->pageCount(), 4);                      // back to the state after the first step
+        QCOMPARE(p->doc()->historyPosition(), 1);
+        answer([&](const QString&, const QVariantMap&) { return QVariantMap{{"accepted", true}, {"target", 3}}; });
+        w.action("edit.history")->trigger();
+        QCOMPARE(p->doc()->pageCount(), 2);                      // redone to the end
+        w.closeDocument(p, false);
+    }
+    void tabsMoveWithTheKeyboard_card191() {
+        MainWindow w; w.resize(900, 700); w.show();
+        auto* a = w.openFile(tmp(testpdf::simple(1, 1), "ta.pdf"));
+        auto* b = w.openFile(tmp(testpdf::simple(1, 2), "tb.pdf"));
+        auto* c = w.openFile(tmp(testpdf::simple(1, 3), "tc.pdf"));
+        QCOMPARE(w.pages(), (QList<DocumentPage*>{a, b, c}));
+        w.setCurrentIndex(3);                                    // c
+        w.action("tab.moveleft")->trigger();
+        QCOMPARE(w.pages(), (QList<DocumentPage*>{a, c, b}));
+        QCOMPARE(w.current(), c);
+        w.action("tab.moveleft")->trigger(); w.action("tab.moveleft")->trigger();   // the second is a no-op at the left end
+        QCOMPARE(w.pages(), (QList<DocumentPage*>{c, a, b}));
+        w.action("tab.moveright")->trigger();
+        QCOMPARE(w.pages(), (QList<DocumentPage*>{a, c, b}));
+        for (auto* p : QList<DocumentPage*>(w.pages())) w.closeDocument(p, false);
+    }
+
     // ---------------------------------------------------------------- optimise
     void compressDialogAndRun_FR_OPT_01() {
         MainWindow w; w.resize(1000, 700); w.show();

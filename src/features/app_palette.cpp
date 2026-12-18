@@ -51,6 +51,10 @@ public:
         while (recent.size() > 8) recent.removeLast();
         settings::store().setValue("palette/recent", recent);
     }
+    /// Whether the command was used recently (the palette shows a "Recent" tag while the query is empty).
+    Q_INVOKABLE bool isRecent(QObject* action) const {
+        return action && settings::store().value("palette/recent").toStringList().contains(action->objectName());
+    }
     /// Command ids in list order (tests).
     QStringList visibleIds() const {
         QStringList out;

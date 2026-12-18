@@ -14,6 +14,7 @@ set(FOLIO_FEATURES_VIEW
   src/features/view_print.cpp
   src/features/view_links.cpp
   src/features/view_toolbar.cpp
+  src/features/view_rotate.cpp
 )
 set(FOLIO_FEATURES_ORGANISE
   src/features/organise_feature.cpp
@@ -56,6 +57,7 @@ set(FOLIO_FEATURES_APP
   src/features/app_recovery.cpp
   src/features/app_session.cpp
   src/features/app_settings.cpp
+  src/features/app_watch.cpp
   src/features/opt_feature.cpp
   src/features/opt_ocr_ui.cpp
   src/features/sec_feature.cpp

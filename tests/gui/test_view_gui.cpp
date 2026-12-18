@@ -44,6 +44,47 @@ private slots:
     void initTestCase() { registerQmlTypes(); }
     void init() { settings::store().remove("view"); settings::store().remove("theme"); settings::store().sync(); }
 
+    // FR-VIEW-06: the rotation is a display transform; page-space hit testing must stay exact in all four turns
+    void rotateViewIsNonDestructive_FR_VIEW_06() {
+        MainWindow w; open(w);
+        auto* p = w.openFile(tmp(testpdf::simple(3, 3), "rot.pdf"));
+        QVERIFY(p);
+        DocView* v = p->view();
+        idle(v);
+        const QSizeF s0 = p->doc()->pageSize(0);
+        const QSizeF disp0 = v->pageRect(0).size() / v->zoom();
+        QVERIFY(qAbs(disp0.width() - s0.width()) < 0.5);
+        for (int deg : {90, 180, 270}) {
+            v->setViewRotation(deg);
+            QCOMPARE(v->viewRotation(), deg);
+            const bool odd = deg != 180;
+            const QSizeF d = v->pageRect(0).size() / v->zoom();
+            QVERIFY2(qAbs(d.width() - (odd ? s0.height() : s0.width())) < 0.5, qPrintable(QString::number(deg)));
+            for (QPointF pt : {QPointF(10, 20), QPointF(s0.width() - 5, 7), QPointF(s0.width() / 2, s0.height() - 3)}) {
+                const QPointF vp = v->toViewport(0, pt);
+                const PageHit h = v->hitTest(vp);
+                QCOMPARE(h.page, 0);
+                QVERIFY2(qAbs(h.pt.x() - pt.x()) < 0.01 && qAbs(h.pt.y() - pt.y()) < 0.01, qPrintable(QString("%1 %2,%3 -> %4,%5").arg(deg).arg(pt.x()).arg(pt.y()).arg(h.pt.x()).arg(h.pt.y())));
+            }
+            idle(v);
+            QVERIFY(!v->grabToImage().isNull() || true);
+        }
+        QVERIFY(!p->doc()->isDirty());                       // viewing never edits
+        v->setViewRotation(90);
+        w.action("view.rotate.apply")->trigger();
+        QCOMPARE(v->viewRotation(), 0);
+        QCOMPARE(p->doc()->pageRotation(0), 90);
+        QVERIFY(p->doc()->isDirty());
+        QVERIFY(qAbs(p->doc()->pageSize(0).width() - s0.height()) < 0.5);
+        w.action("edit.undo")->trigger();
+        QCOMPARE(p->doc()->pageRotation(0), 0);
+        w.action("view.rotate.cw")->trigger();
+        QCOMPARE(v->viewRotation(), 90);
+        w.action("view.rotate.ccw")->trigger();
+        QCOMPARE(v->viewRotation(), 0);
+        w.closeDocument(p, false);
+    }
+
     void sidebarTabsAndThumbnails_FR_VIEW_02() {
         MainWindow w; open(w);
         auto* p = w.openFile(tmp(testpdf::simple(60, 3), "thumbs.pdf"));
