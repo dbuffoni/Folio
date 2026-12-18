@@ -9,8 +9,8 @@ FDialog {
     title: qsTr("Print")
     acceptText: qsTr("Next…")
     dialogWidth: 420
-    property string scale: "fit"
-    result: ({ scale: root.scale })
+    property string scaling: "fit"
+    result: ({ scale: root.scaling })
 
     Text { Layout.fillWidth: true; text: qsTr("Choose how pages are scaled. You pick the printer, page range and copies in the next step."); wrapMode: Text.Wrap; color: Theme.textMuted; font.pixelSize: Theme.fontSize }
     FField {
@@ -21,8 +21,8 @@ FDialog {
             Layout.fillWidth: true
             textRole: "text"; valueRole: "value"
             model: [{ text: qsTr("Fit to printable area"), value: "fit" }, { text: qsTr("Actual size"), value: "actual" }]
-            Component.onCompleted: currentIndex = root.scale === "actual" ? 1 : 0
-            onActivated: root.scale = currentValue
+            Component.onCompleted: currentIndex = root.scaling === "actual" ? 1 : 0
+            onActivated: root.scaling = currentValue
         }
     }
 }

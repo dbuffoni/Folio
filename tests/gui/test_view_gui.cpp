@@ -712,6 +712,45 @@ private slots:
         QVERIFY2(mouse.p95 < 40.0, qPrintable(QString("mouse p95 %1 ms").arg(mouse.p95)));
         w.closeDocument(p, false);
     }
+
+    // Visual verification: `FOLIO_SHOTS_DIR=/tmp/shots-view build/test_view_gui screens` (every screen, 4 sizes, light + dark)
+    void screens() {
+        if (uishots::shotsDir().isEmpty()) QSKIP("set FOLIO_SHOTS_DIR to write screenshots");
+        MainWindow w; w.show();
+        auto* p = w.openFile(tmp(viewfx::linked(), "shots.pdf"));
+        QVERIFY(p);
+        const QSize sizes[] = {{800, 600}, {1024, 700}, {1360, 860}, {1920, 1080}};
+        auto name = [](const char* n, QSize s, bool dark) { return QString("view-%1-%2x%3-%4").arg(n).arg(s.width()).arg(s.height()).arg(dark ? "dark" : "light"); };
+        auto* fc = p->data<FindController>("view-find");
+        for (bool dark : {false, true}) {
+            ThemeState::instance().setDark(dark);
+            for (const QSize& s : sizes) {
+                p->showSidebarTab("thumbs"); p->setSidebarVisible(true);
+                uishots::save(uishots::shoot(w, s, 700), name("thumbs", s, dark));
+                p->showSidebarTab("outline");
+                uishots::save(uishots::shoot(w, s), name("outline", s, dark));
+                p->view()->forceActiveFocus();
+                w.action("edit.find")->trigger();
+                QTRY_VERIFY(fc->barVisible());
+                fc->setQuery("alpha");
+                QTRY_COMPARE_WITH_TIMEOUT(fc->hitCount(), 5, 8000);
+                QTRY_VERIFY(!fc->searching());
+                p->showSidebarTab("search");
+                uishots::save(uishots::shoot(w, s), name("find", s, dark));
+                fc->setQuery(QString());
+                fc->closeBar();
+                for (const char* dlg : {"file.print", "file.properties"}) {
+                    if (!w.action(dlg)) continue;
+                    QTimer::singleShot(900, &w, [&, dlg, s, dark] {
+                        uishots::save(w.window()->grabWindow(), name(QByteArray(dlg) == "file.print" ? "print" : "properties", s, dark));
+                        QTest::keyClick(w.window(), Qt::Key_Escape);
+                    });
+                    w.action(dlg)->trigger();
+                }
+            }
+        }
+        ThemeState::instance().setDark(false);
+    }
 };
 QTEST_MAIN(TestViewGui)
 #include "test_view_gui.moc"

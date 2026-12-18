@@ -107,7 +107,7 @@ public:
         DocumentPage* p = w.current();
         if (!p) return;
         const QString scale = settings::store().value("print/scale", "fit").toString();
-        const QVariantMap opt = w.execDialog("view/ViewPrintDialog", {{"scale", scale}});
+        const QVariantMap opt = w.execDialog("view/ViewPrintDialog", {{"scaling", scale}});
         if (!opt.value("accepted").toBool()) return;
         const QString chosen = opt.value("scale").toString() == "actual" ? "actual" : "fit";
         settings::store().setValue("print/scale", chosen);

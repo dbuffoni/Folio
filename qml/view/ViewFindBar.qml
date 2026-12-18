@@ -10,6 +10,8 @@ Item {
     property var page
     property var controller
     readonly property bool shown: controller ? controller.barVisible : false
+    // on narrow windows the sidebar panel floats over the left of the canvas (DocumentView): keep the bar clear of it
+    readonly property real leftClear: (page && page.sidebarVisible && Window.width < 1000) ? Math.min(280, width * 0.6) : 0
 
     Rectangle {
         id: bar
@@ -17,7 +19,7 @@ Item {
         visible: root.shown
         anchors.top: parent.top; anchors.topMargin: Theme.s2
         anchors.right: parent.right; anchors.rightMargin: Theme.s5
-        width: Math.min(row.implicitWidth + 2 * Theme.s2, root.width - 2 * Theme.s3)
+        width: Math.min(row.implicitWidth + 2 * Theme.s2, root.width - root.leftClear - 2 * Theme.s3)
         height: 44
         radius: Theme.radius
         color: Theme.surface
