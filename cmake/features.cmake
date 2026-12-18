@@ -45,6 +45,10 @@ set(FOLIO_FEATURES_FILLSIGN
   src/features/profile_ui.cpp
 )
 set(FOLIO_FEATURES_EDIT
+  src/features/edit_feature.cpp
+  src/features/edit_tool.cpp
+  src/features/edit_dialogs.cpp
+  src/features/edit_bookmarks.cpp
 )
 set(FOLIO_FEATURES_APP
 )
@@ -60,4 +64,5 @@ set(FOLIO_GUI_TESTS
   tests/gui/test_sign_ui.cpp
   tests/gui/test_profile_ui.cpp
   tests/gui/test_fillsign_shots.cpp
+  tests/gui/test_edit_gui.cpp
 )

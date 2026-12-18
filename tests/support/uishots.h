@@ -7,6 +7,7 @@
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QSet>
+#include <functional>
 #include <QTest>
 
 namespace uishots {
@@ -38,7 +39,13 @@ inline void save(const QImage& img, const QString& name) {
 namespace uitest {
 /// Item with objectName `name` anywhere under the window's content item (first match), or nullptr.
 inline QQuickItem* find(folio::MainWindow& w, const QString& name) {
-    return w.window()->contentItem()->findChild<QQuickItem*>(name);
+    // walk the visual tree: items created by Repeater/Loader delegates have no QObject parent chain to the window
+    std::function<QQuickItem*(QQuickItem*)> rec = [&](QQuickItem* it) -> QQuickItem* {
+        if (it->objectName() == name) return it;
+        for (QQuickItem* c : it->childItems()) if (QQuickItem* r = rec(c)) return r;
+        return nullptr;
+    };
+    return rec(w.window()->contentItem());
 }
 inline QPoint centerOf(QQuickItem* it) { return it->mapToScene(QPointF(it->width() / 2, it->height() / 2)).toPoint(); }
 /// Click the centre of an item (must be visible and enabled).

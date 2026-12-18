@@ -1,9 +1,10 @@
 #include "features/edit_tool.h"
 #include "core/sec_ops.h"
+#include "ui/actionlist.h"
 #include "ui/mainwindow.h"
 #include "ui/perf.h"
+#include "ui/themestate.h"
 #include <QApplication>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QKeyEvent>
@@ -30,30 +31,35 @@ RunStyle EditStyle::toRunStyle() const {
     return s;
 }
 
-InlineEditor::InlineEditor(QWidget* parent, bool multi) : QPlainTextEdit(parent), m_multi(multi) {
-    setFrameStyle(QFrame::Box);
-    setLineWrapMode(multi ? WidgetWidth : NoWrap);
-    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    setAccessibleName(tr("Inline text editor"));
-    document()->setDocumentMargin(1);
-}
-void InlineEditor::keyPressEvent(QKeyEvent* e) {
-    if (e->key() == Qt::Key_Escape) { emit cancelled(); return; }
-    if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) {
-        if (!m_multi || (e->modifiers() & Qt::ControlModifier)) { emit commitRequested(); return; }
-    }
-    QPlainTextEdit::keyPressEvent(e);
-}
-void InlineEditor::focusOutEvent(QFocusEvent* e) {
-    QPlainTextEdit::focusOutEvent(e);
-    if (e->reason() != Qt::PopupFocusReason && e->reason() != Qt::ActiveWindowFocusReason) emit commitRequested();
-}
+namespace {
+QColor accent() { return ThemeState::instance().dark() ? QColor(0x6b, 0x9b, 0xff) : QColor(0x25, 0x63, 0xeb); }
+QColor tipBg() { return ThemeState::instance().dark() ? QColor(0x27, 0x2a, 0x31) : QColor(0x1b, 0x1f, 0x27); }
+QColor tipFg() { return ThemeState::instance().dark() ? QColor(0xe8, 0xea, 0xee) : QColor(0xff, 0xff, 0xff); }
+QString familyFor(bool serif, bool mono) { return serif ? QStringLiteral("Liberation Serif") : mono ? QStringLiteral("Liberation Mono") : QStringLiteral("Liberation Sans"); }
+} // namespace
 
+// ------------------------------------------------------------------ controller
 EditController::EditController(DocumentPage* p) : QObject(p), m_page(p) {}
+int EditController::kindInt() const { return m_tool ? int(m_tool->kind()) : 0; }
+bool EditController::hasImageSelection() const { return m_tool && m_tool->hasImageSelection(); }
+bool EditController::editing() const { return m_editing; }
+void EditController::setEditor(bool on, const QString& text, bool multi, const QString& family, bool bold, bool italic, QColor col) {
+    m_editing = on; m_editorText = text; m_editorMulti = multi; m_editorFamily = family; m_editorBold = bold; m_editorItalic = italic; m_editorColor = col.isValid() ? col : QColor(Qt::black);
+    emit editorChanged();
+}
+void EditController::commitEditor(const QString& text) { if (m_tool) m_tool->commitEditor(text); }
+void EditController::cancelEditor() { if (m_tool) m_tool->cancelEditor(); }
+void EditController::textEdited(const QString& text) { if (m_tool) m_tool->textEdited(text); }
+void EditController::replaceImage() { if (m_tool) m_tool->replaceSelectedImage(); }
+void EditController::extractImage() { if (m_tool) m_tool->extractSelectedImage(); }
+void EditController::deleteImage() { if (m_tool) m_tool->deleteSelectedImage(); }
 
 // ------------------------------------------------------------------ tool
 EditTool::EditTool(EditController* c) : Overlay(c), m_controller(c), m_view(c->page()->view()) {
+    c->setTool(this);
+    connect(m_view, &DocView::scrolled, this, &EditTool::updateEditorGeometry);
+    connect(m_view, &DocView::zoomChanged, this, &EditTool::updateEditorGeometry);
+    connect(m_view, &DocView::layoutChanged, this, &EditTool::updateEditorGeometry);
     m_planTimer = new QTimer(this);
     m_planTimer->setSingleShot(true);
     m_planTimer->setInterval(100);
@@ -62,7 +68,7 @@ EditTool::EditTool(EditController* c) : Overlay(c), m_controller(c), m_view(c->p
 }
 
 void EditTool::setKind(Kind k) {
-    if (m_editor) cancelEditor();
+    if (m_editing) cancelEditor();
     if (k != Kind::Image) clearImageSelection();
     m_kind = k;
     m_drag = Drag::None;
@@ -74,9 +80,12 @@ void EditTool::setKind(Kind k) {
         if (k == Kind::Text) for (int p : m_view->visiblePages()) ensureRuns(p);
         if (k == Kind::Redact) m_marksGen.clear();
     }
-    m_view->viewport()->update();
+    m_view->update();
     emit kindChanged(k);
+    emit m_controller->kindChanged();
 }
+MainWindow* EditTool::mainWindow() const { return m_controller->page()->window(); }
+void EditTool::focusView() { m_view->forceActiveFocus(); }
 
 void EditTool::ensureRuns(int page) {
     PdfDoc* d = m_controller->doc();
@@ -104,6 +113,11 @@ const QVector<ImageObj>& EditTool::images(int page) {
     }
     return c.imgs;
 }
+int EditTool::imageAt(int page, const QPointF& pt) {
+    const auto& imgs = images(page);
+    for (int i = imgs.size() - 1; i >= 0; --i) if (imgs[i].quad.containsPoint(pt, Qt::OddEvenFill)) return i;
+    return -1;
+}
 int EditTool::runAt(int page, const QPointF& pt) {
     const RunCache* c = runsIfReady(page);
     if (!c) return -1;
@@ -117,21 +131,16 @@ int EditTool::runAt(int page, const QPointF& pt) {
 QString EditTool::describe(const TextRun& r) const {
     return tr("%1, %2 pt").arg(r.fontName.isEmpty() ? tr("unknown font") : r.fontName).arg(r.size, 0, 'f', 1);
 }
-void EditTool::setBadge(const QString& s) {
-    if (m_controller->badge == s) return;
-    m_controller->badge = s;
-    emit m_controller->badgeChanged();
-}
 
 // ------------------------------------------------------------------ painting
 void EditTool::paintPage(QPainter& p, DocView& v, int page) {
     const double sc = v.pageScale();
     p.save();
-    if (m_kind == Kind::Text && !m_editor && page == m_hoverPage && m_hoverRun >= 0) {
+    if (m_kind == Kind::Text && !m_editing && page == m_hoverPage && m_hoverRun >= 0) {
         auto it = m_runs.constFind(page);
         if (it != m_runs.constEnd() && m_hoverRun < it->runs.size()) {
             const TextRun& r = it->runs[m_hoverRun];
-            QColor hc = QApplication::palette().color(QPalette::Highlight);
+            QColor hc = accent();
             p.setPen(QPen(hc, 1.0 / sc));
             p.setBrush(QColor(hc.red(), hc.green(), hc.blue(), 30));
             p.drawRect(r.box.adjusted(-1, -1, 1, 1));
@@ -142,8 +151,8 @@ void EditTool::paintPage(QPainter& p, DocView& v, int page) {
             const QString t = describe(r);
             QRectF tr_ = QFontMetricsF(f).boundingRect(t).adjusted(-3 / sc, -1 / sc, 3 / sc, 1 / sc);
             tr_.moveBottomLeft(r.box.topLeft() - QPointF(0, 1 / sc));
-            p.fillRect(tr_, QApplication::palette().color(QPalette::ToolTipBase));
-            p.setPen(QApplication::palette().color(QPalette::ToolTipText));
+            p.fillRect(tr_, tipBg());
+            p.setPen(tipFg());
             p.drawText(tr_, Qt::AlignCenter, t);
         }
     }
@@ -160,13 +169,13 @@ void EditTool::paintPage(QPainter& p, DocView& v, int page) {
     }
     if ((m_drag == Drag::Rubber) && page == m_dragPage) {
         QRectF r = QRectF(m_dragStart, m_dragCur).normalized();
-        QColor hc = m_kind == Kind::Redact ? QColor(Qt::red) : QApplication::palette().color(QPalette::Highlight);
+        QColor hc = m_kind == Kind::Redact ? QColor(Qt::red) : accent();
         p.setPen(QPen(hc, 1.0 / sc, Qt::DashLine));
         p.setBrush(QColor(hc.red(), hc.green(), hc.blue(), 40));
         p.drawRect(r);
     }
     if (m_kind == Kind::Image) {
-        QColor hc = QApplication::palette().color(QPalette::Highlight);
+        QColor hc = accent();
         if (page == m_hoverPage && m_hoverRun >= 0 && m_imgIdx != m_hoverRun && m_hoverRun < images(page).size()) {
             p.setPen(QPen(hc, 1.0 / sc, Qt::DotLine)); p.setBrush(Qt::NoBrush);
             p.drawPolygon(images(page)[m_hoverRun].quad);
@@ -177,7 +186,7 @@ void EditTool::paintPage(QPainter& p, DocView& v, int page) {
             p.setPen(QPen(hc, 1.5 / sc)); p.setBrush(Qt::NoBrush);
             p.drawPolygon(q);
             const double hs = 4 / sc;
-            p.setBrush(QApplication::palette().color(QPalette::Base));
+            p.setBrush(ThemeState::instance().dark() ? QColor(0x1f, 0x21, 0x26) : QColor(Qt::white));
             for (int i = 0; i < 4; ++i) p.drawRect(QRectF(q[i] - QPointF(hs, hs), QSizeF(2 * hs, 2 * hs)));
             QPointF top = (q[2] + q[3]) / 2, c = (q[0] + q[2]) / 2;
             QPointF dir = top - c; double len = std::hypot(dir.x(), dir.y());
@@ -230,7 +239,7 @@ bool EditTool::mouseMove(DocView& v, const PageHit& h, QMouseEvent* e) {
         if (c.page == m_dragPage) { m_dragCur = c.pt; v.updatePage(m_dragPage); }
         return true;
     }
-    if (m_kind == Kind::Text && h.valid() && !m_editor) {
+    if (m_kind == Kind::Text && h.valid() && !m_editing) {
         int r = runAt(h.page, h.pt);
         if (r != m_hoverRun || h.page != m_hoverPage) {
             int old = m_hoverPage;
@@ -240,9 +249,7 @@ bool EditTool::mouseMove(DocView& v, const PageHit& h, QMouseEvent* e) {
             if (r >= 0) setBadge(describe(m_runs[h.page].runs[r]));
         }
     } else if (m_kind == Kind::Image && h.valid()) {
-        int hit = -1;
-        const auto& imgs = images(h.page);
-        for (int i = imgs.size() - 1; i >= 0; --i) if (imgs[i].quad.containsPoint(h.pt, Qt::OddEvenFill)) { hit = i; break; }
+        const int hit = imageAt(h.page, h.pt);
         if (hit != m_hoverRun || h.page != m_hoverPage) { m_hoverRun = hit; m_hoverPage = h.page; v.updatePage(h.page); }
     }
     return false;
@@ -251,7 +258,7 @@ bool EditTool::mouseMove(DocView& v, const PageHit& h, QMouseEvent* e) {
 bool EditTool::mousePress(DocView& v, const PageHit& h, QMouseEvent* e) {
     perf::LatencyMeter::instance().begin("mouse");
     if (e->button() != Qt::LeftButton) return false;
-    if (m_editor) { commitEditor(); }
+    if (m_editing) emit m_controller->commitRequested();
     if (!h.valid()) return false;
     PdfDoc* d = m_controller->doc();
     switch (m_kind) {
@@ -260,7 +267,7 @@ bool EditTool::mousePress(DocView& v, const PageHit& h, QMouseEvent* e) {
         int r = runAt(h.page, h.pt);
         if (r >= 0) { startTextEdit(h.page, r); return true; }
         if (m_runs[h.page].scanned)
-            if (auto* w = qobject_cast<MainWindow*>(v.window())) w->toast(tr("This page is a scan: it has no editable text. Use OCR to make it searchable, or add text with the Add text tool."));
+            if (auto* w = mainWindow()) w->toast(tr("This page is a scan: it has no editable text. Use OCR to make it searchable, or add text with the Add text tool."));
         return true;
     }
     case Kind::AddText: startAddText(h.page, h.pt); return true;
@@ -272,13 +279,13 @@ bool EditTool::mousePress(DocView& v, const PageHit& h, QMouseEvent* e) {
             int hd = handleAt(imgs[m_imgIdx], h.pt, v.pageScale());
             if (hd >= 0) { m_drag = hd == 4 ? Drag::Rotate : Drag::Resize; m_handle = hd; m_dragPage = h.page; m_dragStart = m_dragCur = h.pt; return true; }
         }
-        int hit = -1;
-        for (int i = imgs.size() - 1; i >= 0; --i) if (imgs[i].quad.containsPoint(h.pt, Qt::OddEvenFill)) { hit = i; break; }
-        if (hit < 0) { clearImageSelection(); v.viewport()->update(); return true; }
+        const int hit = imageAt(h.page, h.pt);
+        if (hit < 0) { clearImageSelection(); v.update(); return true; }
         m_imgPage = h.page; m_imgIdx = hit;
         m_drag = Drag::Move; m_dragPage = h.page; m_dragStart = m_dragCur = h.pt;
         emit imageSelectionChanged();
-        v.viewport()->setFocus();
+        emit m_controller->imageSelectionChanged();
+        focusView();
         v.updatePage(h.page);
         return true;
     }
@@ -298,7 +305,7 @@ bool EditTool::mouseRelease(DocView& v, const PageHit&, QMouseEvent* e) {
     const QTransform delta = dragDelta(cur);
     m_drag = Drag::None;
     PdfDoc* d = m_controller->doc();
-    auto* w = qobject_cast<MainWindow*>(v.window());
+    auto* w = mainWindow();
     try {
         if (dr == Drag::Rubber) {
             QRectF r = QRectF(m_dragStart, cur).normalized();
@@ -334,7 +341,7 @@ bool EditTool::mouseRelease(DocView& v, const PageHit&, QMouseEvent* e) {
 bool EditTool::keyPress(DocView& v, QKeyEvent* e) {
     if (m_kind == Kind::Image && m_imgIdx >= 0) {
         if (e->key() == Qt::Key_Delete || e->key() == Qt::Key_Backspace) { deleteSelectedImage(); return true; }
-        if (e->key() == Qt::Key_Escape) { clearImageSelection(); v.viewport()->update(); return true; }
+        if (e->key() == Qt::Key_Escape) { clearImageSelection(); v.update(); return true; }
         double step = (e->modifiers() & Qt::ShiftModifier) ? 10 : 1;
         QPointF dv;
         switch (e->key()) { case Qt::Key_Left: dv = {-step, 0}; break; case Qt::Key_Right: dv = {step, 0}; break;
@@ -346,7 +353,7 @@ bool EditTool::keyPress(DocView& v, QKeyEvent* e) {
             return true;
         }
     }
-    if (e->key() == Qt::Key_Escape && m_drag != Drag::None) { m_drag = Drag::None; v.viewport()->update(); return true; }
+    if (e->key() == Qt::Key_Escape && m_drag != Drag::None) { m_drag = Drag::None; v.update(); return true; }
     return false;
 }
 
@@ -362,82 +369,68 @@ QCursor EditTool::cursorAt(DocView&, const PageHit& h) {
 }
 
 // ------------------------------------------------------------------ inline editor
+void EditTool::updateEditorGeometry() {
+    if (!m_editing) return;
+    const double sc = m_view->pageScale();
+    if (m_editIsNew) {
+        const EditStyle& st = m_controller->style;
+        const double size = st.size > 0 ? st.size : 12;
+        const QPointF vp = m_view->toViewport(m_editPage, m_addPoint);
+        m_controller->setEditorGeometry(QRectF(vp - QPointF(2, 2), QSizeF(qMax(160.0, 200 * sc), size * sc * 3)), qMax(6.0, std::floor(size * sc)));
+    } else {
+        QRectF vr = m_view->toViewport(m_editPage, m_editRun.box).adjusted(-3, -3, 3, 3);
+        vr.setWidth(qMax(vr.width() + 60, 120.0));
+        m_controller->setEditorGeometry(vr, qMax(6.0, std::floor(m_editRun.size * sc)));
+    }
+}
 void EditTool::startTextEdit(int page, int runIndex) {
     const TextRun run = m_runs[page].runs[runIndex];
     if (!run.horizontal) {
-        if (auto* w = qobject_cast<MainWindow*>(m_view->window())) w->toast(tr("Vertical text cannot be edited here."));
+        if (auto* w = mainWindow()) w->toast(tr("Vertical text cannot be edited here."));
         return;
     }
-    m_editPage = page; m_editRun = run; m_editIsNew = false;
-    const double sc = m_view->pageScale();
-    m_editor = new InlineEditor(m_view->viewport(), false);
-    QFont f = QApplication::font();
-    f.setFamily(run.serif ? "Liberation Serif" : run.mono ? "Liberation Mono" : "Liberation Sans");
-    f.setBold(run.bold); f.setItalic(run.italic);
-    f.setPixelSize(qMax(6, int(run.size * sc)));
-    m_editor->setFont(f);
-    QRectF vr = m_view->toViewport(page, run.box).adjusted(-3, -3, 3, 3);
-    vr.setWidth(qMax(vr.width() + 60, 120.0));
-    m_editor->setGeometry(vr.toAlignedRect());
-    m_editor->setPlainText(run.text);
-    m_editor->moveCursor(QTextCursor::End);
-    connect(m_editor, &InlineEditor::commitRequested, this, &EditTool::commitEditor);
-    connect(m_editor, &InlineEditor::cancelled, this, &EditTool::cancelEditor);
-    connect(m_editor, &QPlainTextEdit::textChanged, m_planTimer, qOverload<>(&QTimer::start));
-    m_editor->show();
-    m_editor->setFocus();
+    m_editPage = page; m_editRun = run; m_editIsNew = false; m_editing = true; m_editText = run.text;
+    updateEditorGeometry();
+    m_controller->setEditor(true, run.text, false, familyFor(run.serif, run.mono), run.bold, run.italic, QColor::fromRgba(run.color));
     setBadge(describe(run));
     m_view->updatePage(page);
 }
 void EditTool::startAddText(int page, const QPointF& pt) {
-    m_editPage = page; m_editIsNew = true; m_addPoint = pt;
+    m_editPage = page; m_editIsNew = true; m_addPoint = pt; m_editing = true; m_editText.clear();
     const EditStyle& st = m_controller->style;
-    double size = st.size > 0 ? st.size : 12;
-    const double sc = m_view->pageScale();
-    m_editor = new InlineEditor(m_view->viewport(), true);
-    QFont f = QApplication::font();
-    f.setFamily(st.fontMode == 2 ? "Liberation Serif" : st.fontMode == 3 ? "Liberation Mono" : "Liberation Sans");
-    f.setBold(st.bold); f.setItalic(st.italic);
-    f.setPixelSize(qMax(6, int(size * sc)));
-    m_editor->setFont(f);
-    QPointF vp = m_view->toViewport(page, pt);
-    m_editor->setGeometry(QRect(vp.toPoint() - QPoint(2, 2), QSize(qMax(160, int(200 * sc)), int(size * sc * 3))));
-    connect(m_editor, &InlineEditor::commitRequested, this, &EditTool::commitEditor);
-    connect(m_editor, &InlineEditor::cancelled, this, &EditTool::cancelEditor);
-    m_editor->show();
-    m_editor->setFocus();
+    updateEditorGeometry();
+    m_controller->setEditor(true, QString(), true, familyFor(st.fontMode == 2, st.fontMode == 3), st.bold, st.italic, st.color.isValid() ? st.color : QColor());
+}
+void EditTool::textEdited(const QString& text) {
+    m_editText = text;
+    if (m_editing && !m_editIsNew) m_planTimer->start();
 }
 void EditTool::updatePlan() {
-    if (!m_editor || m_editIsNew) return;
+    if (!m_editing || m_editIsNew) return;
     try {
-        m_plan = planRun(*m_controller->doc(), m_editRun, m_editor->toPlainText(), m_controller->style.toRunStyle());
+        m_plan = planRun(*m_controller->doc(), m_editRun, m_editText, m_controller->style.toRunStyle());
         QString b = describe(m_editRun) + QStringLiteral(" · ") + (m_plan.reused ? tr("original font reused") : tr("font substituted by %1").arg(m_plan.fontName));
         if (m_plan.overflow) b += QStringLiteral(" · ") + tr("text is longer than the space available");
-        setBadge(b);
-        QPalette pal = m_editor->palette();
-        pal.setColor(QPalette::Base, m_plan.overflow ? QColor(255, 240, 200) : QApplication::palette().color(QPalette::Base));
-        pal.setColor(QPalette::Text, m_plan.overflow ? QColor(Qt::black) : QApplication::palette().color(QPalette::Text));
-        m_editor->setPalette(pal);
-        m_editor->setToolTip(m_plan.overflow ? tr("The new text is wider than the space available and may overlap other content.") : QString());
+        setBadge(b, m_plan.overflow);
     } catch (...) {}
 }
 void EditTool::cancelEditor() {
-    if (!m_editor) return;
-    InlineEditor* e = m_editor; m_editor = nullptr;
-    e->disconnect(this);
-    e->deleteLater();
-    m_view->viewport()->setFocus();
+    if (!m_editing) return;
+    m_editing = false;
+    m_planTimer->stop();
+    m_controller->setEditor(false);
+    setBadge(QString());
+    focusView();
     m_view->updatePage(m_editPage);
 }
-void EditTool::commitEditor() {
-    if (!m_editor || m_committing) return;
+void EditTool::commitEditor(const QString& text) {
+    if (!m_editing || m_committing) return;
     m_committing = true;
-    InlineEditor* e = m_editor; m_editor = nullptr;
-    e->disconnect(this);
-    const QString text = e->toPlainText();
-    e->deleteLater();
+    m_editing = false;
+    m_planTimer->stop();
+    m_controller->setEditor(false);
     PdfDoc* d = m_controller->doc();
-    auto* w = qobject_cast<MainWindow*>(m_view->window());
+    auto* w = mainWindow();
     const EditStyle& st = m_controller->style;
     try {
         if (m_editIsNew) {
@@ -463,7 +456,7 @@ void EditTool::commitEditor() {
     }
     m_committing = false;
     m_runs.remove(m_editPage);
-    m_view->viewport()->setFocus();
+    focusView();
     m_view->updatePage(m_editPage);
 }
 
@@ -472,12 +465,13 @@ void EditTool::clearImageSelection() {
     if (m_imgIdx < 0) return;
     m_imgIdx = -1; m_imgPage = -1;
     emit imageSelectionChanged();
+    emit m_controller->imageSelectionChanged();
 }
 void EditTool::deleteSelectedImage() {
     if (m_imgIdx < 0) return;
     PdfDoc* d = m_controller->doc(); int pg = m_imgPage, idx = m_imgIdx;
     try { d->edit(tr("Delete image"), [&] { deleteImage(*d, pg, idx); }, {pg}); }
-    catch (const std::exception& ex) { if (auto* w = qobject_cast<MainWindow*>(m_view->window())) w->error(tr("The image could not be deleted."), QString::fromUtf8(ex.what())); }
+    catch (const std::exception& ex) { if (auto* w = mainWindow()) w->error(tr("The image could not be deleted."), QString::fromUtf8(ex.what())); }
     m_imgs.remove(pg);
     clearImageSelection();
     m_view->updatePage(pg);
@@ -485,25 +479,25 @@ void EditTool::deleteSelectedImage() {
 static QString imageFilter() { return QObject::tr("Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff)"); }
 void EditTool::replaceSelectedImage() {
     if (m_imgIdx < 0) return;
-    QString f = QFileDialog::getOpenFileName(m_view, tr("Replace image"), {}, imageFilter());
+    QString f = mainWindow() ? mainWindow()->openFileName(tr("Replace image"), imageFilter()) : QString();
     if (f.isEmpty()) return;
     PdfDoc* d = m_controller->doc(); int pg = m_imgPage, idx = m_imgIdx;
     try { d->edit(tr("Replace image"), [&] { replaceImage(*d, pg, idx, f); }, {pg}); }
-    catch (const std::exception& ex) { if (auto* w = qobject_cast<MainWindow*>(m_view->window())) w->error(tr("The image could not be replaced."), QString::fromUtf8(ex.what())); }
+    catch (const std::exception& ex) { if (auto* w = mainWindow()) w->error(tr("The image could not be replaced."), QString::fromUtf8(ex.what())); }
     m_imgs.remove(pg);
     m_view->updatePage(pg);
 }
 void EditTool::extractSelectedImage() {
     if (m_imgIdx < 0) return;
-    QString f = QFileDialog::getSaveFileName(m_view, tr("Extract image"), QStringLiteral("image.png"), tr("PNG image (*.png);;JPEG image (*.jpg)"));
+    QString f = mainWindow() ? mainWindow()->saveFileName(tr("Extract image"), QStringLiteral("image.png"), tr("PNG image (*.png);;JPEG image (*.jpg)")) : QString();
     if (f.isEmpty()) return;
     QString err;
-    auto* w = qobject_cast<MainWindow*>(m_view->window());
+    auto* w = mainWindow();
     if (!extractImage(*m_controller->doc(), m_imgPage, m_imgIdx, f, &err)) { if (w) w->error(tr("The image could not be extracted."), err); }
     else if (w) w->toast(tr("Image saved to %1").arg(QFileInfo(f).fileName()));
 }
 void EditTool::insertImage() {
-    QString f = QFileDialog::getOpenFileName(m_view, tr("Insert image"), {}, imageFilter());
+    QString f = mainWindow() ? mainWindow()->openFileName(tr("Insert image"), imageFilter()) : QString();
     if (f.isEmpty()) return;
     QFile file(f);
     if (!file.open(QIODevice::ReadOnly)) return;
@@ -519,13 +513,33 @@ void EditTool::insertImage() {
     if (ht > ps.height() * 0.6) { ht = ps.height() * 0.6; wd = ht * px.width() / px.height(); }
     QRectF r((ps.width() - wd) / 2, (ps.height() - ht) / 2, wd, ht);
     try { d->edit(tr("Insert image"), [&] { placeImage(*d, pg, data, r); }, {pg}); }
-    catch (const std::exception& ex) { if (auto* w = qobject_cast<MainWindow*>(m_view->window())) w->error(tr("The image could not be inserted."), QString::fromUtf8(ex.what())); return; }
+    catch (const std::exception& ex) { if (auto* w = mainWindow()) w->error(tr("The image could not be inserted."), QString::fromUtf8(ex.what())); return; }
     m_imgs.remove(pg);
     if (m_kind == Kind::Image) {
         const auto& imgs = images(pg);
-        if (!imgs.isEmpty()) { m_imgPage = pg; m_imgIdx = imgs.size() - 1; emit imageSelectionChanged(); }
+        if (!imgs.isEmpty()) { m_imgPage = pg; m_imgIdx = imgs.size() - 1; emit imageSelectionChanged(); emit m_controller->imageSelectionChanged(); }
     }
     m_view->updatePage(pg);
 }
 
+bool EditTool::contextMenu(DocView& v, const PageHit& h, const QPointF& pos) {
+    if (m_kind != Kind::Image || !h.valid()) return false;
+    const int hit = imageAt(h.page, h.pt);
+    if (hit < 0) return false;
+    if (hit != m_imgIdx || h.page != m_imgPage) {
+        m_imgPage = h.page; m_imgIdx = hit;
+        emit imageSelectionChanged();
+        emit m_controller->imageSelectionChanged();
+        v.updatePage(h.page);
+    }
+    auto* menu = new ActionList(tr("Image"));
+    menu->addAction(tr("Replace image…"), QStringLiteral("image-up"), [this] { replaceSelectedImage(); });
+    menu->addAction(tr("Extract image…"), QStringLiteral("image-down"), [this] { extractSelectedImage(); });
+    menu->addSeparator();
+    menu->addAction(tr("Delete image"), QStringLiteral("trash-2"), [this] { deleteSelectedImage(); });
+    v.showContextMenu(menu, pos);
+    return true;
+}
+
 } // namespace folio::edit
+

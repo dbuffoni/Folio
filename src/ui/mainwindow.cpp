@@ -39,6 +39,7 @@ MainWindow::MainWindow(QObject* parent) : QObject(parent) {
 
     m_engine.addImportPath(QStringLiteral("qrc:/qt/qml"));            // so `import Folio.Ui` works from feature subfolders (qml/<area>/)
     m_engine.addImageProvider(QStringLiteral("icon"), new IconProvider);
+    m_engine.addImportPath(QStringLiteral("qrc:/qt/qml"));            // so `import Folio.Ui` works from feature subfolders (qml/<area>/)
     m_engine.rootContext()->setContextProperty(QStringLiteral("shell"), this);
     connect(&ThemeState::instance(), &ThemeState::darkChanged, this, [this] { emit windowTitleChanged(); });
     for (Feature* f : FeatureRegistry::all()) f->install(*this);

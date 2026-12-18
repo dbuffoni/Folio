@@ -492,6 +492,7 @@ void DocView::mousePressEvent(QMouseEvent* e) {
 }
 void DocView::mouseMoveEvent(QMouseEvent* e) { dispatch(e, 1); }
 void DocView::hoverMoveEvent(QHoverEvent* he) {
+    perf::LatencyMeter::instance().begin("mouse");
     QMouseEvent e(QEvent::MouseMove, he->position(), he->position(), Qt::NoButton, Qt::NoButton, he->modifiers());
     if (!dispatch(&e, 1)) {
         PageHit h = hitTest(he->position());
