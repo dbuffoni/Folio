@@ -56,7 +56,7 @@ QAction* ActionList::addAction(const QString& text, QObject* ctx, std::function<
 }
 
 void ActionList::addSeparator() {
-    if (!m_items.isEmpty() && m_items.last().kind == Kind::Separator) return;
+    if (m_items.isEmpty() || m_items.last().kind == Kind::Separator) return;
     beginInsertRows({}, m_items.size(), m_items.size());
     m_items.append({Kind::Separator, nullptr, nullptr, {}, {}, nullptr});
     endInsertRows();

@@ -10,7 +10,8 @@ Item {
     readonly property var canvasInfo: page ? page.modeCanvas : null
     readonly property bool hasModeCanvas: canvasInfo && canvasInfo.url !== undefined
     readonly property bool narrow: width < 1000
-    property bool sidebarOverlay: false
+    property bool overlayOpen: false
+    onNarrowChanged: overlayOpen = false
 
     RowLayout {
         anchors.fill: parent
@@ -22,6 +23,9 @@ Item {
             Layout.fillHeight: true
             visible: root.page.sidebarTabs.length > 0
             panelOpen: root.page.sidebarVisible && !root.narrow
+            narrow: root.narrow
+            overlayOpen: root.overlayOpen
+            onOverlayToggled: root.overlayOpen = !root.overlayOpen
         }
 
         Item {
@@ -61,7 +65,7 @@ Item {
             }
             // narrow windows: the sidebar panel floats over the canvas instead of squeezing it
             Rectangle {
-                visible: root.narrow && root.page.sidebarVisible && root.page.sidebarTabs.length > 0
+                visible: root.narrow && root.overlayOpen && root.page.sidebarTabs.length > 0
                 anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                 width: Math.min(280, parent.width * 0.6)
                 color: Theme.surface

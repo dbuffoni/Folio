@@ -1,6 +1,8 @@
 # Folio architecture (Qt6 / MuPDF)
 
-Folio is a native Linux desktop application: **C++20, Qt 6 Widgets, MuPDF**, SQLite (QtSql) for signatures/profiles.
+Folio is a native Linux desktop application: **C++20, Qt 6 Quick (QML UI), MuPDF**, SQLite (QtSql) for signatures/profiles.
+
+> **UI layer (0.3.0):** the UI is Qt Quick/QML (`qml/`, module `Folio.Ui`), driven by C++ models (`ActionList`, `DocumentPage`, `DocView` = painted item). The older sections below that mention `QWidget`, `QMenu` or `QSS` describe the Widgets UI kept on `backup/qt-widgets-0.2.1`; see [QML-UI.md](QML-UI.md) for the current porting guide and registration APIs.
 The web/Tauri implementation (0.1.x) is preserved on branch `backup/web-0.1.12`; its TypeScript services are the
 reference for *behaviour* (`git show backup/web-0.1.12:packages/services/src/<file>.ts`), SPEC.md for *requirements*.
 

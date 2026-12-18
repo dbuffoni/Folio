@@ -7,6 +7,9 @@ Rectangle {
     id: root
     required property var page
     property bool panelOpen: true
+    property bool narrow: false
+    property bool overlayOpen: false
+    signal overlayToggled()
     color: Theme.surface
     implicitWidth: rail.width + (panelOpen ? panel.width + 1 : 0) + 1
     Behavior on implicitWidth { enabled: false }
@@ -23,9 +26,11 @@ Rectangle {
                     iconName: modelData.icon; text: modelData.title; showText: false; tip: modelData.title
                     implicitWidth: 36; implicitHeight: 36
                     checkable: true
-                    checked: root.page.sidebarTab === modelData.id && root.page.sidebarVisible
+                    checked: root.page.sidebarTab === modelData.id && (root.narrow ? root.overlayOpen : root.page.sidebarVisible)
                     onClicked: {
-                        if (root.page.sidebarTab === modelData.id && root.page.sidebarVisible) root.page.sidebarVisible = false
+                        if (root.narrow) {
+                            if (root.page.sidebarTab === modelData.id) root.overlayToggled(); else { root.page.showSidebarTab(modelData.id); if (!root.overlayOpen) root.overlayToggled() }
+                        } else if (root.page.sidebarTab === modelData.id && root.page.sidebarVisible) root.page.sidebarVisible = false
                         else { root.page.showSidebarTab(modelData.id) }
                     }
                 }

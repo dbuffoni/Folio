@@ -48,7 +48,9 @@ Rectangle {
                 id: tilesFlow
                 Layout.fillWidth: true
                 spacing: Theme.s3
-                readonly property int cols: Math.max(2, Math.min(5, Math.floor((width + spacing) / 176)))
+                readonly property int maxCols: Math.max(2, Math.min(5, Math.floor((width + spacing) / 176)))
+                readonly property int n: Math.max(1, shell.tiles.length)
+                readonly property int cols: Math.min(maxCols, Math.ceil(n / Math.ceil(n / maxCols)))
                 readonly property real tileW: (width - (cols - 1) * spacing) / cols
                 Repeater {
                     model: shell.tiles
@@ -57,7 +59,7 @@ Rectangle {
                         objectName: "tile-" + modelData.id
                         width: tilesFlow.tileW; height: 84
                         hoverEnabled: true
-                        text: modelData.title
+                        text: modelData.title.replace(/&&/g, "&").replace(/&/g, "")
                         Accessible.name: text
                         onClicked: shell.runTile(modelData.id)
                         background: Rectangle {
@@ -71,7 +73,7 @@ Rectangle {
                             spacing: Theme.s2
                             Rectangle { width: 30; height: 30; radius: 8; color: Theme.accentSoft
                                 Icon { anchors.centerIn: parent; name: modelData.icon; color: Theme.accent; size: 17 } }
-                            Text { text: modelData.title; color: Theme.text; font.pixelSize: Theme.fontSize; font.weight: Font.Medium; elide: Text.ElideRight; width: parent.width }
+                            Text { text: modelData.title.replace(/&&/g, "\u0001").replace(/&/g, "").replace(/\u0001/g, "&"); color: Theme.text; font.pixelSize: Theme.fontSize; font.weight: Font.Medium; elide: Text.ElideRight; width: parent.width }
                         }
                     }
                 }
@@ -98,7 +100,7 @@ Rectangle {
             }
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: Math.max(120, list.contentHeight)
+                implicitHeight: list.count > 0 ? list.contentHeight : 120
                 radius: Theme.radius + 2
                 color: Theme.surface; border.width: 1; border.color: Theme.border
                 clip: true
