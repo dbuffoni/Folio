@@ -99,7 +99,7 @@ public:
         edit->addSeparator();
         cmd("cut", QObject::tr("Cu&t annotation"), "scissors", QKeySequence::Cut, edit, [](AnnotController* c) { c->cutSelected(); });
         cmd("paste", QObject::tr("&Paste annotation"), "copy-plus", QKeySequence::Paste, edit, [](AnnotController* c) { c->paste(); });
-        cmd("duplicate", QObject::tr("D&uplicate annotation"), "copy", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_D), edit, [](AnnotController* c) { c->duplicateSelected(); });
+        cmd("duplicate", QObject::tr("D&uplicate annotation"), "copy", QKeySequence(Qt::CTRL | Qt::ALT | Qt::SHIFT | Qt::Key_D), edit, [](AnnotController* c) { c->duplicateSelected(); });
         cmd("delete", QObject::tr("&Delete annotation"), "trash-2", QKeySequence(), edit, [](AnnotController* c) { c->deleteSelected(); }, true);
         cmd("front", QObject::tr("Bring to &front"), "bring-to-front", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketRight), edit, [](AnnotController* c) { c->reorderSelected(ZOrder::ToFront); });
         cmd("forward", QObject::tr("Bring &forward"), "chevrons-up", QKeySequence(Qt::CTRL | Qt::Key_BracketRight), edit, [](AnnotController* c) { c->reorderSelected(ZOrder::Forward); });

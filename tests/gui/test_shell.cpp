@@ -1,7 +1,7 @@
 #include "testpdf.h"
 #include "ui/mainwindow.h"
 #include "ui/perf.h"
-#include <QScrollBar>
+#include <QQuickWindow>
 #include <QtTest>
 using namespace folio;
 
@@ -11,14 +11,14 @@ class TestShell : public QObject {
 private slots:
     void opensAndRenders() {
         MainWindow w; w.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(QTest::qWaitForWindowExposed(w.window()));
         QString path = testpdf::writeTemp(testpdf::simple(5), "a.pdf");
         auto* p = w.openFile(path);
         QVERIFY(p);
         QCOMPARE(w.current(), p);
         spin(400);
         QTRY_VERIFY_WITH_TIMEOUT(p->view()->pendingTiles() == 0, 5000);
-        QImage shot = w.grab().toImage();
+        QImage shot = w.window()->grabWindow();
         QVERIFY(shot.width() > 600);
         shot.save(QDir::tempPath() + "/folio-shell.png");
         // Home tab + one doc tab
@@ -46,15 +46,14 @@ private slots:
     void scrollLatency() {
         perf::LatencyMeter::instance().reset();
         MainWindow w; w.resize(1200, 900); w.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(QTest::qWaitForWindowExposed(w.window()));
         auto* p = w.openFile(testpdf::writeTemp(testpdf::simple(300, 30), "c.pdf"));
         QVERIFY(p);
         DocView* v = p->view();
         QTRY_VERIFY_WITH_TIMEOUT(v->pendingTiles() == 0, 8000);
         perf::LatencyMeter::instance().reset();
-        auto* sb = v->verticalScrollBar();
         for (int i = 0; i < 120; ++i) {
-            sb->setValue(sb->value() + 150);
+            v->setScrollY(v->scrollY() + 150);
             QCoreApplication::processEvents();
             QTest::qWait(8);
         }
@@ -71,7 +70,7 @@ private slots:
         QVERIFY(p);
         p->doc()->deletePages({0});
         QVERIFY(p->doc()->isDirty());
-        QVERIFY(p->title().contains(QChar(0x25CF)));
+        QVERIFY(p->dirty());
         QCOMPARE(p->view()->pageCount(), 3);
         w.action("edit.undo")->trigger();
         QCOMPARE(p->view()->pageCount(), 4);

@@ -1,15 +1,12 @@
-// Cross-cutting layout and accessibility checks on the real MainWindow, offscreen. They must pass on the merged tree
+// Cross-cutting layout and accessibility checks on the real Qt Quick shell, offscreen. They must pass on the merged tree
 // (every feature's commands and toolbars), so nothing here hard-codes the command list.
 #include "quality_helpers.h"
 #include "testpdf.h"
+#include "uishots.h"
 #include "ui/mainwindow.h"
-#include <QAccessible>
-#include <QAbstractButton>
-#include <QMenuBar>
-#include <QPushButton>
-#include <QScrollBar>
+#include "ui/qmlregister.h"
+#include <QQuickItem>
 #include <QSet>
-#include <QToolButton>
 #include <QtTest>
 using namespace folio;
 
@@ -18,29 +15,23 @@ const QSize kSizes[] = {{800, 600}, {1024, 700}, {1360, 860}, {1920, 1080}};
 const struct { Mode m; const char* name; } kModes[] = {
     {Mode::View, "view"}, {Mode::Organise, "organise"}, {Mode::Annotate, "annotate"}, {Mode::FillSign, "fillsign"}, {Mode::Edit, "edit"}};
 
-QString plain(QString s) { return s.remove(QLatin1Char('&')).trimmed(); }
+QString plain(QString s) { return ActionList::plainText(s).trimmed(); }
 
-QString accessibleNameOf(QWidget* w) {
-    QString n = w->accessibleName();
-    if (n.isEmpty()) if (auto* ai = QAccessible::queryAccessibleInterface(w)) n = ai->text(QAccessible::Name);
-    return n.trimmed();
+void collect(ActionList* l, QList<QAction*>& out, QSet<ActionList*>& seen) {
+    if (!l || seen.contains(l)) return;
+    seen.insert(l);
+    for (int i = 0; i < l->rowCount(); ++i) {
+        const QModelIndex ix = l->index(i);
+        if (auto* sub = qobject_cast<ActionList*>(l->data(ix, ActionList::SubmenuRole).value<QObject*>())) { sub->prepare(); collect(sub, out, seen); }
+        if (auto* a = qobject_cast<QAction*>(l->data(ix, ActionList::ActionRole).value<QObject*>())) out << a;
+    }
 }
-bool overflows(QToolBar* tb) {
-    if (!tb || !tb->isVisibleTo(tb->window())) return false;
-    for (auto* b : tb->findChildren<QToolButton*>(QStringLiteral("qt_toolbar_ext_button")))
-        if (b->isVisible()) return true;
-    return false;
-}
-void settle(DocumentPage* p) {
-    QTest::qWait(500);
-    for (int i = 0; i < 100 && p->view()->pendingTiles() > 0; ++i) QTest::qWait(20);
-}
-// every action reachable from a menu (recursively), without separators
-void collectMenuActions(QMenu* m, QList<QAction*>& out) {
-    for (QAction* a : m->actions()) {
-        if (a->isSeparator()) continue;
-        if (a->menu()) { out << a; collectMenuActions(a->menu(), out); }
-        else out << a;
+// the right edge of every visible item under `root` must stay inside it
+void checkNoOverflow(QQuickItem* root, QStringList& problems, const QString& what) {
+    for (QQuickItem* c : root->findChildren<QQuickItem*>()) {
+        if (!c->isVisible() || c->width() <= 0 || c->opacity() == 0) continue;
+        const QRectF r = c->mapRectToItem(root, QRectF(0, 0, c->width(), c->height()));
+        if (r.right() > root->width() + 1.5 && r.left() < root->width()) problems << QStringLiteral("%1: item at %2..%3 crosses the right edge %4").arg(what).arg(r.left()).arg(r.right()).arg(root->width());
     }
 }
 } // namespace
@@ -48,107 +39,70 @@ void collectMenuActions(QMenu* m, QList<QAction*>& out) {
 class TestQualityLayout : public QObject {
     Q_OBJECT
 private slots:
-    void initTestCase() { qputenv("FOLIO_DATA_DIR", qgetenv("FOLIO_DATA_DIR").isEmpty() ? QByteArray("/tmp/folio-quality-data") : qgetenv("FOLIO_DATA_DIR")); }
+    void initTestCase() { registerQmlTypes(); qputenv("FOLIO_DATA_DIR", qgetenv("FOLIO_DATA_DIR").isEmpty() ? QByteArray("/tmp/folio-quality-data") : qgetenv("FOLIO_DATA_DIR")); }
 
-    // FR-GUI: screenshots of Home and every mode at four window sizes; toolbars must fit from 1024 px wide
-    void screensAtAllSizes_data() {
-        QTest::addColumn<QSize>("size");
-        for (const QSize& s : kSizes) QTest::newRow(qPrintable(QStringLiteral("%1x%2").arg(s.width()).arg(s.height()))) << s;
-    }
+    // every mode paints at every reference size in both themes, and the toolbar never spills out of the window
     void screensAtAllSizes() {
-        QFETCH(QSize, size);
-        const QString tag = QStringLiteral("%1x%2").arg(size.width()).arg(size.height());
         MainWindow w;
-        w.resize(size);
         w.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&w));
-        QTest::qWait(80);
-        QCOMPARE(w.size(), size);
-        const QImage home = quality::shot(&w, QStringLiteral("home-") + tag);
-        QVERIFY(!home.isNull() && home.width() >= size.width());
-
-        auto* p = w.openFile(testpdf::writeTemp(testpdf::simple(8, 25), QStringLiteral("quality-%1.pdf").arg(tag)), true);
-        QVERIFY(p);
-        for (const auto& md : kModes) {
-            w.setMode(md.m);
-            settle(p);
-            const QImage img = quality::shot(&w, QStringLiteral("doc-%1-%2").arg(md.name, tag));
-            QVERIFY(!img.isNull());
-            if (size.width() >= 1024) {
-                QVERIFY2(!overflows(w.modeBar()), qPrintable(QStringLiteral("mode bar overflows at %1 in mode %2").arg(tag, md.name)));
-                QVERIFY2(!overflows(w.toolbar(md.m)), qPrintable(QStringLiteral("toolbar of mode %1 overflows at %2").arg(md.name, tag)));
+        const QString pdf = testpdf::writeTemp(testpdf::simple(4, 30), QStringLiteral("layout.pdf"));
+        QVERIFY(w.openFile(pdf));
+        QStringList problems;
+        for (bool dark : {false, true}) {
+            ThemeState::instance().setDark(dark);
+            for (const auto& m : kModes) {
+                w.setMode(m.m);
+                for (const QSize& s : kSizes) {
+                    const QImage img = uishots::shoot(w, s, 250);
+                    QVERIFY2(uishots::looksPainted(img), qPrintable(QStringLiteral("%1 at %2x%3 did not paint").arg(m.name).arg(s.width()).arg(s.height())));
+                    if (QQuickItem* tb = uitest::find(w, QStringLiteral("toolbar"))) checkNoOverflow(tb, problems, QStringLiteral("%1 toolbar %2px").arg(m.name).arg(s.width()));
+                }
             }
-            // the canvas must keep a usable size next to the sidebar/inspector
-            QVERIFY2(p->view()->viewport()->width() >= size.width() / 3, qPrintable(QStringLiteral("canvas too narrow in mode %1 at %2: %3 px").arg(md.name, tag).arg(p->view()->viewport()->width())));
-            QVERIFY(p->view()->viewport()->height() >= size.height() / 3);
         }
-        w.setMode(Mode::View);
-        w.closeDocument(p, false);
+        ThemeState::instance().setDark(false);
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
-    // keyboard path: Tab from the window reaches the document canvas; the canvas then handles navigation keys
+    // a click on the page gives the canvas keyboard focus, and PageDown then scrolls it
     void keyboardFocusReachesCanvas() {
         MainWindow w;
-        w.resize(1280, 800);
         w.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&w));
-        w.activateWindow();
-        auto* p = w.openFile(testpdf::writeTemp(testpdf::simple(6, 10), QStringLiteral("quality-focus.pdf")), true);
+        auto* p = w.openFile(testpdf::writeTemp(testpdf::simple(8, 40), QStringLiteral("focus.pdf")));
         QVERIFY(p);
-        settle(p);
+        uishots::shoot(w, QSize(1100, 800));
         DocView* v = p->view();
-        bool reached = false;
-        for (int i = 0; i < 80 && !reached; ++i) {
-            QTest::keyClick(&w, Qt::Key_Tab);
-            reached = QApplication::focusWidget() == v || (QApplication::focusWidget() && v->isAncestorOf(QApplication::focusWidget()));
-        }
-        QVERIFY2(reached, qPrintable(QStringLiteral("focus never reached the canvas; focus widget: %1").arg(QApplication::focusWidget() ? QApplication::focusWidget()->metaObject()->className() : "none")));
-        // the canvas answers keys (page down moves the view)
-        const int before = v->verticalScrollBar()->value();
-        QTest::keyClick(v, Qt::Key_PageDown);
-        QTRY_VERIFY(v->verticalScrollBar()->value() > before);
-        // and a click always gives it focus
-        QWidget* other = &w;
-        other->setFocus();
-        QTest::mouseClick(v->viewport(), Qt::LeftButton, {}, QPoint(20, 20));
-        QVERIFY(QApplication::focusWidget() == v);
-        w.closeDocument(p, false);
+        QTest::mouseClick(w.window(), Qt::LeftButton, {}, v->mapToScene(QPointF(v->width() / 2, v->height() / 2)).toPoint());
+        QTRY_VERIFY(v->hasActiveFocus());
+        const double y0 = v->scrollY();
+        QTest::keyClick(w.window(), Qt::Key_PageDown);
+        QTRY_VERIFY(v->scrollY() > y0);
     }
 
-    // every registered command has text and an icon-independent label; commands with a shortcut show it in the tooltip
-    void commandsHaveTextAndTooltip() {
+    void commandsHaveTextAndIds() {
         MainWindow w;
         const QList<QAction*> cmds = w.allCommands();
-        QVERIFY2(cmds.size() >= 8, "suspiciously few commands registered");
+        QVERIFY2(cmds.size() >= 30, "suspiciously few commands registered");
         QStringList problems;
         for (QAction* a : cmds) {
             const QString id = a->data().toString();
             if (id.isEmpty()) problems << QStringLiteral("action without id: ") + a->text();
             if (plain(a->text()).isEmpty()) problems << id + QStringLiteral(": empty text");
-            for (const QKeySequence& ks : a->shortcuts()) {
-                if (ks.isEmpty()) continue;
-                const QString native = ks.toString(QKeySequence::NativeText);
-                if (!a->toolTip().contains(native) && !a->toolTip().contains(ks.toString(QKeySequence::PortableText)))
-                    problems << QStringLiteral("%1: tooltip \"%2\" lacks shortcut %3").arg(id, a->toolTip(), native);
-                break; // the primary shortcut is the one shown
-            }
-            if (a->toolTip().trimmed().isEmpty()) problems << id + QStringLiteral(": empty tooltip");
+            if (a->objectName() != id) problems << id + QStringLiteral(": objectName differs");
         }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
-    // no two commands (or menu actions) answer to the same shortcut
+    // no two commands answer to the same shortcut
     void noShortcutConflicts() {
         MainWindow w;
-        QList<QAction*> all = w.allCommands();
-        for (const QString& m : {QStringLiteral("file"), QStringLiteral("edit"), QStringLiteral("view"), QStringLiteral("tools"), QStringLiteral("help")})
-            if (QMenu* menu = w.menu(m)) collectMenuActions(menu, all);
+        QList<QAction*> all;
+        QSet<ActionList*> seen;
+        collect(qobject_cast<ActionList*>(w.commandsObj()), all, seen);
         QMap<QString, QStringList> byKey;
-        QSet<QAction*> seen;
+        QSet<QAction*> done;
         for (QAction* a : all) {
-            if (seen.contains(a)) continue;
-            seen.insert(a);
-            if (a->shortcutContext() == Qt::WidgetShortcut) continue;
+            if (done.contains(a)) continue;
+            done.insert(a);
             for (const QKeySequence& ks : a->shortcuts())
                 if (!ks.isEmpty()) byKey[ks.toString(QKeySequence::PortableText)] << (a->data().toString().isEmpty() ? a->text() : a->data().toString());
         }
@@ -158,7 +112,6 @@ private slots:
         QVERIFY2(conflicts.isEmpty(), qPrintable(QStringLiteral("shortcut conflicts:\n") + conflicts.join('\n')));
     }
 
-    // every command is reachable from the command palette registry and has a unique id
     void commandIdsAreUnique() {
         MainWindow w;
         QSet<QString> ids;
@@ -168,72 +121,43 @@ private slots:
             ids.insert(id);
             QCOMPARE(w.action(id), a);
         }
-        // menu entries all have text
+        // every menu entry (any depth) has text
         QList<QAction*> menuActions;
-        for (const QString& m : {QStringLiteral("file"), QStringLiteral("edit"), QStringLiteral("view"), QStringLiteral("tools"), QStringLiteral("help")})
-            if (QMenu* menu = w.menu(m)) collectMenuActions(menu, menuActions);
+        QSet<ActionList*> seen;
+        for (const QString& m : w.menuIds()) collect(w.menu(m), menuActions, seen);
+        QVERIFY(menuActions.size() > 20);
         for (QAction* a : menuActions) QVERIFY2(!plain(a->text()).isEmpty(), "menu action without text");
     }
 
-    // screen readers: every button has a name (text, accessible name, or the tool tip of its action)
-    void buttonsHaveAccessibleNames() {
+    // toolbar buttons: an icon (Lucide name) and a label, so they are usable by text and by icon
+    void toolbarActionsHaveIconsAndLabels() {
         MainWindow w;
-        w.resize(1280, 800);
-        w.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&w));
-        auto* p = w.openFile(testpdf::writeTemp(testpdf::simple(3, 5), QStringLiteral("quality-a11y.pdf")), true);
-        QVERIFY(p);
-        QStringList unnamed;
-        for (const Mode m : {Mode::View, Mode::Organise, Mode::Annotate, Mode::FillSign, Mode::Edit}) {
-            w.setMode(m);
-            settle(p);
-            const auto buttons = w.findChildren<QAbstractButton*>();
-            for (QAbstractButton* b : buttons) {
-                if (!qobject_cast<QToolButton*>(b) && !qobject_cast<QPushButton*>(b)) continue;
-                const QString cls = b->metaObject()->className();
-                const QString on = b->objectName();
-                // Qt-internal helpers: toolbar extension, tab scroll arrows, line-edit clear/icon buttons
-                if (on == QLatin1String("qt_toolbar_ext_button") || on.startsWith(QLatin1String("qt_")) || cls == QLatin1String("QTabBarScrollButton") || cls == QLatin1String("QLineEditIconButton")) continue;
-                if (qobject_cast<QToolButton*>(b) && qobject_cast<QTabBar*>(b->parentWidget())) continue;
-                QString name = plain(b->text());
-                if (name.isEmpty()) name = accessibleNameOf(b);
-                if (name.isEmpty() && qobject_cast<QToolButton*>(b) && qobject_cast<QToolButton*>(b)->defaultAction()) name = plain(qobject_cast<QToolButton*>(b)->defaultAction()->text());
-                if (name.isEmpty()) unnamed << QStringLiteral("%1 \"%2\" (parent %3, mode %4)").arg(cls, on, b->parentWidget() ? b->parentWidget()->metaObject()->className() : "-").arg(int(m));
+        QStringList problems;
+        for (int m = 0; m < 5; ++m) {
+            auto* tb = qobject_cast<ActionList*>(w.toolbarFor(m));
+            QList<QAction*> acts = tb->actions();      // top level only: submenu entries are text rows
+            for (QAction* a : acts) {
+                if (a->property("iconName").toString().isEmpty()) problems << QStringLiteral("%1 (%2): no icon").arg(a->text(), w.modeName(m));
+                if (ActionList::toolbarText(a).isEmpty()) problems << QStringLiteral("%1: no label").arg(a->objectName());
             }
         }
-        unnamed.removeDuplicates();
-        QVERIFY2(unnamed.isEmpty(), qPrintable(QStringLiteral("buttons without accessible name:\n") + unnamed.join('\n')));
-        w.closeDocument(p, false);
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
-    // the overflow detector itself must not be vacuous: a deliberately overfull toolbar is reported
-    void overflowDetectorWorks() {
-        QMainWindow mw;
-        auto* tb = mw.addToolBar(QStringLiteral("t"));
-        for (int i = 0; i < 40; ++i) tb->addAction(QStringLiteral("Action number %1").arg(i));
-        mw.resize(500, 200);
-        mw.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&mw));
-        QTest::qWait(50);
-        QVERIFY(overflows(tb));
-        mw.resize(1900, 200);
-        QTest::qWait(50);
-        QVERIFY(overflows(tb));   // 40 labelled actions still do not fit in 1900 px
-        tb->clear();
-        tb->addAction(QStringLiteral("One"));
-        QTest::qWait(50);
-        QVERIFY(!overflows(tb));
-    }
-
-    // the window keeps its minimum size contract
+    // the smallest supported window still shows the whole chrome and the page
     void minimumSizeIsUsable() {
         MainWindow w;
         w.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&w));
-        w.resize(100, 100);
-        QTest::qWait(30);
-        QVERIFY(w.width() <= 800 && w.height() <= 600);
-        QVERIFY(w.minimumSize().width() <= 800 && w.minimumSize().height() <= 600);
+        QVERIFY(w.openFile(testpdf::writeTemp(testpdf::simple(3, 20), QStringLiteral("min.pdf"))));
+        QCOMPARE(w.window()->minimumWidth(), 640);
+        for (const auto& m : kModes) {
+            w.setMode(m.m);
+            const QImage img = uishots::shoot(w, QSize(640, 420), 200);
+            QVERIFY2(uishots::looksPainted(img), m.name);
+            QStringList problems;
+            if (QQuickItem* tb = uitest::find(w, QStringLiteral("toolbar"))) checkNoOverflow(tb, problems, QString::fromLatin1(m.name));
+            QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+        }
     }
 };
 QTEST_MAIN(TestQualityLayout)

@@ -1,5 +1,6 @@
 #include "quality_helpers.h"
 #include <QFile>
+#include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTextStream>
 
@@ -13,8 +14,8 @@ QString shotsDir() {
     }
     return dir;
 }
-QImage shot(QWidget* w, const QString& name) {
-    const QImage img = w->grab().toImage();
+QImage shot(QQuickWindow* w, const QString& name) {
+    const QImage img = w->grabWindow();
     // FOLIO_THEME=light|dark names the files <name>-<theme>.png so both themes can share one folder
     const QString theme = qEnvironmentVariable("FOLIO_THEME");
     if (!img.isNull()) img.save(shotsDir() + QLatin1Char('/') + name + (theme.isEmpty() ? QString() : QLatin1Char('-') + theme) + QStringLiteral(".png"));

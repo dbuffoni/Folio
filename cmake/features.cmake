@@ -63,6 +63,10 @@ set(FOLIO_FEATURES_APP
 # GUI tests (tests/gui/*.cpp) that are ported to the new shell
 set(FOLIO_GUI_TESTS
   tests/gui/test_screens.cpp
+  tests/gui/test_shell.cpp
+  tests/gui/test_quality_instance.cpp
+  tests/gui/test_quality_perf.cpp
+  tests/gui/test_quality_layout.cpp
   tests/gui/test_view_gui.cpp
   tests/gui/test_organise_gui.cpp
   tests/gui/test_annotate_gui.cpp

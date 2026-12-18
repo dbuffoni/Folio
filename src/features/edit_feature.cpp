@@ -35,7 +35,7 @@ public:
         mk(Kind::AddText, "addtext", QObject::tr("&Add text"), QObject::tr("Add text"), "type", Qt::Key_T, QObject::tr("Add new text anywhere on the page"), 8);
         mk(Kind::Cover, "cover", QObject::tr("Co&ver area (whiteout)"), QObject::tr("Cover"), "eraser", Qt::Key_C, QObject::tr("Cover an area with the page colour (does not remove content)"), 4);
         mk(Kind::Image, "image", QObject::tr("Select &images"), QObject::tr("Images"), "image", Qt::Key_I, QObject::tr("Select, move, resize, rotate or delete images"), 6);
-        QAction* ins = w.addCommand("edit.insertimage", QObject::tr("Insert i&mage…"), "image-plus", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_I), tools);
+        QAction* ins = w.addCommand("edit.insertimage", QObject::tr("Insert i&mage…"), "image-plus", QKeySequence(Qt::CTRL | Qt::ALT | Qt::SHIFT | Qt::Key_I), tools);
         ins->setIconText(QObject::tr("Insert image"));
         ins->setProperty("labelPriority", 5);
         QObject::connect(ins, &QAction::triggered, &w, [this] { if (auto* t = tool()) t->insertImage(); });

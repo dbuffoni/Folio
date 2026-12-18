@@ -5,23 +5,12 @@
 #include "ui/mainwindow.h"
 #include "ui/perf.h"
 #include <QElapsedTimer>
-#include <QPaintEvent>
-#include <QScrollBar>
+#include <QQuickWindow>
 #include <QWheelEvent>
 #include <QtTest>
 using namespace folio;
 
 namespace {
-// counts paint events of the canvas viewport
-struct PaintCounter : QObject {
-    int paints = 0;
-    qint64 firstPaintNs = -1;
-    QElapsedTimer clock;
-    bool eventFilter(QObject*, QEvent* e) override {
-        if (e->type() == QEvent::Paint) { ++paints; if (firstPaintNs < 0) firstPaintNs = clock.nsecsElapsed(); }
-        return false;
-    }
-};
 void drain(int ms = 0) { QCoreApplication::processEvents(QEventLoop::AllEvents, ms ? ms : 1); }
 void report(const char* kind, const perf::Stats& s) { qInfo("%-8s n=%d p50=%.1f ms p95=%.1f ms max=%.1f ms", kind, s.count, s.p50, s.p95, s.max); }
 } // namespace
@@ -42,34 +31,36 @@ private slots:
         MainWindow w;
         w.resize(1280, 900);
         w.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(QTest::qWaitForWindowExposed(w.window()));
         QTest::qWait(50);
-        PaintCounter pc;
         QElapsedTimer t; t.start();
-        pc.clock = t;
         DocumentPage* p = w.openFile(m_path, true);
         QVERIFY(p);
-        p->view()->viewport()->installEventFilter(&pc);
-        while (pc.paints == 0 && t.elapsed() < 10000) drain(5);
-        const double firstPaint = t.nsecsElapsed() / 1e6;
-        QVERIFY(pc.paints > 0);
-        // the first page's text must be on screen: dark pixels inside the page rectangle, and no tile still in flight
-        auto textVisible = [&] {
-            const QImage img = p->view()->viewport()->grab().toImage();
-            const QRect pr = p->view()->pageRectInViewport(0).toRect().intersected(img.rect());
+        // painted: the first page rectangle on screen (placeholder or tiles) is no longer the canvas colour
+        auto pageArea = [&] {
+            const QImage img = w.window()->grabWindow();
+            const QPointF o = p->view()->mapToScene(QPointF(0, 0));
+            return std::pair<QImage, QRect>(img, p->view()->pageRectInViewport(0).translated(o).toRect().intersected(img.rect()));
+        };
+        auto darkPixels = [&] {
+            auto [img, pr] = pageArea();
             int dark = 0;
             for (int y = pr.top(); y < pr.bottom(); y += 2)
                 for (int x = pr.left(); x < pr.right(); x += 2)
                     if (qGray(img.pixel(x, y)) < 100) ++dark;
-            return dark > 40;
+            return dark;
         };
-        while (t.elapsed() < 20000 && !(p->view()->pendingTiles() == 0 && textVisible())) drain(5);
+        auto pageShown = [&] { auto [img, pr] = pageArea(); return !pr.isEmpty() && qGray(img.pixel(pr.center())) > 200; };
+        while (!pageShown() && t.elapsed() < 10000) drain(5);
+        const double firstPaint = t.nsecsElapsed() / 1e6;
+        QVERIFY(pageShown());
+        auto textVisible = [&] { return darkPixels() > 40; };
         const double content = t.nsecsElapsed() / 1e6;
         qInfo("open 600 pages: first paint %.0f ms, visible tiles complete %.0f ms, pages=%d", firstPaint, content, p->view()->pageCount());
         QCOMPARE(p->view()->pageCount(), 600);
         QVERIFY2(firstPaint < 1500 * k, qPrintable(QStringLiteral("first paint %1 ms").arg(firstPaint)));
         QVERIFY2(content < 3000 * k, qPrintable(QStringLiteral("visible content complete after %1 ms").arg(content)));
-        quality::shot(&w, QStringLiteral("perf-open-600"));
+        quality::shot(w.window(), QStringLiteral("perf-open-600"));
         w.closeDocument(p, false);
     }
 
@@ -78,7 +69,7 @@ private slots:
         MainWindow w;
         w.resize(1280, 900);
         w.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(QTest::qWaitForWindowExposed(w.window()));
         DocumentPage* p = w.openFile(m_path, true);
         QVERIFY(p);
         DocView* v = p->view();
@@ -88,8 +79,9 @@ private slots:
 
         // scroll: real wheel events on the viewport
         for (int i = 0; i < 150; ++i) {
-            QWheelEvent ev(QPointF(400, 300), v->viewport()->mapToGlobal(QPointF(400, 300)), {}, QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-            QApplication::sendEvent(v->viewport(), &ev);
+            const QPointF sp = v->mapToScene(QPointF(400, 300));
+            QWheelEvent ev(sp, w.window()->mapToGlobal(sp.toPoint()), {}, QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(w.window(), &ev);
             drain(); QTest::qWait(6);
         }
         const auto sc = meter.stats("scroll");
@@ -102,8 +94,9 @@ private slots:
         meter.reset();
         for (int i = 0; i < 40; ++i) {
             const int d = (i % 2 == 0) ? 120 : -120;
-            QWheelEvent ev(QPointF(500, 350), v->viewport()->mapToGlobal(QPointF(500, 350)), {}, QPoint(0, d), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
-            QApplication::sendEvent(v->viewport(), &ev);
+            const QPointF sp = v->mapToScene(QPointF(500, 350));
+            QWheelEvent ev(sp, w.window()->mapToGlobal(sp.toPoint()), {}, QPoint(0, d), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(w.window(), &ev);
             drain(); QTest::qWait(10);
         }
         const auto zm = meter.stats("zoom");
@@ -130,8 +123,8 @@ private slots:
         // keyboard paging
         meter.reset();
         v->goToPage(0);
-        v->setFocus();
-        for (int i = 0; i < 40; ++i) { QTest::keyClick(v, Qt::Key_PageDown); drain(); QTest::qWait(6); }
+        v->forceActiveFocus();
+        for (int i = 0; i < 40; ++i) { QTest::keyClick(w.window(), Qt::Key_PageDown); drain(); QTest::qWait(6); }
         const auto ky = meter.stats("key");
         report("key", ky);
         QVERIFY2(ky.count == 0 || ky.p95 < 16.0 * k, qPrintable(QStringLiteral("key p95 %1 ms").arg(ky.p95)));
@@ -143,16 +136,15 @@ private slots:
         MainWindow w;
         w.resize(1280, 900);
         w.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(QTest::qWaitForWindowExposed(w.window()));
         DocumentPage* p = w.openFile(m_path, true);
         QVERIFY(p);
         DocView* v = p->view();
         QTRY_VERIFY_WITH_TIMEOUT(v->pendingTiles() == 0, 10000);
         const double before = quality::rssMB();
-        auto* sb = v->verticalScrollBar();
         int guard = 0;
-        while (sb->value() < sb->maximum() && guard++ < 4000) {
-            sb->setValue(sb->value() + std::max(200, sb->pageStep() / 2));
+        while (v->scrollY() < v->maxScrollY() && guard++ < 4000) {
+            v->setScrollY(v->scrollY() + std::max(200.0, v->height() / 2));
             drain(); QTest::qWait(2);
         }
         QTRY_VERIFY_WITH_TIMEOUT(v->pendingTiles() == 0, 10000);

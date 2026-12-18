@@ -215,7 +215,7 @@ private slots:
     // ---------------------------------------------------------------- recent files / thumbnails
     void thumbnailProvider() {
         MainWindow w; w.show();
-        auto* prov = dynamic_cast<QQuickImageProvider*>(w.engine()->imageProvider("thumb"));
+        auto* prov = dynamic_cast<QQuickImageProvider*>(w.engine()->imageProvider("recentthumb"));
         QVERIFY(prov);
         const QString f = tmp(testpdf::simple(2, 5), "thumb.pdf");
         QSize sz;
