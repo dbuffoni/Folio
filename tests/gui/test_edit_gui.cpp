@@ -52,8 +52,6 @@ class TestEditGui : public QObject {
     QString editorText() { auto* e = editor(); return e ? e->property("text").toString() : QString(); }
     void typeText(const QString& s, bool replace = true) {
         QTest::qWait(100);
-        qInfo() << "DBG editing" << t->editing() << "ctrl" << c->editing() << "editor" << editor() << (editor() ? editor()->isVisible() : false)
-                << (editor() ? editor()->hasActiveFocus() : false) << "rect" << c->editorRect() << "win active" << w->window()->isActive();
         QTRY_VERIFY(editor() && editor()->hasActiveFocus());
         if (replace) QTest::keyClick(w->window(), Qt::Key_A, Qt::ControlModifier);
         for (const QChar ch : s) QTest::keyClick(w->window(), ch.toLatin1());
@@ -389,7 +387,8 @@ private slots:
         QCOMPARE(bm->titleAt(0), QString("One"));
         // activate jumps to the page
         bm->activate(0);
-        bm->select(0);
+        bm->select(2);                                    // "Renamed", a leaf (deleting "One" would take its child too)
+        QCOMPARE(bm->titleAt(2), QString("Renamed"));
         bm->deleteCurrent();
         QCOMPARE(bm->count(), 2);
         for (int i = 0; i < 100 && v->pendingTiles() > 0; ++i) QTest::qWait(20);
@@ -418,7 +417,7 @@ private slots:
     void latency() {
         openDoc(textDoc());
         w->action("edit.text")->trigger();
-        for (int i = 0; i < 80; ++i) move({90.0 + (i % 5), (i % 2) ? 66.0 : 84.0});
+        for (int i = 0; i < 80; ++i) { move({90.0 + (i % 5), (i % 2) ? 66.0 : 84.0}); QTest::qWait(18); }   // a frame between moves, so each is measured
         QTest::qWait(60);
         auto st = perf::LatencyMeter::instance().stats("mouse");
         QVERIFY(st.count > 10);
