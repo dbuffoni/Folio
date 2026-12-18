@@ -89,6 +89,14 @@ foreach(t ${TEST_SRC})
   set_tests_properties(${tn} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Basic;FOLIO_DATA_DIR=${CMAKE_BINARY_DIR}/testdata" TIMEOUT 300)
 endforeach()
 
+# Tests that assert wall-clock latency (p95 scroll/click) or time real animations are not run beside other tests:
+# under `ctest -j` the CPU contention alone makes them fail (test_organise_gui, test_profile_ui).
+foreach(tn test_organise_gui test_profile_ui test_quality_perf test_shell)
+  if(TEST ${tn})
+    set_tests_properties(${tn} PROPERTIES RUN_SERIAL TRUE)
+  endif()
+endforeach()
+
 # Qt Quick Test: tests/qml/tst_*.qml against the Folio.Ui module
 add_executable(test_qml tests/qml/main.cpp $<TARGET_OBJECTS:folio_app>)
 target_link_libraries(test_qml PRIVATE folio_app Qt6::QuickTest)
