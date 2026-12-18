@@ -25,6 +25,13 @@ set(FOLIO_FEATURES_ORGANISE
   src/features/split_wizard.cpp
 )
 set(FOLIO_FEATURES_ANNOTATE
+  src/features/annotate_ctrl.cpp
+  src/features/annotate_tools.cpp
+  src/features/annotate_edit.cpp
+  src/features/annotate_inspector.cpp
+  src/features/annotate_list.cpp
+  src/features/annotate_minibar.cpp
+  src/features/annotate_feature.cpp
 )
 set(FOLIO_FEATURES_FILLSIGN
 )
@@ -37,4 +44,5 @@ set(FOLIO_GUI_TESTS
   tests/gui/test_screens.cpp
   tests/gui/test_view_gui.cpp
   tests/gui/test_organise_gui.cpp
+  tests/gui/test_annotate_gui.cpp
 )

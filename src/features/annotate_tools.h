@@ -26,9 +26,8 @@ public:
     bool mouseRelease(DocView&, const PageHit&, QMouseEvent*) override;
     bool mouseDoubleClick(DocView&, const PageHit&, QMouseEvent*) override;
     bool keyPress(DocView&, QKeyEvent*) override;
-    bool contextMenu(DocView&, const PageHit&, QContextMenuEvent*) override;
+    bool contextMenu(DocView&, const PageHit&, const QPointF& viewportPos) override;
     QCursor cursorAt(DocView&, const PageHit&) override;
-    bool eventFilter(QObject* o, QEvent* e) override;
 
     /// Test hooks: state of the current gesture.
     bool dragging() const { return m_state != State::Idle; }

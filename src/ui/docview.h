@@ -144,6 +144,7 @@ signals:
     void viewChanged();
     void scrolled();
     void canvasColorChanged();
+    void mouseReleased();                                  // after every mouse release (overlays have handled it)
     void tilesIdle();                                      // all visible tiles delivered
     void contextMenuRequested(QObject* menu, const QPointF& viewportPos);
 

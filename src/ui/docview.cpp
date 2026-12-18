@@ -500,7 +500,7 @@ void DocView::hoverMoveEvent(QHoverEvent* he) {
         setCursor(c);
     }
 }
-void DocView::mouseReleaseEvent(QMouseEvent* e) { dispatch(e, 2); m_grab = nullptr; }
+void DocView::mouseReleaseEvent(QMouseEvent* e) { dispatch(e, 2); m_grab = nullptr; emit mouseReleased(); }
 void DocView::mouseDoubleClickEvent(QMouseEvent* e) { dispatch(e, 3); }
 
 void DocView::keyPressEvent(QKeyEvent* e) {

@@ -1,18 +1,12 @@
 #include "features/annotate_tools.h"
 #include "ui/perf.h"
 #include "ui/textselect.h"
-#include <QApplication>
-#include <QComboBox>
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QFormLayout>
+#include "ui/actionlist.h"
+#include "ui/mainwindow.h"
+#include <QGuiApplication>
 #include <QKeyEvent>
-#include <QLineEdit>
-#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QRadioButton>
-#include <QSpinBox>
 #include <QTimer>
 #include <cmath>
 
@@ -31,8 +25,9 @@ static constexpr double kHandle = 4;          // handle half-size in px
 static constexpr double kTolPx = 4;
 
 AnnotTool::AnnotTool(AnnotController* c) : Overlay(c), m_c(c), m_view(c->view()) {
-    m_view->viewport()->installEventFilter(this);
-    connect(m_c, &AnnotController::selectionChanged, this, [this] { m_view->viewport()->update(); });
+    // sticky highlighter: apply once the text selection is final (the mouse button went up)
+    connect(m_view, &DocView::mouseReleased, this, [this] { if (m_active && isMarkupTool(m_kind)) QTimer::singleShot(0, this, &AnnotTool::applyPendingMarkup); });
+    connect(m_c, &AnnotController::selectionChanged, this, [this] { m_view->update(); });
 }
 
 void AnnotTool::setActive(bool on) {
@@ -40,7 +35,7 @@ void AnnotTool::setActive(bool on) {
     m_state = State::Idle;
     if (!on) m_c->clearSelection();
     m_view->setTool(on ? this : nullptr);
-    m_view->viewport()->update();
+    m_view->update();
 }
 
 void AnnotTool::setKind(Tool t) {
@@ -50,7 +45,7 @@ void AnnotTool::setKind(Tool t) {
     m_kind = t;
     emit kindChanged(t);
     if (isMarkupTool(t)) QTimer::singleShot(0, this, &AnnotTool::applyPendingMarkup);
-    m_view->viewport()->update();
+    m_view->update();
 }
 void AnnotTool::revertToSelect() { setKind(Tool::Select); }
 
@@ -59,12 +54,6 @@ void AnnotTool::applyPendingMarkup() {
     auto& st = StyleState::instance();
     Type t = markupType(m_kind);
     m_c->applyMarkup(t, t == Type::Highlight ? st.markupColor : (t == Type::Squiggly ? QColor(22, 128, 60) : QColor(211, 47, 47)), t == Type::Highlight ? st.markupOpacity : 1.0);
-}
-
-bool AnnotTool::eventFilter(QObject* o, QEvent* e) {
-    if (o == m_view->viewport() && e->type() == QEvent::MouseButtonRelease && m_active && isMarkupTool(m_kind))
-        QTimer::singleShot(0, this, &AnnotTool::applyPendingMarkup);          // sticky highlighter: apply once the selection is final
-    return false;
 }
 
 // ---------------------------------------------------------------- geometry helpers
@@ -124,7 +113,7 @@ void AnnotTool::paintPage(QPainter& p, DocView& v, int page) {
     const double sc = v.pageScale();
     p.save();
     p.setRenderHint(QPainter::Antialiasing, true);
-    const QColor hl = QApplication::palette().color(QPalette::Highlight);
+    const QColor hl = QGuiApplication::palette().color(QPalette::Highlight);
     // link rectangles
     if (const auto* l = m_c->cached(page)) {
         QPen lp(QColor(0, 102, 204, 160), 0.8 / sc, Qt::DotLine);
@@ -150,7 +139,7 @@ void AnnotTool::paintPage(QPainter& p, DocView& v, int page) {
             p.setPen(sp);
             p.drawRect(r.adjusted(-1, -1, 1, 1));
             if (nsel == 1 && s.canResize() && !moving && !resizing) {
-                p.setPen(QPen(hl, 1.0 / sc)); p.setBrush(QApplication::palette().color(QPalette::Base));
+                p.setPen(QPen(hl, 1.0 / sc)); p.setBrush(QGuiApplication::palette().color(QPalette::Base));
                 for (int h = 0; h < 8; ++h) { QPointF c = handlePos(r.adjusted(-1, -1, 1, 1), h); p.drawRect(QRectF(c.x() - kHandle / sc, c.y() - kHandle / sc, 2 * kHandle / sc, 2 * kHandle / sc)); }
             }
         }
@@ -206,7 +195,7 @@ bool AnnotTool::mousePress(DocView& v, const PageHit& h, QMouseEvent* e) {
             bool movable = false;
             for (const Spec& s : m_orig) if (!isMarkup(s.type) && !s.locked) movable = true;
             m_state = movable && !ns.isEmpty() && ns.contains(r) ? State::Moving : State::Idle;
-            m_view->setFocus();
+            m_view->forceActiveFocus();
             return true;
         }
         if (e->modifiers() & Qt::ControlModifier) { m_state = State::Rubber; m_rubber = QRectF(h.pt, h.pt); return true; }
@@ -405,26 +394,17 @@ void AnnotTool::finishStroke() {
 }
 
 void AnnotTool::showLinkDialog(int page, const QRectF& r) {
-    QDialog dlg(m_view);
-    dlg.setWindowTitle(tr("Create link"));
-    auto* form = new QFormLayout(&dlg);
-    auto* url = new QRadioButton(tr("Web address"));
-    auto* pg = new QRadioButton(tr("Page in this document"));
-    url->setChecked(true);
-    auto* edit = new QLineEdit; edit->setPlaceholderText(QStringLiteral("https://"));
-    auto* spin = new QSpinBox; spin->setRange(1, m_c->doc()->pageCount()); spin->setValue(std::min(m_c->doc()->pageCount(), page + 1));
-    form->addRow(url, edit);
-    form->addRow(pg, spin);
-    auto* bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    form->addRow(bb);
-    QObject::connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    QObject::connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    QObject::connect(edit, &QLineEdit::textEdited, &dlg, [url] { url->setChecked(true); });
-    QObject::connect(spin, qOverload<int>(&QSpinBox::valueChanged), &dlg, [pg] { pg->setChecked(true); });
-    if (dlg.exec() != QDialog::Accepted) return;
+    MainWindow* w = m_c->page()->window();
+    const QVariantMap res = w->execDialog(QStringLiteral("annotate/AnnotLinkDialog"),
+        {{"pageCount", m_c->doc()->pageCount()}, {"targetPage", std::min(m_c->doc()->pageCount(), page + 1)}});
+    if (!res.value("accepted").toBool()) return;
     Spec s; s.type = Type::Link; s.rect = r;
-    if (pg->isChecked()) s.destPage = spin->value() - 1;
-    else { s.uri = edit->text().trimmed(); if (s.uri.isEmpty()) return; if (!s.uri.contains(':')) s.uri.prepend("https://"); }
+    if (res.value("kind").toString() == QLatin1String("page")) s.destPage = std::max(1, res.value("page").toInt()) - 1;
+    else {
+        s.uri = res.value("uri").toString().trimmed();
+        if (s.uri.isEmpty()) return;
+        if (!s.uri.contains(':')) s.uri.prepend("https://");
+    }
     m_c->create(page, {s}, tr("Add link"));
 }
 
@@ -456,25 +436,30 @@ bool AnnotTool::keyPress(DocView&, QKeyEvent* e) {
     }
 }
 
-bool AnnotTool::contextMenu(DocView& v, const PageHit& h, QContextMenuEvent* e) {
+bool AnnotTool::contextMenu(DocView& v, const PageHit& h, const QPointF& viewportPos) {
     if (!m_active || m_kind != Tool::Select || !h.valid()) return false;
     Ref r = m_c->hit(h.page, h.pt, kTolPx / v.pageScale());
     if (!r.objNum) return false;
     if (!m_c->isSelected(r)) m_c->setSelection({r});
-    QMenu m(&v);
-    m.addAction(tr("Cut"), [this] { m_c->cutSelected(); });
-    m.addAction(tr("Copy"), [this] { m_c->copySelected(); });
-    auto* paste = m.addAction(tr("Paste"), [this] { m_c->paste(); });
-    paste->setEnabled(m_c->canPaste());
-    m.addAction(tr("Delete"), [this] { m_c->deleteSelected(); });
-    m.addSeparator();
-    m.addAction(tr("Bring to front"), [this] { m_c->reorderSelected(ZOrder::ToFront); });
-    m.addAction(tr("Bring forward"), [this] { m_c->reorderSelected(ZOrder::Forward); });
-    m.addAction(tr("Send backward"), [this] { m_c->reorderSelected(ZOrder::Backward); });
-    m.addAction(tr("Send to back"), [this] { m_c->reorderSelected(ZOrder::ToBack); });
+    auto* m = new ActionList;
+    auto add = [&](const QString& text, const QString& icon, std::function<void()> fn) { auto* a = m->addAction(text, icon, std::move(fn)); return a; };
+    add(tr("Cut"), "scissors", [this] { m_c->cutSelected(); });
+    add(tr("Copy"), "copy", [this] { m_c->copySelected(); });
+    add(tr("Paste"), "copy-plus", [this] { m_c->paste(); })->setEnabled(m_c->canPaste());
+    add(tr("Delete"), "trash-2", [this] { m_c->deleteSelected(); });
+    if (m_c->selectedSpecs().size() == 1) {
+        const Spec s = m_c->selectedSpecs().first();
+        if (s.type == Type::FreeText) add(tr("Edit text"), "type", [this, s] { emit m_c->editTextRequested(s, false); });
+        else if (s.type != Type::Link) add(tr("Edit comment"), "message-square", [this, r] { emit m_c->noteEditRequested(r); });
+    }
+    m->addSeparator();
+    add(tr("Bring to front"), "bring-to-front", [this] { m_c->reorderSelected(ZOrder::ToFront); });
+    add(tr("Bring forward"), "chevrons-up", [this] { m_c->reorderSelected(ZOrder::Forward); });
+    add(tr("Send backward"), "chevrons-down", [this] { m_c->reorderSelected(ZOrder::Backward); });
+    add(tr("Send to back"), "send-to-back", [this] { m_c->reorderSelected(ZOrder::ToBack); });
     bool canRot = false; for (const Spec& s : m_c->selectedSpecs()) canRot = canRot || s.canRotate();
-    m.addAction(tr("Rotate 90°"), [this] { m_c->rotateSelected(); })->setEnabled(canRot);
-    m.exec(e->globalPos());
+    add(tr("Rotate 90°"), "rotate-cw", [this] { m_c->rotateSelected(); })->setEnabled(canRot);
+    v.showContextMenu(m, viewportPos);
     return true;
 }
 
