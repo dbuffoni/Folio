@@ -91,10 +91,28 @@ copy_plugin platforms libqwayland-egl.so
 # Without the client buffer integration Qt reports "Available client buffer integrations: QList()" and Qt Quick aborts
 # while creating its GL surface on Wayland (the Qt plugin tool does not copy this directory by itself).
 for f in "$QTPLUG"/wayland-graphics-integration-client/*.so; do [ -e "$f" ] && copy_plugin wayland-graphics-integration-client "$(basename "$f")"; done
+# Plugins are dlopen()ed: only their own RUNPATH finds the bundled Qt libraries (the binary's $ORIGIN/../lib does not apply).
+# Plugins copied here by hand have none, which made libqt-plugin-wayland-egl.so fail with "libQt6WaylandEglClientHwIntegration.so.6:
+# cannot open shared object file" and the app abort on Wayland. Give every bundled plugin the bundle's lib directory.
+if command -v patchelf >/dev/null; then
+    find "$APPDIR/usr/plugins" -name '*.so' | while read -r so; do
+        rel="$(realpath --relative-to="$(dirname "$so")" "$APPDIR/usr/lib")"
+        patchelf --set-rpath "\$ORIGIN/$rel" "$so" 2>/dev/null || true
+    done
+fi
 # plugins copied late still need their library dependencies resolved
 "$TOOLS/linuxdeploy-$ARCH.AppImage" --appdir "$APPDIR" $(find "$APPDIR/usr/plugins" -name '*.so' -newer "$APPDIR/usr/bin/folio" -printf '--library %p ' 2>/dev/null) >/dev/null 2>&1 || true
 
 # Licence texts of every bundled library (LGPL/AGPL/BSD notices must travel with the binaries)
+# every bundled plugin must resolve its Qt/Wayland libraries from the bundle alone (no LD_LIBRARY_PATH, as on a user's machine)
+bad=""
+for so in "$APPDIR"/usr/plugins/wayland-*/*.so "$APPDIR"/usr/plugins/platforms/*.so; do
+    [ -e "$so" ] || continue
+    miss="$(env -u LD_LIBRARY_PATH ldd "$so" 2>/dev/null | grep 'not found' | grep -E 'libQt6|libwayland|libxcb' || true)"
+    [ -n "$miss" ] && bad="$bad\n$(basename "$so"): $miss"
+done
+[ -z "$bad" ] || { echo -e "ERROR: bundled plugins cannot find their libraries:$bad" >&2; exit 1; }
+
 # the bundle must carry the Wayland GL buffer integration: fail the build instead of shipping an AppImage that aborts on Wayland
 ls "$APPDIR"/usr/plugins/wayland-graphics-integration-client/*.so >/dev/null 2>&1 \
     || { echo "ERROR: wayland-graphics-integration-client plugins are missing from the AppDir (install qt6-wayland)" >&2; exit 1; }

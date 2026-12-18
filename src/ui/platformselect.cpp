@@ -1,6 +1,7 @@
 #include "ui/platformselect.h"
 #include <QDir>
 #include <QFileInfo>
+#include <QLibrary>
 #include <QLibraryInfo>
 
 namespace folio::platformselect {
@@ -27,7 +28,10 @@ void apply() {
     auto exists = [&dirs](const QString& rel) {
         for (const QString& d : dirs) {
             if (rel.endsWith(QLatin1Char('/'))) {
-                if (!QDir(d + QLatin1Char('/') + rel).entryList(QDir::Files).isEmpty()) return true;
+                // the buffer integration must also load: a missing dependency would abort Qt Quick later (seen on Fedora)
+                const QDir dir(d + QLatin1Char('/') + rel);
+                for (const QString& f : dir.entryList({QStringLiteral("*.so")}, QDir::Files))
+                    if (f.contains(QLatin1String("egl")) && QLibrary(dir.filePath(f)).load()) return true;
             } else if (QFileInfo::exists(d + QLatin1Char('/') + rel)) return true;
         }
         return false;
