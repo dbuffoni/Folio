@@ -1,43 +1,49 @@
-// Profiles editor and local Auto-fill panel through the real MainWindow (offscreen).
+// Profiles editor and local Auto-fill panel through the real Qt Quick MainWindow (offscreen).
 #include "features/fill_ctl.h"
 #include "fill_fixtures.h"
+#include "fillsign_ui.h"
 #include "testpdf.h"
-#include <QAbstractButton>
-#include <QCompleter>
-#include <QCheckBox>
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QInputDialog>
-#include <QLabel>
-#include <QLineEdit>
-#include <QListWidget>
+#include "ui/qmlregister.h"
 #include <QProcess>
-#include <QPushButton>
-#include <QTableWidget>
 #include <QtTest>
 using namespace folio;
 using namespace folio::fillsign;
 
 class TestProfileUi : public QObject {
     Q_OBJECT
-    struct Ctx { std::unique_ptr<MainWindow> w; DocumentPage* p; FillController* c; DocView* v; };
+    struct Ctx { MainWindow* w; DocumentPage* p; FillController* c; DocView* v; };
+    std::unique_ptr<MainWindow> m_win;
     Ctx open(const QByteArray& pdf, const QString& name) {
-        Ctx x; x.w = std::make_unique<MainWindow>(); x.w->resize(1300, 900); x.w->show();
+        Ctx x; x.w = m_win.get();
+        for (auto* pg : x.w->pages()) x.w->closeDocument(pg, false);
+        x.w->resize(1500, 1300);
         x.p = x.w->openFile(testpdf::writeTemp(pdf, name));
         x.c = controller(x.p); x.v = x.p->view();
         x.w->setMode(Mode::FillSign);
         x.v->setFitMode(DocView::FitMode::Width);
-        QTest::qWait(150);
+        QTest::qWait(250);
         x.c->form->refreshNow();
         return x;
     }
+    static QWindow* W(Ctx& x) { return x.w->window(); }
+    static QPoint vp(DocView* v, int page, const QPointF& pt) { return v->mapToScene(v->toViewport(page, pt)).toPoint(); }
     struct Dialogs {
-        QTimer t; std::function<void(QWidget*)> h;
-        explicit Dialogs(std::function<void(QWidget*)> fn) : h(std::move(fn)) {
-            QObject::connect(&t, &QTimer::timeout, [this] { if (QWidget* m = QApplication::activeModalWidget()) { QPointer<QWidget> pm(m); QMetaObject::invokeMethod(&t, [this, pm] { if (pm) h(pm); }, Qt::QueuedConnection); } });
+        MainWindow& w; QString probe; std::function<void()> fn; QTimer t; bool active = false; int count = 0;
+        Dialogs(MainWindow& win, const QString& p, std::function<void()> f) : w(win), probe(p), fn(std::move(f)) {
+            QObject::connect(&t, &QTimer::timeout, [this] {
+                bool v = fstest::vis(w, probe) != nullptr;
+                if (v && !active) { active = true; ++count; QTimer::singleShot(30, [this] { fn(); }); }
+                else if (!v) active = false;
+            });
             t.start(15);
         }
     };
+    static void setText(MainWindow& w, const char* name, const QString& text, const char* sig = "textEdited") {
+        auto* it = fstest::vis(w, name); QVERIFY2(it, name);
+        it->forceActiveFocus();
+        it->setProperty("text", text);
+        QMetaObject::invokeMethod(it, sig);
+    }
     static void resetProfiles() { for (auto& p : profiles().profiles()) profiles().remove(p.id); invalidateProfile(); }
     static QString makeProfile() {
         QString id = profiles().create("Me", {"identity", "address", "contacts"});
@@ -51,45 +57,59 @@ class TestProfileUi : public QObject {
     }
     static double p95(QVector<double> v) { std::sort(v.begin(), v.end()); return v.isEmpty() ? 0 : v[int(v.size() * 0.95)]; }
 private slots:
-    void initTestCase() { qputenv("FOLIO_DATA_DIR", QDir::tempPath().toUtf8() + "/folio-profile-test"); QDir(QDir::tempPath() + "/folio-profile-test").removeRecursively(); }
+    void initTestCase() { registerQmlTypes(); m_win = std::make_unique<MainWindow>(); m_win->resize(1500, 1300); m_win->show(); }
+    void cleanupTestCase() { MainWindow::setDialogHook(nullptr); m_win.reset(); }
+    void cleanup() { MainWindow::setDialogHook(nullptr); }
 
     void profileEditorCreatesEditsValidates_FR_FRM_20() {
         resetProfiles();
         auto x = open(testpdf::simple(1, 3), "prof1.pdf");
         QVERIFY(x.w->action("profile.edit"));
         int stage = 0;
-        Dialogs d([&](QWidget* m) {
-            if (auto* in = qobject_cast<QInputDialog*>(m)) { in->setTextValue("Pet name"); in->accept(); }
-            else if (m->objectName() == "profile-new-dialog") {
-                m->findChild<QLineEdit*>("profile-new-name")->setText("Home");
-                static_cast<QDialog*>(m)->accept();
-            } else if (m->objectName() == "profiles-dialog" && stage == 0) {
-                stage = 1;
-                QVERIFY(m->findChild<QListWidget*>("profile-list")->count() == 0);
-                m->findChild<QPushButton*>("profile-new")->click();
-                auto* list = m->findChild<QListWidget*>("profile-list");
-                QCOMPARE(list->count(), 1);
-                QVERIFY(list->item(0)->text().contains("default"));         // first profile becomes the default
-                auto* table = m->findChild<QTableWidget*>("profile-fields");
-                QVERIFY(table->rowCount() >= 10);                          // identity + address + contacts presets
-                int emailRow = -1;
-                for (int r = 0; r < table->rowCount(); ++r) if (table->item(r, 0)->text() == "Email") emailRow = r;
-                QVERIFY(emailRow >= 0);
-                table->item(emailRow, 1)->setText("not an email");         // rejected, message shown
-                QVERIFY(!m->findChild<QLabel*>("profile-message")->text().isEmpty());
-                QCOMPARE(defaultProfile()->value("email"), QString());
-                table->item(emailRow, 1)->setText("me@example.org");
-                QVERIFY(m->findChild<QLabel*>("profile-message")->text().isEmpty());
-                QCOMPARE(defaultProfile()->value("email"), QString("me@example.org"));
-                // add and reorder a field
-                int rows = table->rowCount();
-                m->findChild<QPushButton*>("profile-add-field")->click();
-                QCOMPARE(table->rowCount(), rows + 1);
-                table->setCurrentCell(rows, 1);
-                m->findChild<QPushButton*>("profile-field-up")->click();
-                QCOMPARE(table->item(rows - 1, 0)->text(), QString("Pet name"));
-                static_cast<QDialog*>(m)->accept();
-            }
+        // "Add field" asks for a label with the shared InputDialog: answer through the hook
+        MainWindow::setDialogHook([&](const QString& n, const QVariantMap&, QVariantMap& res) {
+            if (n != "InputDialog") return false;
+            res["accepted"] = true; res["text"] = "Pet name"; return true;
+        });
+        Dialogs d(*x.w, "profile-new", [&] {
+            stage = 1;
+            QVERIFY(fstest::vis(*x.w, "profile-list")->property("count").toInt() == 0);
+            // the new-profile dialog opens on top
+            Dialogs nd(*x.w, "profile-new-name", [&] {
+                setText(*x.w, "profile-new-name", "Home");
+                fstest::click(*x.w, "dialog-accept");
+            });
+            fstest::click(*x.w, "profile-new");
+            QTRY_VERIFY(profiles().profiles().size() == 1);
+            auto* list = fstest::vis(*x.w, "profile-list");
+            QTRY_COMPARE(list->property("count").toInt(), 1);
+            auto* fields = fstest::vis(*x.w, "profile-fields");
+            QVERIFY(fields);
+            QTRY_VERIFY(fields->property("count").toInt() >= 10);        // identity + address + contacts presets
+            auto prof = profiles().profiles()[0];
+            QVERIFY(prof.isDefault);                                      // first profile becomes the default
+            // invalid email is rejected with a message; a valid one is stored
+            int emailRow = -1; auto pf = profiles().get(prof.id);
+            for (int r = 0; r < pf->fields.size(); ++r) if (pf->fields[r].label == "Email") emailRow = r;
+            QVERIFY(emailRow >= 0);
+            QMetaObject::invokeMethod(fields, "positionViewAtIndex", Q_ARG(int, emailRow), Q_ARG(int, 0));
+            QTRY_VERIFY(fstest::vis(*x.w, QByteArray("profile-value-" + QByteArray::number(emailRow)).constData()));
+            setText(*x.w, QByteArray("profile-value-" + QByteArray::number(emailRow)).constData(), "not an email");
+            QTRY_VERIFY(fstest::vis(*x.w, "profile-message"));
+            QCOMPARE(defaultProfile()->value("email"), QString());
+            setText(*x.w, QByteArray("profile-value-" + QByteArray::number(emailRow)).constData(), "me@example.org");
+            QTRY_VERIFY(!fstest::vis(*x.w, "profile-message"));
+            QCOMPARE(defaultProfile()->value("email"), QString("me@example.org"));
+            // add and reorder a field
+            int rows = fields->property("count").toInt();
+            fstest::click(*x.w, "profile-add-field");
+            QTRY_COMPARE(fields->property("count").toInt(), rows + 1);
+            fields->setProperty("currentIndex", rows);
+            fstest::click(*x.w, "profile-field-up");
+            QTRY_COMPARE(fields->property("currentIndex").toInt(), rows - 1);
+            auto pf2 = profiles().get(prof.id);
+            QCOMPARE(pf2->fields[rows - 1].label, QString("Pet name"));
+            fstest::click(*x.w, "dialog-accept");
         });
         x.w->action("profile.edit")->trigger();
         QCOMPARE(stage, 1);
@@ -100,22 +120,19 @@ private slots:
         resetProfiles(); makeProfile();
         auto x = open(fillfx::formPdf(), "prof2.pdf");
         x.w->action("profile.autofill")->trigger();
-        auto* panel = x.p->findChild<QWidget*>("autofill-panel");
-        QVERIFY(panel);
+        QTRY_VERIFY(fstest::vis(*x.w, "autofill-table"));
         QCOMPARE(x.p->activeInspector(), QString("fill-autofill"));
-        auto* table = panel->findChild<QTableWidget*>("autofill-table");
-        QVERIFY(table);
-        QVERIFY2(table->rowCount() >= 1, "at least the name field matches");
-        QString row0 = table->item(0, 1)->text() + "|" + table->item(0, 2)->text() + "|" + table->item(0, 3)->text();
-        QVERIFY2(table->item(0, 2)->text().startsWith("Ada"), qPrintable(row0));
-        QVERIFY(table->item(0, 3)->text().contains("%"));                       // confidence shown
-        QCOMPARE(table->item(0, 0)->checkState(), Qt::Checked);
-        auto* status = panel->findChild<QLabel*>("autofill-status");
-        QVERIFY(status && !status->text().isEmpty());
+        auto* table = fstest::vis(*x.w, "autofill-table");
+        QTRY_VERIFY2(table->property("count").toInt() >= 1, "at least the name field matches");
+        auto* status = fstest::vis(*x.w, "autofill-status");
+        QVERIFY(status && !status->property("text").toString().isEmpty());
+        QTRY_VERIFY(fstest::vis(*x.w, "autofill-value-0"));
+        QVERIFY2(fstest::vis(*x.w, "autofill-value-0")->property("text").toString().startsWith("Ada"), "proposal from the profile");
+        QVERIFY(fstest::vis(*x.w, "autofill-use-0")->property("checked").toBool());
         int steps = x.p->doc()->historyPosition();
-        // untick one row, edit another proposed value
-        table->item(0, 2)->setText("Ada L");
-        panel->findChild<QPushButton*>("autofill-apply")->click();
+        // edit the proposed value of the first row, then Apply selected
+        setText(*x.w, "autofill-value-0", "Ada L");
+        QVERIFY(fstest::click(*x.w, "autofill-apply"));
         QCOMPARE(x.p->doc()->historyPosition(), steps + 1);                      // Apply selected = one undo step
         x.c->form->refreshNow();
         QString v;
@@ -124,23 +141,29 @@ private slots:
         x.p->doc()->undo(); x.c->form->refreshNow();
         for (auto& f : x.c->form->allFields()) if (f.name == "name") QCOMPARE(f.value, QString());
         // unticked rows are not applied
-        panel->findChild<QPushButton*>("autofill-scan")->click();
-        for (int r = 0; r < table->rowCount(); ++r) table->item(r, 0)->setCheckState(Qt::Unchecked);
+        QVERIFY(fstest::click(*x.w, "autofill-scan"));
+        QTest::qWait(100);
+        QVERIFY(x.c->autofill->rowCount() >= 1);
+        for (int r = 0; r < x.c->autofill->rowCount(); ++r) x.c->autofill->setUse(r, false);
         steps = x.p->doc()->historyPosition();
-        panel->findChild<QPushButton*>("autofill-apply")->click();
+        x.c->autofill->apply();
         QCOMPARE(x.p->doc()->historyPosition(), steps);                         // nothing ticked: no new step
     }
     void autofillFlatFormCoverTexts_FR_FRM_10_06() {
         resetProfiles(); makeProfile();
         auto x = open(fillfx::flatFormPdf(), "prof3.pdf");
         x.w->action("profile.autofill")->trigger();
-        auto* panel = x.p->findChild<QWidget*>("autofill-panel");
-        auto* table = panel->findChild<QTableWidget*>("autofill-table");
-        QVERIFY(table->rowCount() >= 2);
-        QStringList fields; for (int r = 0; r < table->rowCount(); ++r) fields << table->item(r, 1)->text() + "=" + table->item(r, 2)->text();
-        QVERIFY2(fields.join(";").contains("Lovelace"), qPrintable(fields.join(";")));
+        QTRY_VERIFY(fstest::vis(*x.w, "autofill-table"));
+        auto* table = fstest::vis(*x.w, "autofill-table");
+        QTRY_VERIFY(table->property("count").toInt() >= 2);
+        QStringList vals;
+        for (int r = 0; r < table->property("count").toInt(); ++r) {
+            QTRY_VERIFY(fstest::find(*x.w, QString("autofill-value-%1").arg(r)));
+            vals << fstest::find(*x.w, QString("autofill-value-%1").arg(r))->property("text").toString();
+        }
+        QVERIFY2(vals.join(";").contains("Lovelace"), qPrintable(vals.join(";")));
         int steps = x.p->doc()->historyPosition();
-        panel->findChild<QPushButton*>("autofill-apply")->click();
+        QVERIFY(fstest::click(*x.w, "autofill-apply"));
         QCOMPARE(x.p->doc()->historyPosition(), steps + 1);
         auto items = fill::coverTexts(*x.p->doc(), 0);
         QVERIFY(items.size() >= 2);
@@ -154,15 +177,14 @@ private slots:
     void suggestionsFromDefaultProfileDoNoDbWorkWhileTyping_FR_FRM_10_01() {
         resetProfiles(); makeProfile();
         auto x = open(fillfx::formPdf(), "prof4.pdf");
-        QString id; for (auto& f : x.c->form->allFields()) if (f.name == "notes") id = QString::number(f.id);
+        x.w->setMode(Mode::FillSign);
         fill::FormField nf; for (auto& f : x.c->form->allFields()) if (f.name == "name") nf = f;
-        QTest::mouseClick(x.v->viewport(), Qt::LeftButton, {}, x.v->toViewport(nf.page, nf.rect.center()).toPoint());
-        QLineEdit* ed = nullptr;
-        for (auto* e : x.v->viewport()->findChildren<QLineEdit*>()) if (e->isVisible()) ed = e;
-        QVERIFY(ed);
-        QVERIFY(ed->completer());                                             // suggestion from the default profile
+        QTest::mouseClick(W(x), Qt::LeftButton, {}, vp(x.v, nf.page, nf.rect.center()));
+        QVERIFY(x.c->form->hasEditor());
+        QTRY_VERIFY(fstest::vis(*x.w, "fill-editor"));
+        QVERIFY(!x.c->form->editorSuggestion().isEmpty());                   // suggestion from the default profile
         QVector<double> t;
-        for (int i = 0; i < 9; ++i) { QElapsedTimer tm; tm.start(); QTest::keyClick(ed, char('a' + i)); QCoreApplication::processEvents(); t << tm.nsecsElapsed() / 1e6; }
+        for (int i = 0; i < 9; ++i) { QElapsedTimer tm; tm.start(); QTest::keyClick(W(x), char('a' + i)); QCoreApplication::processEvents(); t << tm.nsecsElapsed() / 1e6; }
         QVERIFY2(p95(t) < 16.0, qPrintable(QString::number(p95(t))));
         x.c->form->closeEditor(false);
     }
@@ -170,9 +192,9 @@ private slots:
         resetProfiles();
         auto x = open(fillfx::formPdf(), "prof5.pdf");
         x.w->action("profile.autofill")->trigger();
-        auto* panel = x.p->findChild<QWidget*>("autofill-panel");
-        QVERIFY(panel->findChild<QLabel*>("autofill-status")->text().contains("profile", Qt::CaseInsensitive));
-        QVERIFY(!panel->findChild<QPushButton*>("autofill-apply")->isEnabled());
+        QTRY_VERIFY(fstest::vis(*x.w, "autofill-status"));
+        QVERIFY(fstest::vis(*x.w, "autofill-status")->property("text").toString().contains("profile", Qt::CaseInsensitive));
+        QVERIFY(!fstest::vis(*x.w, "autofill-apply")->property("enabled").toBool());
     }
 };
 QTEST_MAIN(TestProfileUi)

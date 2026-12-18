@@ -1,7 +1,8 @@
 # Folio
 
-Open-source everyday PDF editor (GPL-3.0-or-later), native Linux desktop: **C++20, Qt 6 Widgets, MuPDF, SQLite**.
+Open-source everyday PDF editor (GPL-3.0-or-later), native Linux desktop: **C++20, Qt 6 Quick (QML UI), MuPDF, SQLite**.
 The earlier web/Tauri implementation lives on branch `backup/web-0.1.12` (reference for behaviour only).
+Qt Widgets UI backup: branch `backup/qt-widgets-0.2.1`; QML guide: [docs/QML-UI.md](docs/QML-UI.md).
 Requirements: [SPEC.md](SPEC.md) (§6 functional requirements, §7 GUI). Architecture and rules: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Commands

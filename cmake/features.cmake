@@ -1,0 +1,82 @@
+# Source files that are part of the Qt Quick UI build. Each area owns its section; add files as they are ported.
+# (Widgets-era files not listed here are not compiled; they are kept until their area is ported, then deleted.)
+set(FOLIO_FEATURES_SHELL
+  src/features/shell_file.cpp
+  src/features/shell_view.cpp
+  src/features/shell_select.cpp
+  src/features/view_modes.cpp
+  src/features/app_prefs.cpp
+)
+set(FOLIO_FEATURES_VIEW
+  src/features/view_sidebar.cpp
+  src/features/view_find.cpp
+  src/features/view_props.cpp
+  src/features/view_print.cpp
+  src/features/view_links.cpp
+  src/features/view_toolbar.cpp
+)
+set(FOLIO_FEATURES_ORGANISE
+  src/features/organise_feature.cpp
+  src/features/organise_grid.cpp
+  src/features/organise_thumbs.cpp
+  src/features/organise_dialogs.cpp
+  src/features/organise_export_ui.cpp
+  src/features/merge_wizard.cpp
+  src/features/split_wizard.cpp
+)
+set(FOLIO_FEATURES_ANNOTATE
+  src/features/annotate_ctrl.cpp
+  src/features/annotate_tools.cpp
+  src/features/annotate_edit.cpp
+  src/features/annotate_inspector.cpp
+  src/features/annotate_list.cpp
+  src/features/annotate_minibar.cpp
+  src/features/annotate_feature.cpp
+)
+set(FOLIO_FEATURES_FILLSIGN
+  src/features/fill_ctl.cpp
+  src/features/fill_feature.cpp
+  src/features/fill_form_overlay.cpp
+  src/features/fill_author_tool.cpp
+  src/features/fill_cover_tool.cpp
+  src/features/sign_actions.cpp
+  src/features/sign_dialogs.cpp
+  src/features/sign_place_tool.cpp
+  src/features/profile_ui.cpp
+)
+set(FOLIO_FEATURES_EDIT
+  src/features/edit_feature.cpp
+  src/features/edit_tool.cpp
+  src/features/edit_dialogs.cpp
+  src/features/edit_bookmarks.cpp
+)
+set(FOLIO_FEATURES_APP
+  src/features/app_help.cpp
+  src/features/app_palette.cpp
+  src/features/app_recovery.cpp
+  src/features/app_session.cpp
+  src/features/app_settings.cpp
+  src/features/opt_feature.cpp
+  src/features/opt_ocr_ui.cpp
+  src/features/sec_feature.cpp
+)
+# GUI tests (tests/gui/*.cpp) that are ported to the new shell
+set(FOLIO_GUI_TESTS
+  tests/gui/test_screens.cpp
+  tests/gui/test_shell.cpp
+  tests/gui/test_quality_instance.cpp
+  tests/gui/test_quality_perf.cpp
+  tests/gui/test_quality_layout.cpp
+  tests/gui/test_view_gui.cpp
+  tests/gui/test_organise_gui.cpp
+  tests/gui/test_annotate_gui.cpp
+  tests/gui/test_fill_form_gui.cpp
+  tests/gui/test_fill_author_gui.cpp
+  tests/gui/test_sign_place.cpp
+  tests/gui/test_sign_ui.cpp
+  tests/gui/test_profile_ui.cpp
+  tests/gui/test_fillsign_shots.cpp
+  tests/gui/test_edit_gui.cpp
+  tests/gui/test_app_gui.cpp
+  tests/gui/test_app_screens.cpp
+)

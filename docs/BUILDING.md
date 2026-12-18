@@ -2,7 +2,7 @@
 
 Ubuntu/Debian packages:
 
-    sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-svg-dev qt6-image-formats-plugins qt6-tools-dev libmupdf-dev \
+    sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-svg-dev qt6-image-formats-plugins qt6-tools-dev libmupdf-dev qt6-declarative-dev qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtquick-dialogs qml6-module-qt-labs-qmlmodels qml6-module-qt-labs-platform qml6-module-qtqml-models qml6-module-qtqml-workerscript qml6-module-qttest \
          libfreetype-dev libharfbuzz-dev libjpeg-dev libopenjp2-7-dev libjbig2dec0-dev libgumbo-dev libmujs-dev \
          libgl1-mesa-dev libxkbcommon-dev libqt6sql6-sqlite qt6-wayland
     # test oracles

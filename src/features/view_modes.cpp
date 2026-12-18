@@ -17,7 +17,7 @@ class ViewModes : public Feature {
 public:
     const char* id() const override { return "view-modes"; }
     void install(MainWindow& w) override {
-        QMenu* sub = w.menu("view")->addMenu(QObject::tr("&Reading mode"));
+        ActionList* sub = w.menu("view")->addMenu(QObject::tr("&Reading mode"), "book-open");
         sub->setObjectName("menu-reading");
         auto* grp = new QActionGroup(&w);
         const struct { const char* id; const char* text; const char* icon; int mode; } modes[] = {

@@ -24,6 +24,9 @@ QList<int> pagesFor(const QPrinter& printer, int pageCount);
 bool printPages(const PdfDoc& doc, QPrinter& printer, const Request& req, const std::atomic<bool>& cancel,
                 const std::function<void(int, int)>& progress = {}, QString* error = nullptr);
 
+/// Test seam: replaces the system print dialog. Returns true to print (the hook configures the printer: range, copies...).
+void setDialogHook(std::function<bool(QPrinter&)> f);
+
 /// Async wrapper used by the UI. Takes ownership of the printer. `finished` is emitted on the GUI thread.
 class Job : public QObject {
     Q_OBJECT

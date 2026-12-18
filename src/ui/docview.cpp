@@ -1,11 +1,13 @@
 #include "ui/docview.h"
 #include "ui/perf.h"
-#include <QApplication>
+#include "ui/actionlist.h"
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPointer>
-#include <QScrollBar>
+#include <QDebug>
+#include <QQuickWindow>
 #include <QWheelEvent>
 #include <cmath>
 
@@ -44,35 +46,47 @@ private:
 };
 
 // ---------------------------------------------------------------- view
-DocView::DocView(PdfDoc* doc, QWidget* parent) : QAbstractScrollArea(parent), m_doc(doc) {
+DocView::DocView(QQuickItem* parent) : QQuickPaintedItem(parent) { init(); }
+DocView::DocView(PdfDoc* doc, QQuickItem* parent) : QQuickPaintedItem(parent) { init(); setDocument(doc); }
+
+void DocView::init() {
     qRegisterMetaType<quint64>("quint64");
     qRegisterMetaType<qint64>("qint64");
-    setFrameShape(QFrame::NoFrame);
-    setFocusPolicy(Qt::StrongFocus);
-    setMouseTracking(true);
-    viewport()->setMouseTracking(true);
-    viewport()->setAttribute(Qt::WA_OpaquePaintEvent);
-    viewport()->setBackgroundRole(QPalette::Dark);
-    horizontalScrollBar()->setSingleStep(40);
-    verticalScrollBar()->setSingleStep(48);
+    setFlag(ItemHasContents, true);
+    setFlag(ItemAcceptsInputMethod, false);
+    setAcceptedMouseButtons(Qt::AllButtons);
+    setAcceptHoverEvents(true);
+    setActiveFocusOnTab(true);
+    setOpaquePainting(true);
+    setClip(true);
+    setRenderTarget(QQuickPaintedItem::FramebufferObject);
+    setPerformanceHint(QQuickPaintedItem::FastFBOResizing, true);
     m_pool.setMaxThreadCount(std::clamp(QThread::idealThreadCount() - 1, 2, 4));
     m_wantEpoch = std::make_shared<std::atomic<quint64>>(m_epoch);
     m_settleTimer = new QTimer(this);
     m_settleTimer->setSingleShot(true);
     m_settleTimer->setInterval(140);
-    connect(m_settleTimer, &QTimer::timeout, this, [this] { m_settled = true; requestVisibleTiles(); viewport()->update(); });
+    connect(m_settleTimer, &QTimer::timeout, this, [this] { m_settled = true; requestVisibleTiles(); update(); });
+}
+
+void DocView::setDocument(PdfDoc* doc) {
+    if (m_doc == doc) return;
+    m_doc = doc;
+    if (!doc) return;
     connect(doc, &PdfDoc::changed, this, &DocView::onDocChanged);
     relayout();
 }
+
+double DocView::dpr() const { return window() ? window()->effectiveDevicePixelRatio() : 1.0; }
 
 DocView::~DocView() { m_wantEpoch->store(0); m_pool.clear(); m_pool.waitForDone(); }
 
 int DocView::pageCount() const { return m_rects.size(); }
 
 double DocView::effectiveFit(FitMode m) const {
-    const int n = m_doc->pageCount();
+    const int n = m_doc ? m_doc->pageCount() : 0;
     if (n == 0) return 1.0;
-    const double vw = viewport()->width() - 2 * kMargin, vh = viewport()->height() - 2 * kMargin;
+    const double vw = width() - 2 * kMargin, vh = height() - 2 * kMargin;
     if (m == FitMode::Actual) return 96.0 / 72.0;
     if (m == FitMode::Page) {
         QSizeF s = m_doc->pageSize(std::clamp(m_current, 0, n - 1));
@@ -91,16 +105,16 @@ double DocView::effectiveFit(FitMode m) const {
 }
 
 void DocView::relayout() {
-    if (m_inRelayout) return;
+    if (m_inRelayout || !m_doc || width() < 1 || height() < 1) return;
     m_inRelayout = true;
     const int n = m_doc->pageCount();
     // keep the point at the top of the viewport stable across relayouts
     int anchorPage = -1; QPointF anchorPt;
-    if (!m_rects.isEmpty()) { PageHit h = hitTest(QPoint(viewport()->width() / 2, 4), true); anchorPage = h.page; anchorPt = h.pt; }
+    if (!m_rects.isEmpty()) { PageHit h = hitTest(QPointF(width() / 2, 4), true); anchorPage = h.page; anchorPt = h.pt; }
     double oldZoom = m_zoom;
     if (m_fit != FitMode::Custom) m_zoom = effectiveFit(m_fit);
     m_rects.clear(); m_rects.reserve(n);
-    const double vw = viewport()->width(), vh = viewport()->height();
+    const double vw = width(), vh = height();
     double y = kMargin, maxRight = 0;
     if (m_layout == Layout::TwoPage) {
         for (int i = 0; i < n; i += 2) {
@@ -129,10 +143,11 @@ void DocView::relayout() {
         }
     }
     m_content = QSizeF(std::max(maxRight, vw), y + (m_layout == Layout::Single ? 0 : kMargin - kGap));
-    updateScrollBars();
+    m_sx = std::clamp(m_sx, 0.0, maxScrollX());
+    m_sy = std::clamp(m_sy, 0.0, maxScrollY());
     if (anchorPage >= 0 && anchorPage < m_rects.size()) {
         QPointF c = m_rects[anchorPage].topLeft() + anchorPt * m_zoom;
-        verticalScrollBar()->setValue(int(c.y() - 4));
+        m_sy = std::clamp(std::floor(c.y() - 4), 0.0, maxScrollY());
     }
     m_inRelayout = false;
     if (std::abs(m_zoom - oldZoom) > 1e-9) {
@@ -141,36 +156,43 @@ void DocView::relayout() {
     }
     updateCurrentPage();
     requestVisibleTiles();
-    viewport()->update();
+    update();
     emit layoutChanged();
+    emit scrolled();
 }
 
-void DocView::updateScrollBars() {
-    QSize vp = viewport()->size();
-    horizontalScrollBar()->setRange(0, std::max(0, int(m_content.width()) - vp.width()));
-    horizontalScrollBar()->setPageStep(vp.width());
-    verticalScrollBar()->setRange(0, std::max(0, int(std::ceil(m_content.height())) - vp.height()));
-    verticalScrollBar()->setPageStep(int(vp.height() * 0.9));
+void DocView::geometryChange(const QRectF& n, const QRectF& o) {
+    QQuickPaintedItem::geometryChange(n, o);
+    if (n.size() != o.size()) relayout();
 }
+
+void DocView::applyScroll() {
+    perf::LatencyMeter::instance().begin("scroll");
+    updateCurrentPage();
+    requestVisibleTiles();
+    update();
+    emit scrolled();
+    emit viewChanged();
+}
+void DocView::setScrollX(double v) { v = std::clamp(std::round(v), 0.0, maxScrollX()); if (v == m_sx) return; m_sx = v; applyScroll(); }
+void DocView::setScrollY(double v) { v = std::clamp(std::round(v), 0.0, maxScrollY()); if (v == m_sy) return; m_sy = v; applyScroll(); }
 
 QRectF DocView::pageRect(int page) const { return page >= 0 && page < m_rects.size() ? m_rects[page] : QRectF(); }
-QRectF DocView::pageRectInViewport(int page) const {
-    return pageRect(page).translated(-horizontalScrollBar()->value(), -verticalScrollBar()->value());
-}
+QRectF DocView::pageRectInViewport(int page) const { return pageRect(page).translated(-m_sx, -m_sy); }
 
 QList<int> DocView::visiblePages() const {
     QList<int> out;
     if (m_rects.isEmpty()) return out;
-    const double top = verticalScrollBar()->value(), bottom = top + viewport()->height();
+    const double top = m_sy, bottom = top + height();
     auto it = std::lower_bound(m_rects.begin(), m_rects.end(), top, [](const QRectF& r, double y) { return r.bottom() < y; });
     for (int i = int(it - m_rects.begin()); i < m_rects.size() && m_rects[i].top() <= bottom; ++i) out << i;
     return out;
 }
 
-PageHit DocView::hitTest(const QPoint& vp, bool clamp) const {
+PageHit DocView::hitTest(const QPointF& vp, bool clamp) const {
     PageHit h;
     if (m_rects.isEmpty()) return h;
-    QPointF c(vp.x() + horizontalScrollBar()->value(), vp.y() + verticalScrollBar()->value());
+    QPointF c(vp.x() + m_sx, vp.y() + m_sy);
     auto it = std::lower_bound(m_rects.begin(), m_rects.end(), c.y(), [](const QRectF& r, double y) { return r.bottom() < y; });
     int best = -1; double bestD = 1e18;
     for (int i = int(it - m_rects.begin()); i < m_rects.size() && (i == it - m_rects.begin() || m_rects[i].top() <= c.y() + 1e-6 || clamp); ++i) {
@@ -194,44 +216,42 @@ QRectF DocView::toViewport(int page, const QRectF& r) const { return QRectF(toVi
 
 void DocView::updateCurrentPage() {
     if (m_rects.isEmpty() || m_navigating) return;
-    PageHit h = hitTest(QPoint(viewport()->width() / 2, viewport()->height() / 3), true);
+    PageHit h = hitTest(QPointF(width() / 2, height() / 3), true);
     if (h.page >= 0 && h.page != m_current) { m_current = h.page; emit currentPageChanged(m_current); }
 }
 
 // ---------------------------------------------------------------- zoom / layout / nav
 void DocView::setZoom(double z) {
-    m_fit = FitMode::Custom;
     double nz = std::clamp(z, kMinZoom, kMaxZoom);
+    m_fit = FitMode::Custom;
     if (std::abs(nz - m_zoom) < 1e-9) return;
-    m_zoom = nz;
-    // relayout keeps m_zoom for Custom; emulate the anchor handling by faking oldZoom
-    double keep = m_zoom;
-    m_zoom = keep;
-    perf::LatencyMeter::instance().begin("zoom");
-    relayout();
-    emit zoomChanged(m_zoom);
+    zoomBy(nz / m_zoom);
 }
 void DocView::setFitMode(FitMode m) { m_fit = m; perf::LatencyMeter::instance().begin("zoom"); relayout(); emit zoomChanged(m_zoom); }
 void DocView::setLayout(Layout l) { if (l == m_layout) return; m_layout = l; relayout(); goToPage(m_current); }
-void DocView::resetTiles() { ++m_epoch; m_wantEpoch->store(m_epoch); m_tiles.clear(); m_previews.clear(); m_pending.clear(); m_pendingPreviews.clear(); requestVisibleTiles(); viewport()->update(); }
+void DocView::resetTiles() { ++m_epoch; m_wantEpoch->store(m_epoch); m_tiles.clear(); m_previews.clear(); m_pending.clear(); m_pendingPreviews.clear(); requestVisibleTiles(); update(); }
 void DocView::setInvert(bool on) { if (on == m_invert) return; m_invert = on; resetTiles(); }
 void DocView::setReadingTone(int tone) { if (tone == m_tone) return; m_tone = tone; resetTiles(); }
 
 void DocView::zoomBy(double factor, const QPointF* anchor) {
-    QPoint a = anchor ? anchor->toPoint() : QPoint(viewport()->width() / 2, viewport()->height() / 2);
+    QPointF a = anchor ? *anchor : QPointF(width() / 2, height() / 2);
     PageHit h = hitTest(a, true);
     double nz = std::clamp(m_zoom * factor, kMinZoom, kMaxZoom);
     if (std::abs(nz - m_zoom) < 1e-9) return;
     m_fit = FitMode::Custom;
     m_zoom = nz;
     perf::LatencyMeter::instance().begin("zoom");
-    double saved = m_zoom;
+    const double saved = m_zoom;
     relayout();
     m_zoom = saved;
     if (h.page >= 0 && h.page < m_rects.size()) {
         QPointF c = m_rects[h.page].topLeft() + h.pt * m_zoom;
-        horizontalScrollBar()->setValue(int(c.x() - a.x()));
-        verticalScrollBar()->setValue(int(c.y() - a.y()));
+        m_sx = std::clamp(std::floor(c.x() - a.x()), 0.0, maxScrollX());
+        m_sy = std::clamp(std::floor(c.y() - a.y()), 0.0, maxScrollY());
+        updateCurrentPage();
+        requestVisibleTiles();
+        update();
+        emit scrolled();
     }
     emit zoomChanged(m_zoom);
 }
@@ -240,10 +260,10 @@ void DocView::goToPage(int page, const QPointF& dest) {
     if (page < 0 || page >= m_rects.size()) return;
     QRectF r = m_rects[page];
     double y = r.top() - (m_layout == Layout::Single ? 0 : kMargin / 2);
-    if (m_layout == Layout::Single) y = r.center().y() - viewport()->height() / 2.0;
+    if (m_layout == Layout::Single) y = r.center().y() - height() / 2.0;
     if (dest.y() >= 0) y = r.top() + dest.y() * m_zoom - 24;
     m_navigating = true;                                   // the scroll below must not pick a different 'current' page (small pages)
-    verticalScrollBar()->setValue(int(y));
+    setScrollY(y);
     m_navigating = false;
     if (m_current != page) { m_current = page; emit currentPageChanged(page); }
 }
@@ -251,30 +271,29 @@ void DocView::goToPage(int page, const QPointF& dest) {
 void DocView::ensureVisible(int page, const QRectF& rp, int margin) {
     if (page < 0 || page >= m_rects.size()) return;
     QRectF r = QRectF(m_rects[page].topLeft() + rp.topLeft() * m_zoom, rp.size() * m_zoom);
-    int top = verticalScrollBar()->value(), vh = viewport()->height();
-    if (r.top() - margin < top) verticalScrollBar()->setValue(int(r.top() - margin));
-    else if (r.bottom() + margin > top + vh) verticalScrollBar()->setValue(int(r.bottom() + margin - vh));
-    int left = horizontalScrollBar()->value(), vw = viewport()->width();
-    if (r.left() - margin < left) horizontalScrollBar()->setValue(int(r.left() - margin));
-    else if (r.right() + margin > left + vw) horizontalScrollBar()->setValue(int(r.right() + margin - vw));
+    if (r.top() - margin < m_sy) setScrollY(r.top() - margin);
+    else if (r.bottom() + margin > m_sy + height()) setScrollY(r.bottom() + margin - height());
+    if (r.left() - margin < m_sx) setScrollX(r.left() - margin);
+    else if (r.right() + margin > m_sx + width()) setScrollX(r.right() + margin - width());
 }
 
 // ---------------------------------------------------------------- overlays
 void DocView::addOverlay(Overlay* o) {
     if (m_overlays.contains(o)) return;
     m_overlays.append(o);
-    connect(o, &Overlay::updateRequested, viewport(), qOverload<>(&QWidget::update));
-    viewport()->update();
+    connect(o, &Overlay::updateRequested, this, [this] { update(); });
+    update();
 }
-void DocView::removeOverlay(Overlay* o) { m_overlays.removeAll(o); if (m_tool == o) m_tool = nullptr; if (m_grab == o) m_grab = nullptr; viewport()->update(); }
+void DocView::removeOverlay(Overlay* o) { m_overlays.removeAll(o); if (m_tool == o) m_tool = nullptr; if (m_grab == o) m_grab = nullptr; update(); }
 void DocView::setTool(Overlay* t) {
     if (t && !m_overlays.contains(t)) addOverlay(t);
     m_tool = t;
-    viewport()->setCursor(Qt::ArrowCursor);
-    viewport()->update();
+    setCursor(Qt::ArrowCursor);
+    update();
 }
-void DocView::updatePage(int) { viewport()->update(); }
-void DocView::setSearchHighlights(const QMap<int, QVector<QRectF>>& hits, QPair<int, int> cur) { m_hits = hits; m_curHit = cur; viewport()->update(); }
+void DocView::updatePage(int) { update(); }
+void DocView::setSearchHighlights(const QMap<int, QVector<QRectF>>& hits, QPair<int, int> cur) { m_hits = hits; m_curHit = cur; update(); }
+void DocView::showContextMenu(ActionList* menu, const QPointF& pos) { menu->setParent(this); emit contextMenuRequested(menu, pos); }
 
 // ---------------------------------------------------------------- tiles
 void DocView::invalidatePages(const QList<int>& pages) {
@@ -286,7 +305,7 @@ void DocView::invalidatePages(const QList<int>& pages) {
     }
     m_pending.clear(); m_pendingPreviews.clear();
     requestVisibleTiles();
-    viewport()->update();
+    update();
 }
 
 void DocView::onDocChanged(const QList<int>& pages) {
@@ -308,13 +327,13 @@ static int quantKey(double s, bool exact) {
 }
 
 void DocView::requestVisibleTiles() {
-    if (m_rects.isEmpty()) return;
-    m_dpr = viewport()->devicePixelRatioF();
+    if (m_rects.isEmpty() || !m_doc) return;
+    m_dpr = dpr();
     const double S = m_zoom * m_dpr;
     const int sk = quantKey(S, m_settled);
     const double R = m_settled ? (sk - 100000) / 1000.0 : std::pow(1.04, sk - 500);
-    const double top = verticalScrollBar()->value(), bottom = top + viewport()->height();
-    const double pre = viewport()->height() * 0.75;     // prefetch band
+    const double top = m_sy, bottom = top + height();
+    const double pre = height() * 0.75;     // prefetch band
     auto it = std::lower_bound(m_rects.begin(), m_rects.end(), top - pre, [](const QRectF& r, double y) { return r.bottom() < y; });
     for (int p = int(it - m_rects.begin()); p < m_rects.size() && m_rects[p].top() <= bottom + pre; ++p) {
         bool vis = m_rects[p].bottom() >= top && m_rects[p].top() <= bottom;
@@ -322,13 +341,12 @@ void DocView::requestVisibleTiles() {
         if (!vis && !m_settled) continue;
         QSizeF ps = m_doc->pageSize(p);
         const double pw = ps.width() * R, ph = ps.height() * R;
-        // tile range intersecting the viewport, in device px of the page at scale R
         const double f = S / R, df = f / m_dpr;          // logical px per device px at scale R
         QRectF r = m_rects[p];
         double y0 = std::max(0.0, (top - r.top()) / df);
         double y1 = std::min(ph, (bottom - r.top()) / df);
-        double x0 = std::max(0.0, (horizontalScrollBar()->value() - r.left()) / df);
-        double x1 = std::min(pw, (horizontalScrollBar()->value() + viewport()->width() - r.left()) / df);
+        double x0 = std::max(0.0, (m_sx - r.left()) / df);
+        double x1 = std::min(pw, (m_sx + width() - r.left()) / df);
         if (!vis) { y0 = 0; y1 = std::min(ph, 2.0 * m_tileSize); x0 = 0; x1 = std::min(pw, 2.0 * m_tileSize); }
         int tx0 = int(x0 / m_tileSize), tx1 = int(std::max(x0, x1 - 1) / m_tileSize), ty0 = int(y0 / m_tileSize), ty1 = int(std::max(y0, y1 - 1) / m_tileSize);
         for (int ty = ty0; ty <= ty1; ++ty) for (int tx = tx0; tx <= tx1; ++tx) requestTile(p, tx, ty, sk, vis ? 10 : 2);
@@ -360,86 +378,69 @@ void DocView::onTileReady(quint64 gen, int page, qint64 key, const QImage& img) 
         if (gen != m_epoch || img.isNull()) return;
         if (m_previews.size() > 400) m_previews.clear();
         m_previews.insert(p, QPixmap::fromImage(img));
-        if (visiblePages().contains(p)) viewport()->update();
+        if (visiblePages().contains(p)) update();
         return;
     }
     m_pending.remove(key);
     if (gen == m_epoch && !img.isNull()) {
         auto* pm = new QPixmap(QPixmap::fromImage(img));
         m_tiles.insert(key, pm, std::max(1, int(img.sizeInBytes() / 1024)));
-        viewport()->update();
+        update();
     }
     if (m_pending.isEmpty() && m_pendingPreviews.isEmpty()) emit tilesIdle();
 }
 
 // ---------------------------------------------------------------- painting
-void DocView::paintEvent(QPaintEvent* ev) {
-    QPainter p(viewport());
-    const QPalette pal = palette();
-    p.fillRect(ev->rect(), pal.color(QPalette::Dark).darker(m_invert ? 150 : 100));
-    const double dpr = viewport()->devicePixelRatioF();
-    const double S = m_zoom * dpr;
+void DocView::paint(QPainter* p) {
+    if (!m_doc) return;
+    p->fillRect(QRectF(0, 0, width(), height()), m_canvas);
+    const double dp = dpr();
+    const double S = m_zoom * dp;
     const int sk = quantKey(S, m_settled);
     const double R = m_settled ? (sk - 100000) / 1000.0 : std::pow(1.04, sk - 500);
     const double f = S / R;
-    const int ox = horizontalScrollBar()->value(), oy = verticalScrollBar()->value();
+    const double ox = m_sx, oy = m_sy;
     for (int page : visiblePages()) {
         QRectF pr = m_rects[page].translated(-ox, -oy);
-        if (!pr.intersects(ev->rect())) continue;
         QRectF prAligned = QRectF(pr.topLeft(), pr.size());
-        p.setPen(QPen(QColor(0, 0, 0, 60), 1));
-        p.setBrush(m_invert ? QColor(30, 30, 30) : (m_tone == 1 ? QColor(244, 232, 206) : QColor(Qt::white)));
-        p.drawRect(prAligned.adjusted(-0.5, -0.5, 0.5, 0.5));
-        p.save();
-        p.setClipRect(prAligned);
+        p->setPen(QPen(QColor(0, 0, 0, 40), 1));
+        p->setBrush(m_invert ? QColor(30, 30, 30) : (m_tone == 1 ? QColor(244, 232, 206) : QColor(Qt::white)));
+        p->drawRect(prAligned.adjusted(-0.5, -0.5, 0.5, 0.5));
+        p->save();
+        p->setClipRect(prAligned);
         auto pv = m_previews.constFind(page);
-        if (pv != m_previews.constEnd()) p.drawPixmap(prAligned, *pv, QRectF(QPointF(0, 0), QSizeF(pv->size())));
+        if (pv != m_previews.constEnd()) p->drawPixmap(prAligned, *pv, QRectF(QPointF(0, 0), QSizeF(pv->size())));
         QSizeF ps = m_doc->pageSize(page);
         const int tsz = m_tileSize;
         const double pw = ps.width() * R, ph = ps.height() * R;
-        const double df = f / dpr;
+        const double df = f / dp;
         double vx0 = std::max(0.0, (-pr.left()) / df), vy0 = std::max(0.0, (-pr.top()) / df);
-        double vx1 = std::min(pw, (viewport()->width() - pr.left()) / df), vy1 = std::min(ph, (viewport()->height() - pr.top()) / df);
+        double vx1 = std::min(pw, (width() - pr.left()) / df), vy1 = std::min(ph, (height() - pr.top()) / df);
         for (int ty = int(vy0 / tsz); ty <= int(std::max(vy0, vy1 - 1) / tsz); ++ty)
             for (int tx = int(vx0 / tsz); tx <= int(std::max(vx0, vx1 - 1) / tsz); ++tx) {
                 qint64 key = mkKey(page, tx, ty, sk, m_invert);
                 QPixmap* t = m_tiles.object(key);
                 if (!t) continue;
                 QRectF d2(pr.left() + (tx * tsz) * df, pr.top() + (ty * tsz) * df, t->width() * df, t->height() * df);
-                p.drawPixmap(d2, *t, QRectF(QPointF(0, 0), QSizeF(t->size())));
+                p->drawPixmap(d2, *t, QRectF(QPointF(0, 0), QSizeF(t->size())));
             }
-        // search highlights
         auto hit = m_hits.constFind(page);
         if (hit != m_hits.constEnd()) {
-            p.save(); p.translate(pr.topLeft()); p.scale(m_zoom, m_zoom);
+            p->save(); p->translate(pr.topLeft()); p->scale(m_zoom, m_zoom);
             for (int i = 0; i < hit->size(); ++i) {
                 bool cur = m_curHit.first == page && m_curHit.second == i;
-                p.fillRect((*hit)[i], cur ? QColor(255, 140, 0, 130) : QColor(255, 235, 0, 110));
+                p->fillRect((*hit)[i], cur ? QColor(255, 140, 0, 130) : QColor(255, 235, 0, 110));
             }
-            p.restore();
+            p->restore();
         }
         for (Overlay* o : m_overlays) {
-            p.save(); p.translate(pr.topLeft()); p.scale(m_zoom, m_zoom); p.setRenderHint(QPainter::Antialiasing);
-            o->paintPage(p, *this, page);
-            p.restore();
+            p->save(); p->translate(pr.topLeft()); p->scale(m_zoom, m_zoom); p->setRenderHint(QPainter::Antialiasing);
+            o->paintPage(*p, *this, page);
+            p->restore();
         }
-        p.restore();
+        p->restore();
     }
-    p.end();
     perf::LatencyMeter::instance().done();
-}
-
-void DocView::resizeEvent(QResizeEvent* e) {
-    QAbstractScrollArea::resizeEvent(e);
-    relayout();
-}
-
-void DocView::scrollContentsBy(int, int) {
-    perf::LatencyMeter::instance().begin("scroll");
-    updateCurrentPage();
-    requestVisibleTiles();
-    viewport()->update();
-    emit viewChanged();
 }
 
 void DocView::wheelEvent(QWheelEvent* e) {
@@ -451,11 +452,17 @@ void DocView::wheelEvent(QWheelEvent* e) {
         return;
     }
     perf::LatencyMeter::instance().begin("scroll");
-    QAbstractScrollArea::wheelEvent(e);
+    const QPoint px = e->pixelDelta(), ang = e->angleDelta();
+    double dy = !px.isNull() ? px.y() : ang.y() * 0.4 * 3;
+    double dx = !px.isNull() ? px.x() : ang.x() * 0.33 * 3;
+    if (e->modifiers() & Qt::ShiftModifier) std::swap(dx, dy);
+    setScrollY(m_sy - dy);
+    setScrollX(m_sx - dx);
+    e->accept();
 }
 
 bool DocView::dispatch(QMouseEvent* e, int kind) {
-    PageHit h = hitTest(e->position().toPoint(), m_grab != nullptr);
+    PageHit h = hitTest(e->position(), m_grab != nullptr);
     QList<Overlay*> order;
     if (m_grab && kind != 0) order << m_grab;
     else { if (m_tool) order << m_tool; for (int i = m_overlays.size() - 1; i >= 0; --i) if (m_overlays[i] != m_tool) order << m_overlays[i]; }
@@ -467,56 +474,59 @@ bool DocView::dispatch(QMouseEvent* e, int kind) {
         case 2: used = o->mouseRelease(*this, h, e); break;
         case 3: used = o->mouseDoubleClick(*this, h, e); break;
         }
-        if (used) { viewport()->update(); return true; }
     }
     return false;
 }
 
 void DocView::mousePressEvent(QMouseEvent* e) {
     perf::LatencyMeter::instance().begin("mouse");
-    setFocus();
-    if (!dispatch(e, 0)) QAbstractScrollArea::mousePressEvent(e);
+    forceActiveFocus();
+    if (e->button() == Qt::RightButton) {
+        PageHit h = hitTest(e->position());
+        for (int i = m_overlays.size() - 1; i >= 0; --i) if (m_overlays[i]->contextMenu(*this, h, e->position())) { e->accept(); update(); return; }
+        e->accept();
+        return;
+    }
+    dispatch(e, 0);
+    e->accept();
 }
-void DocView::mouseMoveEvent(QMouseEvent* e) {
-    if (!dispatch(e, 1)) {
-        PageHit h = hitTest(e->position().toPoint());
+void DocView::mouseMoveEvent(QMouseEvent* e) { dispatch(e, 1); }
+void DocView::hoverMoveEvent(QHoverEvent* he) {
+    perf::LatencyMeter::instance().begin("mouse");
+    QMouseEvent e(QEvent::MouseMove, he->position(), he->position(), Qt::NoButton, Qt::NoButton, he->modifiers());
+    if (!dispatch(&e, 1)) {
+        PageHit h = hitTest(he->position());
         QCursor c = Qt::ArrowCursor;
-        for (int i = m_overlays.size() - 1; i >= 0; --i) { QCursor oc = m_overlays[i]->cursorAt(*this, h); if (oc.shape() != Qt::ArrowCursor || oc.pixmap().isNull() == false) { c = oc; break; } }
-        viewport()->setCursor(c);
+        for (int i = m_overlays.size() - 1; i >= 0; --i) { QCursor oc = m_overlays[i]->cursorAt(*this, h); if (oc.shape() != Qt::ArrowCursor || !oc.pixmap().isNull()) { c = oc; break; } }
+        setCursor(c);
     }
 }
-void DocView::mouseReleaseEvent(QMouseEvent* e) { dispatch(e, 2); m_grab = nullptr; }
-void DocView::mouseDoubleClickEvent(QMouseEvent* e) { if (!dispatch(e, 3)) QAbstractScrollArea::mouseDoubleClickEvent(e); }
-void DocView::leaveEvent(QEvent* e) { QAbstractScrollArea::leaveEvent(e); }
-
-void DocView::contextMenuEvent(QContextMenuEvent* e) {
-    PageHit h = hitTest(viewport()->mapFromGlobal(e->globalPos()));
-    for (int i = m_overlays.size() - 1; i >= 0; --i) if (m_overlays[i]->contextMenu(*this, h, e)) { e->accept(); return; }
-}
+void DocView::mouseReleaseEvent(QMouseEvent* e) { dispatch(e, 2); m_grab = nullptr; emit mouseReleased(); }
+void DocView::mouseDoubleClickEvent(QMouseEvent* e) { dispatch(e, 3); }
 
 void DocView::keyPressEvent(QKeyEvent* e) {
     perf::LatencyMeter::instance().begin("key");
-    for (int i = m_overlays.size() - 1; i >= 0; --i) if (m_overlays[i]->keyPress(*this, e)) { e->accept(); viewport()->update(); return; }
-    auto* vs = verticalScrollBar();
+    for (int i = m_overlays.size() - 1; i >= 0; --i) if (m_overlays[i]->keyPress(*this, e)) { e->accept(); update(); return; }
+    const double step = 48, page = height() * 0.9;
     switch (e->key()) {
     case Qt::Key_PageDown: case Qt::Key_PageUp: case Qt::Key_Space: {
         const bool back = e->key() == Qt::Key_PageUp || (e->key() == Qt::Key_Space && (e->modifiers() & Qt::ShiftModifier));
         if (m_layout != Layout::Continuous) {            // one screen = one page (or one spread)
-            const int step = m_layout == Layout::TwoPage ? 2 : 1;
-            int target = m_layout == Layout::TwoPage ? (m_current & ~1) + (back ? -step : step) : m_current + (back ? -step : step);
+            const int st = m_layout == Layout::TwoPage ? 2 : 1;
+            int target = m_layout == Layout::TwoPage ? (m_current & ~1) + (back ? -st : st) : m_current + (back ? -st : st);
             goToPage(std::clamp(target, 0, std::max(0, pageCount() - 1)));
-        } else vs->setValue(vs->value() + (back ? -vs->pageStep() : vs->pageStep()));
-        return;
+        } else setScrollY(m_sy + (back ? -page : page));
+        e->accept(); return;
     }
-    case Qt::Key_Home: if (e->modifiers() & Qt::ControlModifier || true) { goToPage(0); } return;
-    case Qt::Key_End: goToPage(std::max(0, pageCount() - 1)); return;
-    case Qt::Key_Down: vs->setValue(vs->value() + vs->singleStep()); return;
-    case Qt::Key_Up: vs->setValue(vs->value() - vs->singleStep()); return;
-    case Qt::Key_Left: horizontalScrollBar()->setValue(horizontalScrollBar()->value() - 40); return;
-    case Qt::Key_Right: horizontalScrollBar()->setValue(horizontalScrollBar()->value() + 40); return;
+    case Qt::Key_Home: goToPage(0); e->accept(); return;
+    case Qt::Key_End: goToPage(std::max(0, pageCount() - 1)); e->accept(); return;
+    case Qt::Key_Down: setScrollY(m_sy + step); e->accept(); return;
+    case Qt::Key_Up: setScrollY(m_sy - step); e->accept(); return;
+    case Qt::Key_Left: setScrollX(m_sx - 40); e->accept(); return;
+    case Qt::Key_Right: setScrollX(m_sx + 40); e->accept(); return;
     default: break;
     }
-    QAbstractScrollArea::keyPressEvent(e);
+    e->ignore();
 }
 
 } // namespace folio

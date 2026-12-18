@@ -57,11 +57,20 @@ export QMAKE="$QMAKE_BIN"
 export EXTRA_QT_PLUGINS="svg;sqldrivers;iconengines;imageformats;platforms;wayland-shell-integration;wayland-graphics-integration-client;wayland-decoration-client;platformthemes;xcbglintegrations;tls"
 export EXTRA_PLATFORM_PLUGINS="libqoffscreen.so;libqwayland-generic.so;libqwayland-egl.so"
 export LINUXDEPLOY_OUTPUT_VERSION="$VERSION"
+# Qt Quick: let the Qt plugin tool scan our QML for imports so it bundles the matching qml/ modules
+export QML_SOURCES_PATHS="$ROOT/qml"
+export QT_QUICK_CONTROLS_STYLE=Basic
 "$TOOLS/linuxdeploy-$ARCH.AppImage" --appdir "$APPDIR" \
     --executable "$APPDIR/usr/bin/folio" \
     --desktop-file "$APPDIR/usr/share/applications/folio.desktop" \
     --icon-file "$ROOT/packaging/icons/hicolor/256x256/apps/folio.png" --icon-filename folio \
     --plugin qt
+
+# Safety net: the QML modules the UI imports must be in the bundle even if the scanner missed one
+QMLDIR="$("$QMAKE_BIN" -query QT_INSTALL_QML)"
+for m in QtQuick QtQml Qt/labs/qmlmodels Qt/labs/platform; do
+    [ -d "$QMLDIR/$m" ] && [ ! -d "$APPDIR/usr/qml/$m" ] && { mkdir -p "$APPDIR/usr/qml/$(dirname "$m")"; cp -aL "$QMLDIR/$m" "$APPDIR/usr/qml/$(dirname "$m")/"; echo "   + qml $m"; }
+done
 
 # Qt plugins the Qt plugin tool does not pull in by itself: make sure the ones the smoke test relies on are present
 QTPLUG="$("$QMAKE_BIN" -query QT_INSTALL_PLUGINS)"
