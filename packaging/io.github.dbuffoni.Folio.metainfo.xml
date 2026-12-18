@@ -34,6 +34,16 @@
     <control>keyboard</control>
   </supports>
   <releases>
+    <release version="0.3.1" date="2026-12-18">
+      <description>
+        <p>Fixes the Organise grid selection test on small windows.</p>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-12-18">
+      <description>
+        <p>New Qt Quick interface.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-17">
       <description>
         <p>Native Qt 6 rewrite on the MuPDF engine.</p>
