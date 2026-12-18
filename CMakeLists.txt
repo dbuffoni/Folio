@@ -86,7 +86,7 @@ foreach(t ${TEST_SRC})
   target_include_directories(${tn} PRIVATE tests/support)
   target_link_libraries(${tn} PRIVATE folio_app Qt6::Test)
   add_test(NAME ${tn} COMMAND ${tn})
-  set_tests_properties(${tn} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Basic;FOLIO_DATA_DIR=${CMAKE_BINARY_DIR}/testdata" TIMEOUT 300)
+  set_tests_properties(${tn} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Basic;FOLIO_DATA_DIR=${CMAKE_BINARY_DIR}/testdata/${tn}" TIMEOUT 300)   # own data dir per test: signature DB and settings are shared state
 endforeach()
 
 # Tests that assert wall-clock latency (p95 scroll/click) or time real animations are not run beside other tests:
