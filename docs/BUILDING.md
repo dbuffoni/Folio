@@ -17,6 +17,8 @@ Build and test:
     ctest --test-dir build --output-on-failure      # offscreen, no display needed
     xvfb-run -a build/folio some.pdf                # or just run build/folio
 
+OCR needs `libtesseract-dev libleptonica-dev` (and `tesseract-ocr-eng tesseract-ocr-ita` for the data the AppImage bundles); see [OCR.md](OCR.md).
+
 ## Install from a build
 
     cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr

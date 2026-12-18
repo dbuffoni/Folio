@@ -103,6 +103,22 @@ fi
 # plugins copied late still need their library dependencies resolved
 "$TOOLS/linuxdeploy-$ARCH.AppImage" --appdir "$APPDIR" $(find "$APPDIR/usr/plugins" -name '*.so' -newer "$APPDIR/usr/bin/folio" -printf '--library %p ' 2>/dev/null) >/dev/null 2>&1 || true
 
+# OCR language data (FR-OCR-02): English and Italian travel with the AppImage (Apache-2.0); other languages are added by the user
+# to ~/.local/share/Folio/tessdata (see docs/OCR.md). Taken from the distribution's tesseract-ocr-<lang> packages, else downloaded.
+echo "== OCR language data"
+TESSOUT="$APPDIR/usr/share/tessdata"; mkdir -p "$TESSOUT"
+for lang in eng ita osd; do
+    src="$(ls /usr/share/tesseract-ocr/*/tessdata/$lang.traineddata /usr/share/tessdata/$lang.traineddata 2>/dev/null | head -1 || true)"
+    if [ -n "$src" ]; then cp "$src" "$TESSOUT/"
+    else curl -fsSL --retry 3 -o "$TESSOUT/$lang.traineddata" "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/$lang.traineddata" || echo "   WARNING: no $lang data"; fi
+done
+ls -1 "$TESSOUT" | sed 's/^/   /'
+if ldd "$APPDIR/usr/bin/folio" | grep -q tesseract; then
+    [ -s "$TESSOUT/eng.traineddata" ] || { echo "ERROR: OCR is linked but eng.traineddata is missing from the bundle" >&2; exit 1; }
+else
+    echo "   WARNING: this build has no Tesseract (install libtesseract-dev libleptonica-dev): OCR will be unavailable"
+fi
+
 # Licence texts of every bundled library (LGPL/AGPL/BSD notices must travel with the binaries)
 # every bundled plugin must resolve its Qt/Wayland libraries from the bundle alone (no LD_LIBRARY_PATH, as on a user's machine)
 bad=""

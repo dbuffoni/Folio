@@ -1,4 +1,5 @@
 // OCR dialog, progress and the "this page is a scan" banner (FR-OCR-01..06, 09).
+#include <QDir>
 #include "features/opt_ocr_ui.h"
 #include "core/edit_text.h"
 #include "core/opt_ocr.h"
@@ -52,7 +53,7 @@ void showOcr(MainWindow& w) {
     QVariantList langs;
     for (const QString& l : ocrLanguages())
         langs << QVariantMap{{"code", l}, {"label", l == "eng" ? QObject::tr("English") : l == "ita" ? QObject::tr("Italian") : l}, {"checked", l == "eng"}};
-    const QVariantMap res = w.execDialog("app/AppOcrDialog", {{"languages", langs}});
+    const QVariantMap res = w.execDialog("app/AppOcrDialog", {{"languages", langs}, {"dataFolder", QDir::toNativeSeparators(userTessdataDir())}});
     if (!res.value("accepted").toBool()) return;
     const QStringList sel = res.value("langs").toStringList();
     const int scope = res.value("scope").toInt();             // 0 current page, 1 all pages, 2 pages without text
