@@ -474,6 +474,7 @@ bool DocView::dispatch(QMouseEvent* e, int kind) {
         case 2: used = o->mouseRelease(*this, h, e); break;
         case 3: used = o->mouseDoubleClick(*this, h, e); break;
         }
+        if (used) { update(); return true; }
     }
     return false;
 }
