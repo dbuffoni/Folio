@@ -16,6 +16,26 @@ Rectangle {
         color: Theme.textMuted; font.pixelSize: Theme.fontSmall
     }
     Row {
+        anchors.left: parent.left; anchors.leftMargin: 160; anchors.verticalCenter: parent.verticalCenter
+        spacing: Theme.s3
+        visible: root.page !== null && root.page !== undefined && (root.page.locked || root.page.signedDoc || root.page.repaired)
+        Row {
+            visible: root.page && root.page.locked; spacing: 4
+            Icon { objectName: "status-lock"; name: "lock"; size: 13; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
+            Text { objectName: "status-lock-text"; text: root.page ? root.page.lockText : ""; color: Theme.textMuted; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; anchors.verticalCenter: parent.verticalCenter }
+        }
+        Row {
+            visible: root.page && root.page.signedDoc; spacing: 4
+            Icon { name: "signature"; size: 13; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
+            Text { objectName: "status-signed-text"; text: qsTr("Signed: saving asks how to keep the signatures"); color: Theme.textMuted; font.pixelSize: Theme.fontSmall; anchors.verticalCenter: parent.verticalCenter }
+        }
+        Row {
+            visible: root.page && root.page.repaired; spacing: 4
+            Icon { name: "triangle-alert"; size: 13; color: Theme.danger; anchors.verticalCenter: parent.verticalCenter }
+            Text { objectName: "status-repaired-text"; text: qsTr("Repaired file"); color: Theme.danger; font.pixelSize: Theme.fontSmall; anchors.verticalCenter: parent.verticalCenter }
+        }
+    }
+    Row {
         visible: root.page !== null && root.page !== undefined
         anchors.right: parent.right; anchors.rightMargin: Theme.s3; anchors.verticalCenter: parent.verticalCenter
         spacing: 2

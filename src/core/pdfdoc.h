@@ -31,6 +31,12 @@ struct DocInfo {
     QString title, author, subject, keywords, creator, producer, version;
     bool encrypted = false, hasSignatures = false, hasForm = false, hasXfa = false;
 };
+/// Usage permissions of a password-protected file (FR-SEC-07). Unprotected files allow everything. These are requests to
+/// the viewer, not security.
+struct Permissions {
+    bool restricted = false;     // at least one permission is denied
+    bool print = true, copy = true, edit = true, annotate = true;
+};
 struct RenderOptions {
     double scale = 1.0;               // device px per point
     QRectF clip;                      // page space; empty = whole page
@@ -62,6 +68,8 @@ public:
     QRectF pageMediaBox(int page) const;       // PDF user space
     QString pageLabel(int page) const;
     DocInfo info() const;
+    Permissions permissions() const;
+    bool wasRepaired() const;                 // the file was damaged and MuPDF rebuilt its structure on open (FR-APP-13)
     /// Document lock (recursive): take it around direct pdf_* reads on the GUI thread; tile workers read the same document.
     QRecursiveMutex& lock() const { return m_mutex; }
     quint64 generation() const { return m_generation.load(); }

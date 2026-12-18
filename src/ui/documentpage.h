@@ -32,6 +32,11 @@ class DocumentPage : public QObject {
     Q_PROPERTY(QVariantMap inspector READ inspectorInfo NOTIFY inspectorChanged)          // {id,url,controller,title} or empty
     Q_PROPERTY(QVariantMap modeCanvas READ modeCanvasInfo NOTIFY modeChanged)             // {url,controller} or empty (= the page view)
     Q_PROPERTY(QVariantList canvasItems READ canvasItems NOTIFY panelsChanged)            // QML items floated over the canvas
+    Q_PROPERTY(bool locked READ locked CONSTANT)                           // password-protected with denied permissions (FR-SEC-07)
+    Q_PROPERTY(QString lockText READ lockText CONSTANT)
+    Q_PROPERTY(bool editAllowed READ editAllowed CONSTANT)
+    Q_PROPERTY(bool signedDoc READ signedDoc CONSTANT)                      // contains digital signatures (FR-APP-11)
+    Q_PROPERTY(bool repaired READ repaired CONSTANT)                        // opened in repair mode (FR-APP-13)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY undoChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY undoChanged)
 public:
@@ -43,6 +48,12 @@ public:
     MainWindow* window() const { return m_win; }
     QString title() const;
     bool dirty() const;
+    const Permissions& permissions() const { return m_perm; }
+    bool locked() const { return m_perm.restricted; }
+    bool editAllowed() const { return m_perm.edit && m_perm.annotate; }
+    bool signedDoc() const { return m_signed; }
+    bool repaired() const { return m_repaired; }
+    QString lockText() const;                          // "This file is protected: printing, copying not allowed"
     QString path() const { return m_doc->path(); }
     Mode mode() const { return m_mode; }
     int modeInt() const { return int(m_mode); }
@@ -93,6 +104,8 @@ signals:
 private:
     struct Panel { QString id, title, icon; QUrl url; QObject* controller; };
     PdfDoc* m_doc;
+    Permissions m_perm;
+    bool m_signed = false, m_repaired = false;
     MainWindow* m_win;
     DocView* m_view;
     QMap<Mode, Panel> m_modeCanvas;

@@ -13,12 +13,25 @@ static QVariantMap panelMap(const QString& id, const QString& title, const QStri
 
 DocumentPage::DocumentPage(PdfDoc* doc, MainWindow* win) : QObject(win), m_doc(doc), m_win(win) {
     doc->setParent(this);
+    m_perm = doc->permissions();
+    m_signed = doc->info().hasSignatures;
+    m_repaired = doc->wasRepaired();
     m_view = new DocView(doc);
     m_view->setParent(this);
     QQmlEngine::setObjectOwnership(m_view, QQmlEngine::CppOwnership);
     connect(doc, &PdfDoc::dirtyChanged, this, &DocumentPage::titleChanged);
     connect(doc, &PdfDoc::changed, this, &DocumentPage::undoChanged);
     for (Feature* f : FeatureRegistry::all()) f->documentOpened(*this);
+}
+
+QString DocumentPage::lockText() const {
+    if (!m_perm.restricted) return {};
+    QStringList no;
+    if (!m_perm.print) no << tr("printing");
+    if (!m_perm.copy) no << tr("copying text");
+    if (!m_perm.edit) no << tr("editing");
+    if (!m_perm.annotate) no << tr("adding comments");
+    return tr("Protected file: %1 not allowed by its owner").arg(no.join(QStringLiteral(", ")));
 }
 
 DocumentPage::~DocumentPage() {

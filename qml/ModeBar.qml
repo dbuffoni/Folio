@@ -21,7 +21,9 @@ Rectangle {
                 text: shell.modeName(index); iconName: shell.modeIcon(index)
                 checkable: true; checked: shell.mode === index
                 showText: root.width > 760
-                tip: shell.modeName(index)
+                readonly property bool blocked: index > 0 && shell.current !== null && shell.current !== undefined && !shell.current.editAllowed
+                enabled: !blocked
+                tip: blocked ? qsTr("The owner of this file does not allow changes") : shell.modeName(index)
                 onClicked: shell.mode = index
             }
         }

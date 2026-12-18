@@ -205,6 +205,27 @@ DocInfo PdfDoc::info() const {
     return d;
 }
 
+Permissions PdfDoc::permissions() const {
+    Permissions p;
+    if (!m_pdf || !m_pdf->crypt) return p;
+    fz_try(m_ctx) {
+        p.print = pdf_has_permission(m_ctx, m_pdf, FZ_PERMISSION_PRINT);
+        p.copy = pdf_has_permission(m_ctx, m_pdf, FZ_PERMISSION_COPY);
+        p.edit = pdf_has_permission(m_ctx, m_pdf, FZ_PERMISSION_EDIT);
+        p.annotate = pdf_has_permission(m_ctx, m_pdf, FZ_PERMISSION_ANNOTATE);
+    }
+    fz_catch(m_ctx) { p = Permissions(); }       // unreadable flags count as allowed
+    p.restricted = !(p.print && p.copy && p.edit && p.annotate);
+    return p;
+}
+
+bool PdfDoc::wasRepaired() const {
+    int r = 0;
+    fz_try(m_ctx) { r = m_pdf ? pdf_was_repaired(m_ctx, m_pdf) : 0; }
+    fz_catch(m_ctx) { r = 0; }
+    return r != 0;
+}
+
 QTransform PdfDoc::pageToPdf(int page) const { return pdfToPage(page).inverted(); }
 
 QTransform PdfDoc::pdfToPage(int page) const {

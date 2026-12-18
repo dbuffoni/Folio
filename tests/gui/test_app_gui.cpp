@@ -233,6 +233,91 @@ private slots:
         w.closeDocument(p, false);
     }
 
+    // ---------------------------------------------------------------- protected, signed and damaged files (0.3.2)
+    // a hand-written PDF with a correct xref; `extraCatalog` goes into the catalog, `extraObjs` are objects 4..
+    static QByteArray rawPdf(const QByteArray& extraCatalog, const QList<QByteArray>& extraObjs, const QByteArray& page3Extra) {
+        QList<QByteArray> o;
+        o << "<< /Type /Catalog /Pages 2 0 R " + extraCatalog + " >>" << "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+          << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] " + page3Extra + " >>";
+        o << extraObjs;
+        QByteArray out = "%PDF-1.7\n"; QList<int> off;
+        for (int i = 0; i < o.size(); ++i) { off << out.size(); out += QByteArray::number(i + 1) + " 0 obj\n" + o[i] + "\nendobj\n"; }
+        const int xref = out.size();
+        out += "xref\n0 " + QByteArray::number(o.size() + 1) + "\n0000000000 65535 f \n";
+        for (int v : off) out += QByteArray::number(v).rightJustified(10, '0') + " 00000 n \n";
+        out += "trailer\n<< /Size " + QByteArray::number(o.size() + 1) + " /Root 1 0 R >>\nstartxref\n" + QByteArray::number(xref) + "\n%%EOF\n";
+        return out;
+    }
+    static QByteArray signedPdf() {
+        return rawPdf("/AcroForm << /Fields [4 0 R] /SigFlags 3 >>",
+                      {"<< /Type /Annot /Subtype /Widget /FT /Sig /T (Sig1) /Rect [10 10 120 50] /P 3 0 R /F 4 /V 5 0 R >>",
+                       "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 10 20 10] /Contents <0000000000> /M (D:20260101000000Z) >>"},
+                      "/Annots [4 0 R]");
+    }
+    void signedDocumentAsksBeforeSaving_FR_APP_11() {
+        MainWindow w; w.resize(900, 700); w.show();
+        const QString f = tmp(signedPdf(), "signed.pdf");
+        auto* p = w.openFile(f);
+        QVERIFY(p);
+        QVERIFY(p->signedDoc());
+        QVERIFY(!p->locked());
+        p->doc()->rotatePages({0}, 90);
+        QVERIFY(p->dirty());
+        QStringList seen;
+        answer([&](const QString& n, const QVariantMap& props) { seen << n; Q_UNUSED(props); return QVariantMap{{"button", int(QMessageBox::Cancel)}, {"accepted", false}}; });
+        QVERIFY(!w.saveDocument(p, false));                      // Cancel: nothing written, still dirty
+        QVERIFY(seen.contains("MessageDialog"));
+        QVERIFY(p->dirty());
+        answer([&](const QString&, const QVariantMap&) { return QVariantMap{{"button", int(QMessageBox::Discard)}, {"accepted", true}}; });   // Rewrite
+        QVERIFY(w.saveDocument(p, false));
+        QVERIFY(!p->dirty());
+        w.closeDocument(p, false);
+    }
+    void protectedFileGatesCommandsAndModes_FR_SEC_07() {
+        const QString plain = tmp(testpdf::simple(2, 3), "perm-src.pdf");
+        const QString prot = QDir::tempPath() + "/folio-perm.pdf";
+        QFile::remove(prot);
+        if (QProcess::execute("qpdf", {"--encrypt", "", "owner", "256", "--print=none", "--extract=n", "--modify=none", "--annotate=n", "--", plain, prot}) > 3) QSKIP("qpdf is not available");
+        MainWindow w; w.resize(900, 700); w.show();
+        w.setMode(Mode::Edit);
+        QCOMPARE(w.mode(), Mode::Edit);
+        auto* p = w.openFile(prot);
+        QVERIFY(p);
+        QVERIFY(p->locked());
+        QVERIFY(!p->editAllowed());
+        QVERIFY2(p->lockText().contains("printing") && p->lockText().contains("copying"), qPrintable(p->lockText()));
+        QCOMPARE(w.mode(), Mode::View);                         // opened view-only even though Edit was the last mode
+        QVERIFY(w.action("file.print") && !w.action("file.print")->isEnabled());
+        QVERIFY(!w.action("file.print")->property("tooltip").toString().isEmpty());
+        QVERIFY(!w.action("edit.copy")->isEnabled());
+        w.setMode(Mode::Annotate);
+        QCOMPARE(w.mode(), Mode::View);                         // refused, with a toast
+        QVERIFY(p->doc()->pageCount() == 2);                    // viewing is never blocked
+        w.closeDocument(p, false);
+        auto* q = w.openFile(plain);
+        QVERIFY(q && !q->locked() && q->editAllowed());
+        QVERIFY(w.action("file.print")->isEnabled());
+        w.setMode(Mode::Annotate);
+        QCOMPARE(w.mode(), Mode::Annotate);
+        w.setMode(Mode::View);
+        w.closeDocument(q, false);
+        QFile::remove(prot);
+    }
+    void damagedFileOpensRepaired_FR_APP_13() {
+        QByteArray b = rawPdf("", {}, "");
+        const int x = b.indexOf("xref\n");
+        b = b.left(x);                                          // no xref table, trailer or startxref: MuPDF has to rebuild it
+        b += "trailer\n<< /Size 4 /Root 1 0 R >>\n";
+        MainWindow w; w.resize(900, 700); w.show();
+        auto* p = w.openFile(tmp(b, "damaged.pdf"));
+        QVERIFY(p);
+        QVERIFY(p->repaired());
+        QCOMPARE(p->doc()->pageCount(), 1);
+        auto* ok = w.openFile(tmp(testpdf::simple(1, 3), "fine.pdf"));
+        QVERIFY(ok && !ok->repaired());
+        for (auto* pg : QList<DocumentPage*>(w.pages())) w.closeDocument(pg, false);
+    }
+
     // ---------------------------------------------------------------- viewer parity (0.3.2)
     void reloadWhenFileChangesOnDisk_FR_APP_08() {
         MainWindow w; w.resize(900, 700); w.show();

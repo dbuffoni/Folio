@@ -25,7 +25,7 @@ Rectangle {
             delegate: TabItem {
                 required property var modelData
                 required property int index
-                iconName: "file-text"; title: modelData.title; dirty: modelData.dirty; tip: modelData.path
+                iconName: "file-text"; title: modelData.title; dirty: modelData.dirty; locked: modelData.locked; signedDoc: modelData.signed; tip: modelData.locked ? modelData.path + "\n" + modelData.lockText : modelData.path
                 maxWidth: Math.max(110, Math.min(220, (root.width - 330) / Math.max(1, shell.tabs.length)))
                 current: shell.currentIndex === index + 1
                 onClicked: shell.currentIndex = index + 1
