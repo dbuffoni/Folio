@@ -16,10 +16,15 @@ set(FOLIO_FEATURES_ANNOTATE
 set(FOLIO_FEATURES_FILLSIGN
 )
 set(FOLIO_FEATURES_EDIT
+  src/features/edit_feature.cpp
+  src/features/edit_tool.cpp
+  src/features/edit_dialogs.cpp
+  src/features/edit_bookmarks.cpp
 )
 set(FOLIO_FEATURES_APP
 )
 # GUI tests (tests/gui/*.cpp) that are ported to the new shell
 set(FOLIO_GUI_TESTS
   tests/gui/test_screens.cpp
+  tests/gui/test_edit_gui.cpp
 )
