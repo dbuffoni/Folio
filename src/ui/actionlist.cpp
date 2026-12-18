@@ -155,7 +155,7 @@ QVariant ActionList::data(const QModelIndex& idx, int role) const {
     case IconRole:
         if (it.kind == Kind::Menu && !a) return it.sub->iconName();
         return a ? a->property("iconName").toString() : QString();
-    case ShortcutRole: return a && !a->shortcut().isEmpty() ? a->shortcut().toString(QKeySequence::NativeText) : QString();
+    case ShortcutRole: return a && !a->shortcut().isEmpty() ? a->shortcut().toString(QKeySequence::NativeText) : (a ? a->property("shortcutHint").toString() : QString());   // shortcutHint: keys handled by a canvas, only shown
     case EnabledRole: return a ? a->isEnabled() : true;
     case CheckedRole: return a ? a->isChecked() : false;
     case CheckableRole: return a ? a->isCheckable() : false;

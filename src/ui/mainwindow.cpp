@@ -37,6 +37,7 @@ MainWindow::MainWindow(QObject* parent) : QObject(parent) {
     m_toastTimer.setSingleShot(true);
     connect(&m_toastTimer, &QTimer::timeout, this, &MainWindow::dismissToast);
 
+    m_engine.addImportPath(QStringLiteral("qrc:/qt/qml"));   // lets QML in qml/<area>/ import the Folio.Ui module (qml/ is its directory)
     m_engine.addImageProvider(QStringLiteral("icon"), new IconProvider);
     m_engine.rootContext()->setContextProperty(QStringLiteral("shell"), this);
     connect(&ThemeState::instance(), &ThemeState::darkChanged, this, [this] { emit windowTitleChanged(); });
