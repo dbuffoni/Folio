@@ -1,4 +1,6 @@
 // Sign / Initials / Date / Stamp toolbar groups and the custom-stamp library (dialogs are QML: qml/fillsign/).
+#include "core/sign_library.h"
+#include <QDir>
 #include "features/fill_ctl.h"
 #include "ui/textselect.h"
 #include <QBuffer>
@@ -124,11 +126,29 @@ void installSignActions(MainWindow& w) {
                 if (!id.isEmpty()) if (auto* c = cur(w)) beginSignature(c, id);
             });
             add(QObject::tr("Manage signatures\u2026"), "settings", [&w] { manageSignaturesDialog(w); });
+            add(QObject::tr("Import library\u2026"), "upload", [&w] { if (auto* a = w.action("sign.import")) a->trigger(); });
+            add(QObject::tr("Export library\u2026"), "download", [&w] { if (auto* a = w.action("sign.export")) a->trigger(); });
         });
         menu->prepare();
         // every entry is also a command (palette)
         QAction* mng = w.addCommand("sign.manage", QObject::tr("Manage &signatures\u2026"), "settings", QKeySequence(), tools, false);
         QObject::connect(mng, &QAction::triggered, &w, [&w] { manageSignaturesDialog(w); });
+        QAction* exp = w.addCommand("sign.export", QObject::tr("E&xport signature library\u2026"), "download", QKeySequence(), tools, false);
+        QObject::connect(exp, &QAction::triggered, &w, [&w] {
+            const QString f = w.saveFileName(QObject::tr("Export signature library"), QDir::homePath() + "/folio-signatures.json", QObject::tr("Folio signature library (*.json)"));
+            if (f.isEmpty()) return;
+            QString err;
+            if (!sign::exportLibrary(db(), f, &err)) w.error(QObject::tr("Folio could not write the library."), err);
+            else w.toast(QObject::tr("Signature library exported"));
+        });
+        QAction* imp = w.addCommand("sign.import", QObject::tr("&Import signature library\u2026"), "upload", QKeySequence(), tools, false);
+        QObject::connect(imp, &QAction::triggered, &w, [&w] {
+            const QString f = w.openFileName(QObject::tr("Import signature library"), QObject::tr("Folio signature library (*.json)"));
+            if (f.isEmpty()) return;
+            QString err; sign::LibraryCounts c;
+            if (!sign::importLibrary(db(), f, &c, &err)) { w.error(QObject::tr("Folio could not import the library."), err); return; }
+            w.toast(QObject::tr("Imported %1 signatures and %2 stamps (%3 already there)").arg(c.signatures).arg(c.stamps).arg(c.skipped));
+        });
         QAction* cs = w.addCommand("sign.create", QObject::tr("&Create signature\u2026"), "plus", QKeySequence(), tools);
         QObject::connect(cs, &QAction::triggered, &w, [&w] { QString id = createSignatureDialog(w, "signature"); if (!id.isEmpty()) if (auto* c = cur(w)) beginSignature(c, id); });
         QAction* ci = w.addCommand("sign.createinitials", QObject::tr("Create &initials\u2026"), "plus", QKeySequence(), tools);
