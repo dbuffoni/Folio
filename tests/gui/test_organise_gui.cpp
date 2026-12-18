@@ -45,6 +45,7 @@ class TestOrganiseGui : public QObject {
     QPoint scenePoint(QQuickItem* c, const QPointF& local) { return c->mapToScene(local).toPoint(); }
     QPoint thumbAt(int page) {      // scene position of the centre of a page picture
         QQuickItem* c = canvas();
+        QMetaObject::invokeMethod(c, "scrollTo", Q_ARG(QVariant, page));   // a window clamped to a small screen shows only a few rows
         QVariant v;
         QMetaObject::invokeMethod(c, "thumbCenter", Q_RETURN_ARG(QVariant, v), Q_ARG(QVariant, page));
         return scenePoint(c, v.toPointF());
