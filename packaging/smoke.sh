@@ -16,6 +16,10 @@ export FOLIO_DATA_DIR="$WORK/data"
 export XDG_RUNTIME_DIR="$WORK/run"; mkdir -p "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
 export FOLIO_INSTANCE_KEY="smoke-$$"
 export QT_QPA_PLATFORM=xcb
+# no GPU under Xvfb: use the software scene graph so that the window can be grabbed
+export QT_QUICK_BACKEND="${QT_QUICK_BACKEND:-software}"
+# every step is bounded: a hang must fail with its output, not run until the job times out
+T="timeout --kill-after=10 120"
 unset WAYLAND_DISPLAY
 
 # FUSE is missing in most containers: let the AppImage runtime extract itself instead of mounting.
@@ -35,15 +39,15 @@ else
 fi
 
 echo "== --version"
-xvfb-run -a -s "-screen 0 1280x1024x24" "${RUN[@]}" --version
+$T xvfb-run -a -s "-screen 0 1280x1024x24" "${RUN[@]}" --version
 
 echo "== selftest"
-OUT="$(xvfb-run -a -s "-screen 0 1280x1024x24" "${RUN[@]}" --selftest "$PDF" 2>&1)" || { echo "$OUT"; echo "SMOKE FAIL: selftest exit code" >&2; exit 1; }
+OUT="$($T xvfb-run -a -s "-screen 0 1280x1024x24" "${RUN[@]}" --selftest "$PDF" 2>&1)" || { echo "$OUT" | grep -v TypeError | tail -40; echo "SMOKE FAIL: selftest exit code or timeout" >&2; exit 1; }
 echo "$OUT" | grep -E "SELFTEST OK" || { echo "$OUT"; echo "SMOKE FAIL: no SELFTEST OK line" >&2; exit 1; }
 
 echo "== GUI start + single instance"
 export PDF WORK
-xvfb-run -a -s "-screen 0 1280x1024x24" bash -c '
+$T xvfb-run -a -s "-screen 0 1280x1024x24" bash -c '
     "$@" "$PDF" >"$WORK/gui.log" 2>&1 &
     GUI=$!
     sleep 6

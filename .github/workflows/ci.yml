@@ -67,6 +67,7 @@ jobs:
       - name: Build AppImage
         run: packaging/build-appimage.sh
       - name: Smoke test
+        timeout-minutes: 10
         run: packaging/smoke.sh
       - uses: actions/upload-artifact@v4
         with:
