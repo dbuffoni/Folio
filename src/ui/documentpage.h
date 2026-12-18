@@ -52,7 +52,7 @@ public:
 
     /// Sidebar tab (thumbnails, outline, ...). `id` is stable; order = insertion order. `icon` is a Lucide name.
     int addSidebarTab(const QString& id, const QString& title, const QString& icon, const QUrl& qml, QObject* controller);
-    void showSidebarTab(const QString& id);
+    Q_INVOKABLE void showSidebarTab(const QString& id);
     QString sidebarTabId() const { return m_sideCurrent; }
     QVariantList sidebarTabs() const { return m_sideTabs; }
     void setSidebarVisible(bool v);

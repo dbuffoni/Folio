@@ -209,10 +209,12 @@ bool MainWindow::closeDocument(DocumentPage* p, bool ask) {
     m_pages.removeAll(p);
     if (wasCurrent) m_index = std::min(i, int(m_pages.size()));
     else if (i < m_index) --m_index;
-    delete p;
-    refreshActions();
+    // tell QML first: its delegates for this page are torn down while the page is still alive (no null-property warnings)
     emit tabsChanged();
     emit currentIndexChanged();
+    p->deleteLater();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    refreshActions();
     emit windowTitleChanged();
     emit currentChanged(current());
     return true;

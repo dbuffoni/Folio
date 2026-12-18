@@ -1,14 +1,51 @@
 #include "testpdf.h"
 #include "ui/mainwindow.h"
 #include "ui/perf.h"
+#include "ui/qmlregister.h"
 #include <QQuickWindow>
 #include <QtTest>
 using namespace folio;
+
+static QStringList g_qmlWarnings;
+static QtMessageHandler g_prevHandler = nullptr;
+static void collectQmlWarnings(QtMsgType t, const QMessageLogContext& c, const QString& m) {
+    if (t == QtWarningMsg || t == QtCriticalMsg) {
+        const QString cat = QString::fromUtf8(c.category);
+        if (m.contains("qrc:/") || m.contains("QML ") || m.contains("TypeError") || m.contains("ReferenceError") || cat.startsWith("qt.qml"))
+            g_qmlWarnings << m;
+    }
+    if (g_prevHandler) g_prevHandler(t, c, m);
+}
 
 class TestShell : public QObject {
     Q_OBJECT
     static void spin(int ms) { QTest::qWait(ms); }
 private slots:
+    void initTestCase() { registerQmlTypes(); }
+    // The QML must load and run without warnings: every sidebar tab, every mode, then closing the tab.
+    void noQmlWarnings() {
+        g_qmlWarnings.clear();
+        g_prevHandler = qInstallMessageHandler(collectQmlWarnings);
+        {
+            MainWindow w; w.resize(1200, 800); w.show();
+            QVERIFY(QTest::qWaitForWindowExposed(w.window()));
+            auto* p = w.openFile(testpdf::writeTemp(testpdf::simple(3), "w.pdf"));
+            QVERIFY(p);
+            spin(300);
+            for (const auto& t : p->sidebarTabs()) {
+                p->showSidebarTab(t.toMap().value("id").toString());
+                spin(60);
+            }
+            for (Mode m : {Mode::Organise, Mode::Annotate, Mode::FillSign, Mode::Edit, Mode::View}) {
+                p->setMode(m);
+                spin(150);
+            }
+            w.closeDocument(p, false);
+            spin(100);
+        }
+        qInstallMessageHandler(g_prevHandler);
+        QVERIFY2(g_qmlWarnings.isEmpty(), qPrintable(g_qmlWarnings.join("\n")));
+    }
     void opensAndRenders() {
         MainWindow w; w.show();
         QVERIFY(QTest::qWaitForWindowExposed(w.window()));

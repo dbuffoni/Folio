@@ -88,10 +88,17 @@ copy_plugin platforms libqxcb.so
 copy_plugin platforms libqoffscreen.so
 copy_plugin platforms libqwayland-generic.so
 copy_plugin platforms libqwayland-egl.so
+# Without the client buffer integration Qt reports "Available client buffer integrations: QList()" and Qt Quick aborts
+# while creating its GL surface on Wayland (the Qt plugin tool does not copy this directory by itself).
+for f in "$QTPLUG"/wayland-graphics-integration-client/*.so; do [ -e "$f" ] && copy_plugin wayland-graphics-integration-client "$(basename "$f")"; done
 # plugins copied late still need their library dependencies resolved
 "$TOOLS/linuxdeploy-$ARCH.AppImage" --appdir "$APPDIR" $(find "$APPDIR/usr/plugins" -name '*.so' -newer "$APPDIR/usr/bin/folio" -printf '--library %p ' 2>/dev/null) >/dev/null 2>&1 || true
 
 # Licence texts of every bundled library (LGPL/AGPL/BSD notices must travel with the binaries)
+# the bundle must carry the Wayland GL buffer integration: fail the build instead of shipping an AppImage that aborts on Wayland
+ls "$APPDIR"/usr/plugins/wayland-graphics-integration-client/*.so >/dev/null 2>&1 \
+    || { echo "ERROR: wayland-graphics-integration-client plugins are missing from the AppDir (install qt6-wayland)" >&2; exit 1; }
+
 echo "== third-party licence texts"
 DOCDIR="$APPDIR/usr/share/doc/folio/third-party"
 mkdir -p "$DOCDIR"

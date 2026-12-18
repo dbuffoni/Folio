@@ -26,6 +26,8 @@ Item {
 
     Connections {
         target: root.controller
+        // the controller is assigned after creation: Qt 6.4 would warn about the handler while the target is still null
+        ignoreUnknownSignals: true
         function onEditorChanged() {
             if (root.controller.editing) {
                 root.finished = false
