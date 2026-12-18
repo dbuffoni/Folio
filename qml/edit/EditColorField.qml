@@ -39,7 +39,7 @@ ColumnLayout {
             objectName: "edit-color-hex"
             Layout.fillWidth: true
             Accessible.name: root.accessibleLabel
-            placeholderText: root.original ? qsTr("Original") : "#rrggbb"
+            placeholderText: "#rrggbb"
             text: root.original ? "" : String(root.value).toUpperCase()
             maximumLength: 9
             invalid: text !== "" && !root.validHex(text)

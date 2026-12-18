@@ -34,18 +34,22 @@ FDialog {
         FTextField { id: fc; objectName: "hf-footer-center"; Layout.fillWidth: true; Layout.preferredWidth: 1; text: "{page} / {pages}"; placeholderText: qsTr("Footer centre"); Accessible.name: qsTr("Footer centre") }
         FTextField { id: fr; objectName: "hf-footer-right"; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: qsTr("Footer right"); Accessible.name: qsTr("Footer right") }
     }
-    GridLayout {
+    RowLayout {
         Layout.fillWidth: true; Layout.topMargin: Theme.s2
-        columns: 3; columnSpacing: Theme.s3; rowSpacing: Theme.s3
+        spacing: Theme.s3
         FField { label: qsTr("Font"); Layout.fillWidth: true; Layout.preferredWidth: 1
             FComboBox { id: font; objectName: "hf-font"; Layout.fillWidth: true; Accessible.name: qsTr("Font"); model: [qsTr("Sans"), qsTr("Serif"), qsTr("Monospace")] } }
         FField { label: qsTr("Size (pt)"); Layout.fillWidth: true; Layout.preferredWidth: 1
             FSpinBox { id: size; objectName: "hf-size"; Layout.fillWidth: true; Accessible.name: qsTr("Size"); from: 5; to: 72; value: 10 } }
         FField { label: qsTr("Margin (pt)"); Layout.fillWidth: true; Layout.preferredWidth: 1
             FSpinBox { id: margin; objectName: "hf-margin"; Layout.fillWidth: true; Accessible.name: qsTr("Margin"); from: 0; to: 200; value: 36 } }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: Theme.s3
         FField { label: qsTr("First page number"); Layout.fillWidth: true; Layout.preferredWidth: 1
             FSpinBox { id: first; objectName: "hf-first"; Layout.fillWidth: true; Accessible.name: qsTr("First page number"); from: 0; to: 9999; value: 1 } }
-        FField { label: qsTr("Pages"); Layout.fillWidth: true; Layout.columnSpan: 2
+        FField { label: qsTr("Pages"); Layout.fillWidth: true; Layout.preferredWidth: 2
             FTextField { id: pagesField; objectName: "hf-pages"; Layout.fillWidth: true; Accessible.name: qsTr("Pages"); placeholderText: qsTr("All pages (or e.g. 2-10)") } }
     }
     FField {
