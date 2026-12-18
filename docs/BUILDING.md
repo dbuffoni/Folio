@@ -54,10 +54,13 @@ that a second launch forwards its file to the first. Without FUSE (containers, m
 ## Release
 
 1. Bump `project(Folio VERSION x.y.z)` in CMakeLists.txt and add the metainfo release entry; merge to `main` with CI green.
-2. Push the tag `vX.Y.Z` (`git tag vX.Y.Z && git push origin vX.Y.Z`). Do not create the release by hand: the workflow does it.
-3. `release.yml` checks the tag against the CMake version, builds the AppImage, runs the smoke test, verifies the sha256
-   and attaches both files to the release of the tag, titled exactly like the tag (`vX.Y.Z`). With no release yet it
-   creates a **draft**; publish it after a look. A draft left by an earlier run is replaced. If a release for the tag
-   already exists (for example one created by hand in the GitHub UI) it is kept as it is and only the assets are added
-   (`--clobber`), so there is never a second release for the same tag.
-4. `ci.yml` builds, tests and smoke-tests the AppImage on every push, without releasing.
+2. GitHub, Actions, **Release**, *Run workflow* on `main`, with the version number `X.Y.Z` (no `v`). Nobody creates the tag
+   or the release by hand.
+3. The workflow refuses to run unless the number is `X.Y.Z`, it is the version in CMakeLists.txt, it runs on `main` and
+   the tag `vX.Y.Z` is not already released. It builds the AppImage, runs the smoke test, verifies the sha256, creates the
+   tag `vX.Y.Z` on the built commit and prepares a **draft** release titled `vX.Y.Z` with the AppImage and its sha256
+   and no description.
+4. Write the description (release notes) and publish the draft.
+5. If the run fails after the tag was created, run it again with the same number: the tag is reused, the draft is
+   replaced, and there is never a second release for the same tag. To abandon a version, delete the draft and the tag.
+6. `ci.yml` builds, tests and smoke-tests the AppImage on every push, without releasing.

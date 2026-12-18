@@ -1,14 +1,23 @@
 name: Release
 
-# A tag vX.Y.Z builds the AppImage, smoke-tests it and creates a DRAFT release with the image and its sha256.
-# A person reviews the draft and publishes it. Procedure: docs/BUILDING.md, section Release.
+# Manual workflow. Input: the version number X.Y.Z. It checks that main carries that version, builds the AppImage,
+# smoke-tests it, creates the tag vX.Y.Z on the built commit and prepares a DRAFT release titled vX.Y.Z with the
+# AppImage and its sha256 and no description. A person writes the description and publishes the draft.
+# Procedure: docs/BUILDING.md, section Release.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version number, X.Y.Z (no "v"); must equal project(Folio VERSION ...) in CMakeLists.txt'
+        required: true
+        type: string
 
 permissions:
   contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   DEBIAN_FRONTEND: noninteractive
@@ -27,11 +36,22 @@ jobs:
             libfreetype-dev libharfbuzz-dev libjpeg-dev libopenjp2-7-dev libjbig2dec0-dev libgumbo-dev libmujs-dev \
             libgl1-mesa-dev libxkbcommon-dev libqt6sql6-sqlite qt6-wayland \
             mupdf-tools xvfb curl file patchelf desktop-file-utils libxcb-cursor0 libfuse2t64
-      - name: Check the tag matches the project version
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Check the version input
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version '$VERSION' is not X.Y.Z"; exit 1; }
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "run this workflow on main (got $GITHUB_REF)"; exit 1; }
           v="$(sed -n 's/^project(Folio VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt)"
-          [ "v$v" = "${GITHUB_REF_NAME%%-*}" ] || { echo "tag $GITHUB_REF_NAME does not match CMake version $v"; exit 1; }
+          [ "$v" = "$VERSION" ] || { echo "input $VERSION does not match the CMake version $v"; exit 1; }
+          # the tag may exist only as the leftover of a failed run of this workflow: same commit, no published release
+          tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq ".[] | select(.ref == \"refs/tags/v$VERSION\") | .object.sha")"
+          if [ -n "$tag_sha" ]; then
+              [ "$tag_sha" = "$GITHUB_SHA" ] || { echo "tag v$VERSION already exists on another commit"; exit 1; }
+              pub="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.tag_name == \"v$VERSION\" and (.draft | not))] | length")"
+              [ "$pub" -eq 0 ] || { echo "v$VERSION is already released"; exit 1; }
+          fi
       - name: Build AppImage
         run: packaging/build-appimage.sh
       - name: Smoke test
@@ -47,7 +67,6 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/')
     needs: appimage
     runs-on: ubuntu-24.04
     permissions:
@@ -57,25 +76,21 @@ jobs:
         with:
           name: folio-appimage
           path: dist
-      - name: Publish the assets on the release of the tag
+      - name: Tag and prepare the draft release
         env:
+          TAG: v${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # One release per tag, titled like the tag (v0.2.1, v0.3.0 ...). `gh release view <tag>` cannot see drafts,
-          # so look at the releases list: it shows published releases and drafts alike.
-          tag="$GITHUB_REF_NAME"
-          list() { gh api "repos/$GH_REPO/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$tag\")] | $1"; }
-          # a draft left by an earlier run of this workflow is replaced, never duplicated
-          for id in $(list '.[] | select(.draft) | .id'); do gh api -X DELETE "repos/$GH_REPO/releases/$id"; done
-          if [ "$(list 'length')" -ge 1 ]; then
-              # a release of this tag already exists (e.g. created by hand): keep it as it is and add the assets
-              gh release upload "$tag" dist/Folio-*.AppImage dist/Folio-*.AppImage.sha256 --clobber
-          else
-              gh release create "$tag" --draft --verify-tag --title "$tag" \
-                --notes "Folio ${tag#v} - AppImage for x86_64 Linux. Verify with sha256sum -c. Source: this tag (GPL-3.0-or-later; see docs/LICENSING.md)." \
-                dist/Folio-*.AppImage dist/Folio-*.AppImage.sha256
+          # the tag goes on the commit that was built; a leftover tag of a failed run is already there
+          if [ -z "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .ref")" ]; then
+              gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
           fi
-          [ "$(list 'length')" -eq 1 ] || { echo "expected exactly one release for $tag"; exit 1; }
-          n="$(list '.[0].assets | length')"
-          [ "$n" -ge 2 ] || { echo "release $tag has $n assets, expected the AppImage and its sha256"; exit 1; }
+          # `gh release view <tag>` cannot see drafts: use the releases list. A draft left by a failed run is replaced.
+          for id in $(gh api "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id"); do
+              gh api -X DELETE "repos/$GH_REPO/releases/$id"
+          done
+          gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "" \
+            dist/Folio-*.AppImage dist/Folio-*.AppImage.sha256
+          n="$(gh api "repos/$GH_REPO/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$TAG\")] | length")"
+          [ "$n" -eq 1 ] || { echo "expected exactly one release for $TAG, found $n"; exit 1; }
