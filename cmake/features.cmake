@@ -34,6 +34,15 @@ set(FOLIO_FEATURES_ANNOTATE
   src/features/annotate_feature.cpp
 )
 set(FOLIO_FEATURES_FILLSIGN
+  src/features/fill_ctl.cpp
+  src/features/fill_feature.cpp
+  src/features/fill_form_overlay.cpp
+  src/features/fill_author_tool.cpp
+  src/features/fill_cover_tool.cpp
+  src/features/sign_actions.cpp
+  src/features/sign_dialogs.cpp
+  src/features/sign_place_tool.cpp
+  src/features/profile_ui.cpp
 )
 set(FOLIO_FEATURES_EDIT
 )
@@ -45,4 +54,10 @@ set(FOLIO_GUI_TESTS
   tests/gui/test_view_gui.cpp
   tests/gui/test_organise_gui.cpp
   tests/gui/test_annotate_gui.cpp
+  tests/gui/test_fill_form_gui.cpp
+  tests/gui/test_fill_author_gui.cpp
+  tests/gui/test_sign_place.cpp
+  tests/gui/test_sign_ui.cpp
+  tests/gui/test_profile_ui.cpp
+  tests/gui/test_fillsign_shots.cpp
 )

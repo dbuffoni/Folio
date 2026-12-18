@@ -2,69 +2,16 @@
 // move / resize (aspect locked) / rotate, arrows nudge, Enter confirms, Esc cancels; optional apply to more pages.
 #include "features/fill_ctl.h"
 #include "ui/perf.h"
-#include <QApplication>
-#include <QComboBox>
-#include <QHBoxLayout>
 #include <QKeyEvent>
-#include <QLabel>
-#include <QLineEdit>
 #include <QPainter>
-#include <QPushButton>
 #include <QTransform>
 #include <cmath>
 
 namespace folio::fillsign {
 using sign::Place;
 
-struct PlaceTool::Ui { QComboBox* scope; QLineEdit* pages; QPushButton *ok, *cancel; QLabel* hint; };
-
-PlaceTool::PlaceTool(DocumentPage* p) : Overlay(p), m_page(p), m_view(p->view()) { buildBar(); }
-PlaceTool::~PlaceTool() { delete m_ui; }
-
-void PlaceTool::buildBar() {
-    m_ui = new Ui;
-    m_bar = new QFrame(m_view->viewport());
-    m_bar->setObjectName("sign-bar");
-    m_bar->setFrameShape(QFrame::StyledPanel);
-    m_bar->setAutoFillBackground(true);
-    auto* l = new QHBoxLayout(m_bar);
-    l->setContentsMargins(8, 4, 8, 4);
-    m_ui->hint = new QLabel(tr("Drag to move, corners resize, top handle rotates. Enter places, Esc cancels."));
-    m_ui->scope = new QComboBox;
-    m_ui->scope->setObjectName("sign-scope");
-    m_ui->scope->addItems({tr("This page"), tr("Every page"), tr("Pages\u2026"), tr("All pages")});
-    m_ui->scope->setToolTip(tr("Apply to more pages (position-matched)"));
-    m_ui->pages = new QLineEdit;
-    m_ui->pages->setObjectName("sign-pages");
-    m_ui->pages->setPlaceholderText(tr("1,3,5-7"));
-    m_ui->pages->setMaximumWidth(120);
-    m_ui->pages->hide();
-    m_ui->ok = new QPushButton(tr("Place"));
-    m_ui->ok->setObjectName("sign-ok");
-    m_ui->cancel = new QPushButton(tr("Cancel"));
-    l->addWidget(m_ui->hint, 1);
-    l->addWidget(m_ui->scope);
-    l->addWidget(m_ui->pages);
-    l->addWidget(m_ui->ok);
-    l->addWidget(m_ui->cancel);
-    m_bar->hide();
-    connect(m_ui->scope, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int i) {
-        m_ui->pages->setVisible(i == 2);
-        setScope(Scope(i), m_ui->pages->text());
-    });
-    connect(m_ui->pages, &QLineEdit::textChanged, this, [this](const QString& t) { setScope(Scope::PageList, t); });
-    connect(m_ui->ok, &QPushButton::clicked, this, [this] { confirm(); });
-    connect(m_ui->cancel, &QPushButton::clicked, this, [this] { cancel(); });
-    m_view->viewport()->installEventFilter(this);
-}
-
-void PlaceTool::showBar(bool on) {
-    if (on) {
-        m_bar->adjustSize();
-        m_bar->setGeometry(8, m_view->viewport()->height() - m_bar->sizeHint().height() - 8, m_view->viewport()->width() - 16, m_bar->sizeHint().height());
-        m_bar->show(); m_bar->raise();
-    } else m_bar->hide();
-}
+PlaceTool::PlaceTool(DocumentPage* p) : Overlay(p), m_page(p), m_view(p->view()) {}
+PlaceTool::~PlaceTool() = default;
 
 void PlaceTool::begin(const sign::Art& art, const QString& name, const QString& contents, sign::Kind kind) {
     m_art = art;
@@ -72,7 +19,6 @@ void PlaceTool::begin(const sign::Art& art, const QString& name, const QString& 
     m_name = name; m_contents = contents; m_kind = kind;
     m_active = true; m_placed = false;
     m_scope = Scope::ThisPage; m_pageList.clear();
-    m_ui->scope->setCurrentIndex(0);
     m_ghostPage = -1;
     m_place = Place();
     // default size from the page's predominant text size (computed once here, never in a mouse handler)
@@ -80,13 +26,14 @@ void PlaceTool::begin(const sign::Art& art, const QString& name, const QString& 
     try { body = sign::predominantTextSize(*m_page->doc(), m_view->currentPage()); } catch (...) {}
     double pct = settings_percent();
     m_height = sign::defaultHeight(kind, body, pct);
-    showBar(false);
-    m_view->viewport()->update();
+    emit barChanged();
+    m_view->update();
 }
 
 void PlaceTool::setScope(Scope s, const QString& pages) {
     m_scope = s; m_pageList = pages;
-    m_view->viewport()->update();
+    emit barChanged();
+    m_view->update();
 }
 
 QList<Place> PlaceTool::targets() const {
@@ -124,9 +71,9 @@ void PlaceTool::dropAt(int page, const QPointF& pt) {
     m_place.rect = sign::rectAround(m_art.size, m_height, pt, ps);
     m_place.rotation = 0;
     m_placed = true;
-    showBar(true);
-    m_view->setFocus();
-    m_view->viewport()->update();
+    emit barChanged();
+    m_view->forceActiveFocus();
+    m_view->update();
 }
 
 void PlaceTool::confirm() {
@@ -136,15 +83,15 @@ void PlaceTool::confirm() {
     try { sign::placeStamps(*m_page->doc(), m_art, tg, m_name, m_contents, label); }
     catch (const std::exception& e) { m_page->window()->error(tr("The item could not be placed."), e.what()); return; }
     m_active = false; m_placed = false;
-    showBar(false);
+    emit barChanged();
     if (auto* c = controller(m_page)) c->stopTools();
     emit finished(true);
 }
 void PlaceTool::cancel() {
     if (!m_active) return;
     m_active = false; m_placed = false;
-    showBar(false);
-    m_view->viewport()->update();
+    emit barChanged();
+    m_view->update();
     if (auto* c = controller(m_page)) if (m_view->tool() == this) c->stopTools();
     emit finished(false);
 }
@@ -155,7 +102,7 @@ QPointF rotated(const QPointF& p, const QPointF& c, double deg) { return QTransf
 
 void PlaceTool::paintPage(QPainter& p, DocView& v, int page) {
     if (v.tool() != this || !m_active) return;
-    QColor hi = QApplication::palette().color(QPalette::Highlight);
+    QColor hi = accentColor();
     double z = v.zoom();
     auto drawArt = [&](const Place& pl, double opacity) {
         p.save();
@@ -181,7 +128,7 @@ void PlaceTool::paintPage(QPainter& p, DocView& v, int page) {
     for (QPointF q : {m_place.rect.topLeft(), m_place.rect.topRight(), m_place.rect.bottomRight(), m_place.rect.bottomLeft()}) poly << rotated(q, c, m_place.rotation);
     p.drawPolygon(poly);
     double hs = 7 / z;
-    p.setBrush(QApplication::palette().color(QPalette::Base));
+    p.setBrush(QColor(Qt::white));
     for (const auto& q : poly) p.drawRect(QRectF(q.x() - hs / 2, q.y() - hs / 2, hs, hs));
     QPointF top = rotated(QPointF(c.x(), m_place.rect.top() - 18 / z), c, m_place.rotation);
     QPointF topMid = rotated(QPointF(c.x(), m_place.rect.top()), c, m_place.rotation);
@@ -218,7 +165,7 @@ bool PlaceTool::mouseMove(DocView&, const PageHit& h, QMouseEvent* e) {
     if (m_view->tool() != this || !m_active) return false;
     perf::LatencyMeter::instance().begin("mouse");
     if (!m_placed) {
-        if (h.valid()) { m_ghost = h.pt; m_ghostPage = h.page; m_view->viewport()->update(); }
+        if (h.valid()) { m_ghost = h.pt; m_ghostPage = h.page; m_view->update(); }
         return false;
     }
     if (!m_drag || !h.valid() || h.page != m_place.page) return m_drag != 0;
@@ -242,7 +189,7 @@ bool PlaceTool::mouseMove(DocView&, const PageHit& h, QMouseEvent* e) {
         while (a <= -180) a += 360;
         m_place.rotation = a;
     }
-    m_view->viewport()->update();
+    m_view->update();
     return true;
 }
 bool PlaceTool::mouseRelease(DocView&, const PageHit&, QMouseEvent*) {
@@ -272,9 +219,4 @@ QCursor PlaceTool::cursorAt(DocView& v, const PageHit& h) {
     int hd = handleAt(h);
     return QCursor(hd == 50 ? Qt::SizeAllCursor : hd == 100 ? Qt::PointingHandCursor : hd ? Qt::SizeFDiagCursor : Qt::ArrowCursor);
 }
-bool PlaceTool::eventFilter(QObject* o, QEvent* ev) {
-    if (o == m_view->viewport() && ev->type() == QEvent::Resize && m_bar->isVisible()) showBar(true);
-    return false;
-}
-
 } // namespace folio::fillsign

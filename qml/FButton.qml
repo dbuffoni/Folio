@@ -35,7 +35,9 @@ AbstractButton {
         border.width: root.outlined || root.visualFocus ? 1 : 0
         border.color: root.visualFocus ? Theme.accent : Theme.borderStrong
     }
-    contentItem: Row {
+    contentItem: Item {
+      implicitWidth: row.implicitWidth; implicitHeight: row.implicitHeight
+      Row {
         id: row
         spacing: 7
         anchors.centerIn: parent
@@ -50,5 +52,6 @@ AbstractButton {
             elide: Text.ElideRight
         }
         Icon { visible: root.hasMenu; name: "chevron-down"; color: root.fg; size: 14; anchors.verticalCenter: parent.verticalCenter }
+      }
     }
 }
