@@ -123,7 +123,7 @@ Rectangle {
                             Rectangle { width: 36; height: 46; radius: 5; color: Theme.surfaceAlt; Layout.alignment: Qt.AlignVCenter; clip: true
                                 Icon { anchors.centerIn: parent; visible: thumb.status !== Image.Ready; name: "file-text"; color: modelData.exists ? Theme.accent : Theme.textDisabled; size: 17 }
                                 Image { id: thumb; anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false
-                                    source: modelData.exists ? "image://thumb" + modelData.path : "" } }
+                                    source: modelData.exists ? "image://recentthumb" + modelData.path : "" } }
                             ColumnLayout { Layout.fillWidth: true; spacing: 1
                                 Text { text: modelData.name; color: modelData.exists ? Theme.text : Theme.textDisabled; font.pixelSize: Theme.fontSize; font.weight: Font.Medium; elide: Text.ElideMiddle; Layout.fillWidth: true }
                                 Text { text: modelData.dir; color: Theme.textMuted; font.pixelSize: Theme.fontSmall; elide: Text.ElideMiddle; Layout.fillWidth: true } }

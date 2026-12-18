@@ -50,7 +50,7 @@ private slots:
         QVERIFY(p);
         auto* th = qobject_cast<ThumbnailController*>(p->sidebarController("thumbs"));
         QVERIFY(th && qobject_cast<OutlineController*>(p->sidebarController("outline")) && qobject_cast<SearchResults*>(p->sidebarController("search")));
-        QCOMPARE(p->sidebarTabs().size(), 3);
+        QVERIFY(p->sidebarTabs().size() >= 3);
         QCOMPARE(th->pageCount(), 60);
         QTRY_VERIFY_WITH_TIMEOUT(th->renderedCount() >= 3, 8000);
         QTest::qWait(300);

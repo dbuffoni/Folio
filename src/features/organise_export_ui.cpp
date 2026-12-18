@@ -97,8 +97,8 @@ void SnapshotTool::paintPage(QPainter& p, DocView&, int page) {
     p.drawRect(r);
     p.restore();
 }
-bool SnapshotTool::mousePress(DocView&, const PageHit& h, QMouseEvent* e) {
-    if (e->button() != Qt::LeftButton || !h.valid()) return false;
+bool SnapshotTool::mousePress(DocView& v, const PageHit& h, QMouseEvent* e) {
+    if (v.tool() != this || e->button() != Qt::LeftButton || !h.valid()) return false;
     perf::LatencyMeter::instance().begin("snapshot");
     m_page = h.page; m_a = m_b = h.pt; m_drag = true;
     emit updateRequested();

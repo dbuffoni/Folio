@@ -1,5 +1,5 @@
 // Per-file view state (FR-VIEW-08): page and zoom are remembered for every recent file; default zoom for new files;
-// Home recent list gets first-page thumbnails (image://thumb/<path>) rendered off the GUI thread and cached on disk.
+// Home recent list gets first-page thumbnails (image://recentthumb/<path>) rendered off the GUI thread and cached on disk.
 #include "core/app_thumbs.h"
 #include "features/app_prefs.h"
 #include "ui/feature.h"
@@ -28,7 +28,7 @@ void applyDefaultZoom(DocView* v) {
     else { bool ok; double pc = z.toDouble(&ok); if (ok && pc > 0) v->setZoom(pc / 100.0 * 96.0 / 72.0); }
 }
 
-/// image://thumb/<absolute path>: first page, cached under <dataDir>/thumbs. Loaded on the engine's image thread.
+/// image://recentthumb/<absolute path>: first page, cached under <dataDir>/thumbs. Loaded on the engine's image thread.
 class ThumbProvider : public QQuickImageProvider {
 public:
     ThumbProvider() : QQuickImageProvider(QQuickImageProvider::Image, QQmlImageProviderBase::ForceAsynchronousImageLoading) {}
@@ -46,7 +46,7 @@ class AppSession : public Feature {
 public:
     const char* id() const override { return "app-session"; }
 
-    void install(MainWindow& w) override { w.engine()->addImageProvider(QStringLiteral("thumb"), new ThumbProvider); }
+    void install(MainWindow& w) override { w.engine()->addImageProvider(QStringLiteral("recentthumb"), new ThumbProvider); }
 
     void documentOpened(DocumentPage& p) override {
         applyDefaultZoom(p.view());
