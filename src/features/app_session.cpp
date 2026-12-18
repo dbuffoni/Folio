@@ -1,15 +1,12 @@
 // Per-file view state (FR-VIEW-08): page and zoom are remembered for every recent file; default zoom for new files;
-// Home recent list gets first-page thumbnails rendered off the GUI thread and cached on disk.
+// Home recent list gets first-page thumbnails (image://thumb/<path>) rendered off the GUI thread and cached on disk.
 #include "core/app_thumbs.h"
-#include "core/view_async.h"
 #include "features/app_prefs.h"
 #include "ui/feature.h"
-#include "ui/home.h"
 #include "ui/mainwindow.h"
 #include "ui/settings.h"
-#include <QListWidget>
-#include <QPointer>
-#include <QTimer>
+#include <QFileInfo>
+#include <QQuickImageProvider>
 
 namespace folio {
 namespace {
@@ -30,45 +27,26 @@ void applyDefaultZoom(DocView* v) {
     else if (z == "width") v->setFitMode(DocView::FitMode::Width);
     else { bool ok; double pc = z.toDouble(&ok); if (ok && pc > 0) v->setZoom(pc / 100.0 * 96.0 / 72.0); }
 }
+
+/// image://thumb/<absolute path>: first page, cached under <dataDir>/thumbs. Loaded on the engine's image thread.
+class ThumbProvider : public QQuickImageProvider {
+public:
+    ThumbProvider() : QQuickImageProvider(QQuickImageProvider::Image, QQmlImageProviderBase::ForceAsynchronousImageLoading) {}
+    QImage requestImage(const QString& id, QSize* size, const QSize&) override {
+        QString path = id;
+        if (!path.startsWith('/')) path.prepend('/');
+        QImage img = thumbs::firstPage(path, settings::dataDir() + "/thumbs", 160);
+        if (size) *size = img.size();
+        return img;
+    }
+};
 }
 
 class AppSession : public Feature {
 public:
     const char* id() const override { return "app-session"; }
 
-    void install(MainWindow& w) override {
-        QObject::connect(&w, &MainWindow::documentClosing, &w, [](DocumentPage* p) {
-            if (p && p->view() && !p->path().isEmpty()) settings::addRecent(p->path(), p->view()->currentPage(), encodeZoom(p->view()));
-        });
-        QListWidget* list = w.home()->findChild<QListWidget*>("home-recent");
-        if (!list) return;
-        list->setIconSize(QSize(40, 54));
-        QPointer<QListWidget> pl(list);
-        auto load = [this, pl] {
-            if (!pl) return;
-            for (int i = 0; i < pl->count(); ++i) {
-                QListWidgetItem* it = pl->item(i);
-                const QString path = it->data(Qt::UserRole).toString();
-                if (it->data(Qt::UserRole + 7).toBool() || !(it->flags() & Qt::ItemIsEnabled)) continue;
-                it->setData(Qt::UserRole + 7, true);
-                const QString cache = settings::dataDir() + "/thumbs";
-                view::runAsync([pl, path, cache] {
-                    QImage img = thumbs::firstPage(path, cache, 108);
-                    if (img.isNull() || !pl) return;
-                    QMetaObject::invokeMethod(pl.data(), [pl, path, img] {
-                        if (!pl) return;
-                        for (int k = 0; k < pl->count(); ++k)
-                            if (pl->item(k)->data(Qt::UserRole).toString() == path) pl->item(k)->setIcon(QIcon(QPixmap::fromImage(img)));
-                    }, Qt::QueuedConnection);
-                }, -1);
-            }
-        };
-        QTimer* t = new QTimer(list);
-        t->setSingleShot(true); t->setInterval(0);
-        QObject::connect(t, &QTimer::timeout, list, load);
-        QObject::connect(list->model(), &QAbstractItemModel::rowsInserted, t, qOverload<>(&QTimer::start));
-        t->start();
-    }
+    void install(MainWindow& w) override { w.engine()->addImageProvider(QStringLiteral("thumb"), new ThumbProvider); }
 
     void documentOpened(DocumentPage& p) override {
         applyDefaultZoom(p.view());

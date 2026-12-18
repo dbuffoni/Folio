@@ -120,8 +120,10 @@ Rectangle {
                             Rectangle { visible: index > 0; width: parent.width - 2 * Theme.s4; x: Theme.s4; height: 1; color: Theme.border } }
                         contentItem: RowLayout {
                             anchors.fill: parent; anchors.leftMargin: Theme.s4; anchors.rightMargin: Theme.s3; spacing: Theme.s3
-                            Rectangle { width: 32; height: 32; radius: 8; color: Theme.surfaceAlt; Layout.alignment: Qt.AlignVCenter
-                                Icon { anchors.centerIn: parent; name: "file-text"; color: modelData.exists ? Theme.accent : Theme.textDisabled; size: 17 } }
+                            Rectangle { width: 36; height: 46; radius: 5; color: Theme.surfaceAlt; Layout.alignment: Qt.AlignVCenter; clip: true
+                                Icon { anchors.centerIn: parent; visible: thumb.status !== Image.Ready; name: "file-text"; color: modelData.exists ? Theme.accent : Theme.textDisabled; size: 17 }
+                                Image { id: thumb; anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false
+                                    source: modelData.exists ? "image://thumb" + modelData.path : "" } }
                             ColumnLayout { Layout.fillWidth: true; spacing: 1
                                 Text { text: modelData.name; color: modelData.exists ? Theme.text : Theme.textDisabled; font.pixelSize: Theme.fontSize; font.weight: Font.Medium; elide: Text.ElideMiddle; Layout.fillWidth: true }
                                 Text { text: modelData.dir; color: Theme.textMuted; font.pixelSize: Theme.fontSmall; elide: Text.ElideMiddle; Layout.fillWidth: true } }

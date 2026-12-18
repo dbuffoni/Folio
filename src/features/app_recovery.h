@@ -4,6 +4,7 @@
 #include "core/app_recovery.h"
 #include <QObject>
 #include <QTimer>
+#include <QVariantList>
 
 namespace folio {
 class DocumentPage;
@@ -31,8 +32,9 @@ namespace recoveryui {
 QString dir();                                           // <dataDir>/recovery
 /// Open a snapshot as a new, unsaved-changes document in `w` and drop the snapshot. Returns the page or nullptr.
 DocumentPage* restore(MainWindow& w, const recovery::Entry& e);
-/// Show the "restore unsaved changes" prompt for the snapshots on disk (no-op when there are none).
+/// Show the (QML dialog qml/app/AppRecoveryDialog.qml) "restore unsaved changes" prompt for the snapshots on disk (no-op when there are none).
 void offer(MainWindow& w);
+QVariantList entryRows(const QList<recovery::Entry>& entries);   // dialog rows (tests)
 /// Flush the single-threaded writer queue (tests).
 void waitIdle();
 }

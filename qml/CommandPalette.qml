@@ -29,7 +29,7 @@ Popup {
                 Icon { x: 16; anchors.verticalCenter: parent.verticalCenter; name: "search"; color: Theme.textMuted; size: 18 }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
             }
-            onTextChanged: list.currentIndex = 0
+            onTextChanged: { list.currentIndex = 0; if (typeof paletteModel !== "undefined") paletteModel.query = text }
             Keys.onDownPressed: list.currentIndex = Math.min(list.count - 1, list.currentIndex + 1)
             Keys.onUpPressed: list.currentIndex = Math.max(0, list.currentIndex - 1)
             Keys.onReturnPressed: list.runCurrent()
@@ -41,17 +41,17 @@ Popup {
             Layout.fillWidth: true; Layout.fillHeight: true
             clip: true
             currentIndex: 0
-            model: shell.commands
+            model: typeof paletteModel !== "undefined" ? paletteModel : shell.commands
             function runCurrent() { var it = list.itemAtIndex(list.currentIndex); if (it && it.visible && it.enabled) it.activate() }
             ScrollBar.vertical: ScrollBar { }
             delegate: Item {
                 id: cmd
-                readonly property bool match: model.text !== "" && (field.text === "" || model.text.toLowerCase().indexOf(field.text.toLowerCase()) >= 0)
+                readonly property bool match: model.text !== "" && (typeof paletteModel !== "undefined" || field.text === "" || model.text.toLowerCase().indexOf(field.text.toLowerCase()) >= 0)
                 width: list.width
                 height: match ? 38 : 0
                 visible: match
                 enabled: model.enabled
-                function activate() { root.close(); model.action.trigger() }
+                function activate() { root.close(); if (typeof paletteModel !== "undefined") paletteModel.remember(model.action); model.action.trigger() }
                 Rectangle { anchors.fill: parent; anchors.margins: 4; radius: Theme.radiusSmall; color: ListView.isCurrentItem ? Theme.accentSoft : (ma.containsMouse ? Theme.hover : "transparent") }
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 16; spacing: 12

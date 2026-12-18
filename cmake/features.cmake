@@ -51,6 +51,14 @@ set(FOLIO_FEATURES_EDIT
   src/features/edit_bookmarks.cpp
 )
 set(FOLIO_FEATURES_APP
+  src/features/app_help.cpp
+  src/features/app_palette.cpp
+  src/features/app_recovery.cpp
+  src/features/app_session.cpp
+  src/features/app_settings.cpp
+  src/features/opt_feature.cpp
+  src/features/opt_ocr_ui.cpp
+  src/features/sec_feature.cpp
 )
 # GUI tests (tests/gui/*.cpp) that are ported to the new shell
 set(FOLIO_GUI_TESTS
@@ -65,4 +73,6 @@ set(FOLIO_GUI_TESTS
   tests/gui/test_profile_ui.cpp
   tests/gui/test_fillsign_shots.cpp
   tests/gui/test_edit_gui.cpp
+  tests/gui/test_app_gui.cpp
+  tests/gui/test_app_screens.cpp
 )
