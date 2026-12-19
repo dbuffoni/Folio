@@ -3,6 +3,7 @@
 #include "ui/mainwindow.h"
 #include "ui/settings.h"
 #include <QApplication>
+#include <QDir>
 #include <algorithm>
 #include <QFileInfo>
 #include <QKeySequence>
@@ -22,9 +23,18 @@ public:
         recent->setObjectName("menu-recent");
         QObject::connect(recent, &ActionList::aboutToShow, &w, [&w, recent] {
             recent->clear();
-            for (const auto& r : settings::recentFiles()) {
+            const auto files = settings::recentFiles();
+            QHash<QString, int> names;
+            for (const auto& r : files) ++names[QFileInfo(r.path).fileName()];
+            for (const auto& r : files) {
                 QString p = r.path;
-                recent->addAction(QFileInfo(p).fileName(), &w, [&w, p] { w.openFile(p); })->setToolTip(p);
+                QString label = QFileInfo(p).fileName();
+                if (names.value(label) > 1) {     // same name in several folders: show where each one is
+                    QString dir = QFileInfo(p).absolutePath();
+                    if (dir.startsWith(QDir::homePath())) dir = "~" + dir.mid(QDir::homePath().size());
+                    label += QStringLiteral("  —  ") + dir;
+                }
+                recent->addAction(label, &w, [&w, p] { w.openFile(p); })->setToolTip(p);
             }
             if (recent->isEmpty()) recent->addAction(QObject::tr("No recent files"), &w, {})->setEnabled(false);
         });

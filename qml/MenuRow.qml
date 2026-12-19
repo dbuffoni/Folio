@@ -8,6 +8,7 @@ AbstractButton {
     property string shortcut
     property bool submenu: false
     property bool itemVisible: true
+    property bool current: false              // keyboard selection
     signal activated()
     visible: itemVisible
     height: itemVisible ? 32 : 0
@@ -17,7 +18,7 @@ AbstractButton {
     onClicked: if (!submenu) activated(); else activated()
     background: Rectangle {
         radius: Theme.radiusSmall
-        color: root.hovered && root.enabled ? Theme.hover : "transparent"
+        color: (root.hovered || root.current) && root.enabled ? Theme.hover : "transparent"
     }
     contentItem: Row {
         spacing: 10

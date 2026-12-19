@@ -19,6 +19,48 @@ Popup {
     focus: true
     transformOrigin: Popup.TopLeft
 
+    // ---- keyboard: Up/Down move, Right opens a sub-menu, Left closes it, Enter/Space run, Home/End jump
+    property int cur: -1
+    function rowItem(i) { return rep.itemAt(i) }
+    function navigable() {
+        var l = []
+        for (var i = 0; i < rep.count; ++i) { var it = rep.itemAt(i); if (it && it.itemVisible !== false && it.enabled && it.activated !== undefined) l.push(i) }
+        return l
+    }
+    function select(i) {
+        var old = rowItem(cur); if (old) old.current = false
+        cur = i
+        var it = rowItem(i)
+        if (it) {
+            it.current = true
+            var top = it.mapToItem(col, 0, 0).y
+            if (top < flick.contentY) flick.contentY = top
+            else if (top + it.height > flick.contentY + flick.height) flick.contentY = top + it.height - flick.height
+        }
+    }
+    function move(d) {
+        var l = navigable(); if (!l.length) return
+        var pos = l.indexOf(cur)
+        pos = pos < 0 ? (d > 0 ? 0 : l.length - 1) : (pos + d + l.length) % l.length
+        select(l[pos])
+    }
+    function jump(last) { var l = navigable(); if (l.length) select(last ? l[l.length - 1] : l[0]) }
+    function handleKey(e) {
+        switch (e.key) {
+        case Qt.Key_Down: move(1); break
+        case Qt.Key_Up: move(-1); break
+        case Qt.Key_Home: jump(false); break
+        case Qt.Key_End: jump(true); break
+        case Qt.Key_Right: { var r = rowItem(cur); if (r && r.submenu && r.openSub) r.openSub(true); break }
+        case Qt.Key_Left: if (parentMenu) { close(); parentMenu.forceFocus() } break
+        case Qt.Key_Return: case Qt.Key_Enter: case Qt.Key_Space: { var a = rowItem(cur); if (a && a.enabled) a.activated(); break }
+        default: return
+        }
+        e.accepted = true
+    }
+    function forceFocus() { flick.forceActiveFocus() }
+    onOpened: flick.forceActiveFocus()
+
     function popupAt(item, below) {
         parent = item
         if (model) model.prepare()
@@ -41,7 +83,7 @@ Popup {
         open()
     }
     property var activeSub: null                  // the sub-menu currently open from this menu (only one at a time)
-    onClosed: { if (activeSub) activeSub.close() }
+    onClosed: { if (activeSub) activeSub.close(); select(-1) }
 
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 90 } }
     exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 60 } }
@@ -55,6 +97,8 @@ Popup {
     }
     contentItem: Flickable {
       id: flick
+      focus: true
+      Keys.onPressed: (e) => root.handleKey(e)
       implicitWidth: root.rowsWidth
       implicitHeight: col.implicitHeight
       contentWidth: root.rowsWidth
@@ -67,6 +111,7 @@ Popup {
         id: col
         spacing: 1
         Repeater {
+            id: rep
             model: root.model
             onItemAdded: (i, item) => { if (item && item.implicitWidth > root.rowsWidth) root.rowsWidth = Math.min(item.implicitWidth, 420) }
             delegate: DelegateChooser {
@@ -98,13 +143,13 @@ Popup {
                         itemVisible: index >= root.fromRow
                         width: root.rowsWidth
                         text: model.text; iconName: model.icon; submenu: true; enabled: model.enabled
-                        function openSub() {
+                        function openSub(kbd) {
                             subLoader.active = true
                             if (root.activeSub && root.activeSub !== subLoader.item) root.activeSub.close()
-                            if (subLoader.item) { root.activeSub = subLoader.item; subLoader.item.popupXY(width - 4, -6, subRow) }
+                            if (subLoader.item) { root.activeSub = subLoader.item; subLoader.item.popupXY(width - 4, -6, subRow); if (kbd === true) subLoader.item.move(1) }
                         }
-                        onActivated: openSub()
-                        onHoveredChanged: if (hovered && enabled) openSub()
+                        onActivated: openSub(false)
+                        onHoveredChanged: if (hovered && enabled) openSub(false)
                         Loader {
                             id: subLoader
                             active: false

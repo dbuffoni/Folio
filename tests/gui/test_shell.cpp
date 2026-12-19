@@ -119,6 +119,40 @@ private slots:
         qInstallMessageHandler(g_prevHandler);
         QVERIFY2(g_qmlWarnings.isEmpty(), qPrintable(g_qmlWarnings.join("\n")));
     }
+    // Keyboard path (CLAUDE.md): F10 opens the menu, Down selects, Right opens a sub-menu, Enter runs, Left goes back.
+    void menusWorkFromTheKeyboard() {
+        g_qmlWarnings.clear();
+        g_prevHandler = qInstallMessageHandler(collectQmlWarnings);
+        {
+            MainWindow w; w.resize(1100, 700); w.show();
+            QVERIFY(QTest::qWaitForWindowExposed(w.window()));
+            QVERIFY(w.openFile(testpdf::writeTemp(testpdf::simple(3), "k.pdf")));
+            spin(200);
+            auto* root = w.window()->findChild<QObject*>("app-menu");
+            QVERIFY(root);
+            QTest::keyClick(w.window(), Qt::Key_F10);
+            QTRY_VERIFY_WITH_TIMEOUT(root->property("visible").toBool(), 1000);
+            QCOMPARE(root->property("cur").toInt(), 0);                        // File is selected
+            QTest::keyClick(w.window(), Qt::Key_Down);
+            QCOMPARE(root->property("cur").toInt(), 1);                        // Edit
+            QTest::keyClick(w.window(), Qt::Key_Up);
+            QTest::keyClick(w.window(), Qt::Key_Right);                        // opens File
+            spin(150);
+            auto* file = root->property("activeSub").value<QObject*>();
+            QVERIFY(file && file->property("visible").toBool());
+            QCOMPARE(file->property("cur").toInt(), 0);                        // its first entry is selected
+            QTest::keyClick(w.window(), Qt::Key_Down);
+            QCOMPARE(file->property("cur").toInt(), 1);
+            QTest::keyClick(w.window(), Qt::Key_Left);                         // back to the main menu
+            spin(150);
+            QVERIFY(!file->property("visible").toBool());
+            QVERIFY(root->property("visible").toBool());
+            QTest::keyClick(w.window(), Qt::Key_Escape);
+            spin(100);
+        }
+        qInstallMessageHandler(g_prevHandler);
+        QVERIFY2(g_qmlWarnings.isEmpty(), qPrintable(g_qmlWarnings.join("\n")));
+    }
     void opensAndRenders() {
         MainWindow w; w.show();
         QVERIFY(QTest::qWaitForWindowExposed(w.window()));
