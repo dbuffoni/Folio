@@ -11,6 +11,8 @@ AbstractButton {
     signal activated()
     visible: itemVisible
     height: itemVisible ? 32 : 0
+    // natural width: icon + label + gap + shortcut/chevron + paddings, so a menu can size itself to its widest row
+    implicitWidth: 8 + 18 + 10 + lbl.implicitWidth + 24 + (submenu ? 14 : sc.implicitWidth) + 8 + 10
     hoverEnabled: true
     onClicked: if (!submenu) activated(); else activated()
     background: Rectangle {
@@ -27,6 +29,7 @@ AbstractButton {
                 color: root.enabled ? (root.checked ? Theme.accent : Theme.text) : Theme.textDisabled }
         }
         Text {
+            id: lbl
             anchors.verticalCenter: parent.verticalCenter
             width: root.width - 16 - 18 - 20 - sc.implicitWidth - 20
             text: root.text

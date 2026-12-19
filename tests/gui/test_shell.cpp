@@ -2,6 +2,7 @@
 #include "ui/mainwindow.h"
 #include "ui/perf.h"
 #include "ui/qmlregister.h"
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QtTest>
 #include <functional>
@@ -53,7 +54,7 @@ private slots:
         g_prevHandler = qInstallMessageHandler(collectQmlWarnings);
         int opened = 0;
         {
-            MainWindow w; w.resize(1200, 800); w.show();
+            MainWindow w; w.resize(1100, 620); w.show();
             QVERIFY(QTest::qWaitForWindowExposed(w.window()));
             QVERIFY(w.openFile(testpdf::writeTemp(testpdf::simple(2), "m.pdf")));
             spin(200);
@@ -61,6 +62,38 @@ private slots:
             QVERIFY(root);
             QMetaObject::invokeMethod(root, "popupXY", Q_ARG(QVariant, 20), Q_ARG(QVariant, 20), Q_ARG(QVariant, QVariant::fromValue<QObject*>(w.window()->contentItem())));
             spin(150);
+            auto checkGeometry = [&]() {
+            // geometry: every open menu stays inside the window and a sub-menu never covers its parent
+            const QRectF win(0, 0, w.window()->width(), w.window()->height());
+            QList<QPair<QObject*, QRectF>> open;
+            QList<QObject*> menus{root};
+            std::function<void(QQuickItem*)> find = [&](QQuickItem* it) {
+                for (auto* k : it->childItems()) {
+                    if (QString(k->metaObject()->className()) == "QQuickLoader") {
+                        auto* m = k->property("item").value<QObject*>();
+                        if (m && QString(m->metaObject()->className()).startsWith("ActionMenu")) menus << m;
+                    }
+                    find(k);
+                }
+            };
+            find(w.window()->contentItem());
+            for (auto* o : menus) {
+                if (!o->property("visible").toBool()) continue;
+                auto* ci = o->property("contentItem").value<QQuickItem*>();
+                if (!ci) continue;
+                const QRectF r = ci->mapRectToScene(ci->boundingRect());
+                open << qMakePair(o, r);
+                QVERIFY2(win.adjusted(-1, -1, 1, 1).contains(r), qPrintable(QString("menu outside window: %1x%2 at %3,%4").arg(r.width()).arg(r.height()).arg(r.x()).arg(r.y())));
+            }
+            QVERIFY(open.size() >= 2);
+            for (int i = 0; i < open.size(); ++i)
+                for (int j = 0; j < open.size(); ++j) {
+                    if (i == j) continue;
+                    if (open[j].first->property("parentMenu").value<QObject*>() != open[i].first) continue;   // j is a sub-menu of i
+                    const QRectF x = open[i].second.intersected(open[j].second);
+                    QVERIFY2(x.width() < 12 || x.height() <= 0, qPrintable(QString("a sub-menu covers its parent by %1px").arg(x.width())));
+                }
+            };
             // open every row that has a sub-menu, level by level (rows are MenuRow items with submenu == true)
             std::function<void(QQuickItem*, int)> walk = [&](QQuickItem* it, int depth) {
                 const auto kids = it->childItems();
@@ -69,12 +102,17 @@ private slots:
                         QMetaObject::invokeMethod(k, "activated");
                         ++opened;
                         spin(120);
+                        checkGeometry();
+                        if (QTest::currentTestFailed()) return;
+                        w.window()->grabWindow().save(QDir::tempPath() + QString("/folio-menu-%1.png").arg(opened));
                     }
                     walk(k, depth);
                 }
             };
             for (int pass = 0; pass < 3; ++pass) walk(w.window()->contentItem(), pass);
+            if (QTest::currentTestFailed()) return;
             QVERIFY2(opened >= 5, "File, Edit, View, Tools and Help must all open");
+            w.window()->grabWindow().save(QDir::tempPath() + "/folio-menus.png");
             QMetaObject::invokeMethod(root, "close");
             spin(100);
         }
