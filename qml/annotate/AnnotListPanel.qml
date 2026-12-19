@@ -41,6 +41,7 @@ Item {
                 currentIndex: root.ready ? Math.max(0, root.controller.authors.indexOf(root.controller.authorFilter) + 1) : 0
                 onActivated: (i) => root.controller.authorFilter = i === 0 ? "" : model[i]
             }
+            Text { text: qsTr("Page"); color: Theme.textMuted; font.pixelSize: Theme.fontSmall }
             FSpinBox {
                 objectName: "annot-filter-page"
                 implicitWidth: 104
@@ -63,7 +64,7 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             spacing: 2
             focus: true
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             Keys.onDeletePressed: root.controller.deleteSelected()
             Keys.onPressed: (e) => {
                 if (e.key === Qt.Key_A && (e.modifiers & Qt.ControlModifier)) { root.controller.selectAllListed(); e.accepted = true }

@@ -72,7 +72,7 @@ FDialog {
                 objectName: "split-preview"
                 anchors.fill: parent; anchors.margins: 4; clip: true
                 model: root.controller ? root.controller.preview : []
-                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.vertical: FScrollBar { }
                 delegate: RowLayout {
                     required property var modelData
                     width: ListView.view.width - 8; height: 24; spacing: Theme.s3

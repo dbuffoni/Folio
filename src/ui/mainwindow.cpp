@@ -284,6 +284,7 @@ void MainWindow::runTile(const QString& id) { if (auto f = m_tileRun.value(id)) 
 QVariantList MainWindow::recent() const {
     QVariantList l;
     for (const auto& r : settings::recentFiles()) {
+        if (r.path.isEmpty()) continue;
         QFileInfo fi(r.path);
         l << QVariantMap{{"path", r.path}, {"name", fi.fileName()}, {"dir", fi.absolutePath()}, {"opened", QDateTime::fromMSecsSinceEpoch(r.opened).toString(Qt::ISODate)},
                          {"openedMs", r.opened}, {"exists", fi.exists()}, {"size", fi.size()}};

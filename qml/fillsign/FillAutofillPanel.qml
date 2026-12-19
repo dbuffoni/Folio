@@ -34,7 +34,7 @@ Item {
             clip: true
             spacing: 4
             model: root.controller
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             delegate: Rectangle {
                 required property int index
                 required property bool use

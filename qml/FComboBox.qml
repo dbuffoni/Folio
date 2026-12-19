@@ -25,7 +25,7 @@ ComboBox {
     popup: Popup {
         y: root.height + 4; width: root.width; padding: 4
         implicitHeight: Math.min(contentItem.implicitHeight + 8, 320)
-        contentItem: ListView { clip: true; implicitHeight: contentHeight; model: root.popup.visible ? root.delegateModel : null; currentIndex: root.highlightedIndex; ScrollBar.vertical: ScrollBar { } }
+        contentItem: ListView { clip: true; implicitHeight: contentHeight; model: root.popup.visible ? root.delegateModel : null; currentIndex: root.highlightedIndex; ScrollBar.vertical: FScrollBar { } }
         background: Rectangle { radius: Theme.radius; color: Theme.surface; border.width: 1; border.color: Theme.border }
     }
 }

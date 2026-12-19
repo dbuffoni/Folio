@@ -169,7 +169,7 @@ int MergeController::totalPages() const { int n = 0; for (const Row& r : m_rows)
 int MergeController::problemRows() const { int n = 0; for (const Row& r : m_rows) if (r.inspected && r.info.problem != merge::SourceInfo::Problem::None) ++n; return n; }
 
 QString MergeController::summary() const {
-    if (m_rows.isEmpty()) return tr("No files yet. Add files, drop them here, or add a folder.");
+    if (m_rows.isEmpty()) return {};          // the empty list already says so
     QString s = tr("%n file(s), %1 page(s) in the result", nullptr, int(m_rows.size())).arg(totalPages());
     if (const int bad = problemRows()) s += QStringLiteral(" — ") + tr("%n file(s) need attention (see Status)", nullptr, bad);
     return s;

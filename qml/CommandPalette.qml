@@ -43,7 +43,7 @@ Popup {
             currentIndex: 0
             model: typeof paletteModel !== "undefined" ? paletteModel : shell.commands
             function runCurrent() { var it = list.itemAtIndex(list.currentIndex); if (it && it.visible && it.enabled) it.activate() }
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             Text {
                 objectName: "palette-empty"
                 anchors.centerIn: parent; visible: list.count === 0; width: parent.width - 48; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap

@@ -106,7 +106,7 @@ Popup {
       clip: true
       boundsBehavior: Flickable.StopAtBounds
       interactive: contentHeight > height
-      ScrollBar.vertical: ScrollBar { policy: flick.contentHeight > flick.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+      ScrollBar.vertical: FScrollBar { }
       Column {
         id: col
         spacing: 1

@@ -41,8 +41,8 @@ FDialog {
             columnSpacing: 0; rowSpacing: 0
             columnWidthProvider: function (c) { return Math.max(96, Math.min(220, (grid.width - 4) / Math.max(1, grid.columns))) }
             rowHeightProvider: function (r) { return 32 }
-            ScrollBar.horizontal: ScrollBar { }
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.horizontal: FScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             delegate: Rectangle {
                 id: cell
                 required property int row

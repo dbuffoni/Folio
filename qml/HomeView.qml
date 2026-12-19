@@ -22,7 +22,7 @@ Rectangle {
         contentHeight: col.implicitHeight + 2 * root.pad
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar { }
+        ScrollBar.vertical: FScrollBar { }
 
         ColumnLayout {
             id: col
@@ -122,7 +122,7 @@ Rectangle {
                             Rectangle { visible: index > 0; width: parent.width - 2 * Theme.s4; x: Theme.s4; height: 1; color: Theme.border } }
                         contentItem: RowLayout {
                             anchors.fill: parent; anchors.leftMargin: Theme.s4; anchors.rightMargin: Theme.s3; spacing: Theme.s3
-                            Rectangle { width: 36; height: 46; radius: 5; color: Theme.surfaceAlt; Layout.alignment: Qt.AlignVCenter; clip: true
+                            Rectangle { width: 36; height: 46; radius: 5; color: Theme.surfaceAlt; border.width: 1; border.color: Theme.border; Layout.alignment: Qt.AlignVCenter; clip: true
                                 Icon { anchors.centerIn: parent; visible: thumb.status !== Image.Ready; name: "file-text"; color: modelData.exists ? Theme.accent : Theme.textDisabled; size: 17 }
                                 Image { id: thumb; anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false
                                     source: modelData.exists ? "image://recentthumb" + modelData.path : "" } }

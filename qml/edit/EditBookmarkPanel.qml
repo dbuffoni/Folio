@@ -16,17 +16,17 @@ Item {
         anchors.leftMargin: Theme.s3; anchors.rightMargin: Theme.s3; anchors.bottomMargin: Theme.s2
         spacing: Theme.s2
 
-        Flow {
+        RowLayout {
             Layout.fillWidth: true
             spacing: 2
-            FButton { objectName: "bm-add"; iconName: "bookmark-plus"; text: qsTr("Add bookmark at the current page"); showText: false; tip: text + " (Ctrl+Shift+B)"; onClicked: root.controller.addAtCurrentPage() }
-            FButton { objectName: "bm-rename"; iconName: "pencil"; text: qsTr("Rename bookmark"); showText: false; tip: text + " (F2)"; enabled: list.currentIndex >= 0; onClicked: root.controller.renameCurrent() }
-            FButton { objectName: "bm-delete"; iconName: "trash-2"; text: qsTr("Delete bookmark"); showText: false; tip: text + " (Del)"; enabled: list.currentIndex >= 0; onClicked: root.controller.deleteCurrent() }
-            Rectangle { width: 1; height: Theme.controlHeight - 12; y: 6; color: Theme.border }
-            FButton { objectName: "bm-indent"; iconName: "arrow-right"; text: qsTr("Indent"); showText: false; tip: text + " (Alt+Right)"; enabled: list.currentIndex >= 0; onClicked: root.controller.indent(true) }
-            FButton { objectName: "bm-outdent"; iconName: "arrow-left"; text: qsTr("Outdent"); showText: false; tip: text + " (Alt+Left)"; enabled: list.currentIndex >= 0; onClicked: root.controller.indent(false) }
-            FButton { objectName: "bm-up"; iconName: "arrow-up"; text: qsTr("Move up"); showText: false; tip: text + " (Alt+Up)"; enabled: list.currentIndex >= 0; onClicked: root.controller.moveCurrent(-1) }
-            FButton { objectName: "bm-down"; iconName: "arrow-down"; text: qsTr("Move down"); showText: false; tip: text + " (Alt+Down)"; enabled: list.currentIndex >= 0; onClicked: root.controller.moveCurrent(1) }
+            FButton { objectName: "bm-add"; Layout.fillWidth: true; Layout.minimumWidth: 24; Layout.maximumWidth: 40; iconName: "bookmark-plus"; text: qsTr("Add bookmark at the current page"); showText: false; tip: text + " (Ctrl+Shift+B)"; onClicked: root.controller.addAtCurrentPage() }
+            FButton { objectName: "bm-rename"; Layout.fillWidth: true; Layout.minimumWidth: 24; Layout.maximumWidth: 40; iconName: "pencil"; text: qsTr("Rename bookmark"); showText: false; tip: text + " (F2)"; enabled: list.currentIndex >= 0; onClicked: root.controller.renameCurrent() }
+            FButton { objectName: "bm-delete"; Layout.fillWidth: true; Layout.minimumWidth: 24; Layout.maximumWidth: 40; iconName: "trash-2"; text: qsTr("Delete bookmark"); showText: false; tip: text + " (Del)"; enabled: list.currentIndex >= 0; onClicked: root.controller.deleteCurrent() }
+            Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: Theme.controlHeight - 12; color: Theme.border }
+            FButton { objectName: "bm-indent"; Layout.fillWidth: true; Layout.minimumWidth: 24; Layout.maximumWidth: 40; iconName: "arrow-right"; text: qsTr("Indent"); showText: false; tip: text + " (Alt+Right)"; enabled: list.currentIndex >= 0; onClicked: root.controller.indent(true) }
+            FButton { objectName: "bm-outdent"; Layout.fillWidth: true; Layout.minimumWidth: 24; Layout.maximumWidth: 40; iconName: "arrow-left"; text: qsTr("Outdent"); showText: false; tip: text + " (Alt+Left)"; enabled: list.currentIndex >= 0; onClicked: root.controller.indent(false) }
+            FButton { objectName: "bm-up"; Layout.fillWidth: true; Layout.minimumWidth: 24; Layout.maximumWidth: 40; iconName: "arrow-up"; text: qsTr("Move up"); showText: false; tip: text + " (Alt+Up)"; enabled: list.currentIndex >= 0; onClicked: root.controller.moveCurrent(-1) }
+            FButton { objectName: "bm-down"; Layout.fillWidth: true; Layout.minimumWidth: 24; Layout.maximumWidth: 40; iconName: "arrow-down"; text: qsTr("Move down"); showText: false; tip: text + " (Alt+Down)"; enabled: list.currentIndex >= 0; onClicked: root.controller.moveCurrent(1) }
         }
 
         Item {
@@ -43,7 +43,7 @@ Item {
                 keyNavigationEnabled: false
                 Accessible.name: qsTr("Bookmarks")
                 Accessible.role: Accessible.Tree
-                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.vertical: FScrollBar { }
                 property int dropRow: -1
                 property int dropZone: 1
 

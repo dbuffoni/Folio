@@ -27,8 +27,8 @@ Item {
         currentIndex: -1
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true
-        ScrollBar.vertical: ScrollBar { }
-        ScrollBar.horizontal: ScrollBar { }
+        ScrollBar.vertical: FScrollBar { }
+        ScrollBar.horizontal: FScrollBar { }
         contentWidth: width
         Accessible.name: qsTr("Bookmarks")
         Keys.onPressed: (e) => {

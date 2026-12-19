@@ -12,7 +12,7 @@ Flickable {
     contentHeight: col.implicitHeight + 2 * Theme.s4
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar { }
+    ScrollBar.vertical: FScrollBar { }
     ColumnLayout {
         id: col
         x: Theme.s4; y: Theme.s3

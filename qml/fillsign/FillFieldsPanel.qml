@@ -44,7 +44,7 @@ FPanel {
             clip: true
             interactive: contentHeight > height
             model: root.form ? root.form.fieldsModel : null
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             currentIndex: -1
             delegate: ItemDelegate {
                 required property int index
@@ -180,7 +180,7 @@ FPanel {
             clip: true
             interactive: contentHeight > height
             model: root.author ? root.author.proposalList : []
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             delegate: RowLayout {
                 required property var modelData
                 required property int index

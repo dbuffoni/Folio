@@ -86,7 +86,7 @@ FDialog {
                 clip: true
                 model: dlg.controller
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.vertical: FScrollBar { }
                 Accessible.name: qsTr("Replacements preview")
                 delegate: Rectangle {
                     required property int index

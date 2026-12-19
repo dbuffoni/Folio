@@ -25,7 +25,7 @@ FDialog {
                 model: root.controller ? root.controller.profileList : []
                 currentIndex: root.controller ? root.controller.currentRow : -1
                 Accessible.name: qsTr("Profiles")
-                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.vertical: FScrollBar { }
                 delegate: ItemDelegate {
                     required property var modelData
                     required property int index
@@ -58,7 +58,7 @@ FDialog {
                 model: root.controller ? root.controller.fieldList : []
                 currentIndex: -1
                 Accessible.name: qsTr("Profile fields")
-                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.vertical: FScrollBar { }
                 delegate: RowLayout {
                     id: frow
                     required property var modelData

@@ -34,7 +34,7 @@ FDialog {
             model: root.rows
             currentIndex: root.target
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             Component.onCompleted: positionViewAtIndex(root.target, ListView.Contain)
             delegate: Rectangle {
                 required property var modelData

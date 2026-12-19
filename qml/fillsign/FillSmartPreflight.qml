@@ -33,7 +33,7 @@ FDialog {
             radius: Theme.radiusSmall; color: Theme.surfaceAlt; border.width: 1; border.color: Theme.border; clip: true
             Flickable {
                 anchors.fill: parent; anchors.margins: 6; contentHeight: labelsText.implicitHeight; clip: true
-                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.vertical: FScrollBar { }
                 Text { id: labelsText; objectName: "preflight-labels"; width: parent.width; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: Theme.fontSmall
                        text: root.labels.join("\n") }
             }

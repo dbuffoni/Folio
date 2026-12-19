@@ -38,7 +38,7 @@ FDialog {
         Layout.fillWidth: true; Layout.preferredHeight: root.bodyHeight
         clip: true; spacing: 0
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar { }
+        ScrollBar.vertical: FScrollBar { }
         model: root.controller ? root.controller.rows : []
         delegate: Item {
             required property var modelData
@@ -78,7 +78,7 @@ FDialog {
             Layout.fillWidth: true; Layout.fillHeight: true
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             model: root.controller ? root.controller.fonts : []
             delegate: Rectangle {
                 required property int index

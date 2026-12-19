@@ -28,7 +28,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true
         highlightMoveDuration: 0
-        ScrollBar.vertical: ScrollBar { }
+        ScrollBar.vertical: FScrollBar { }
         Accessible.name: qsTr("Search results")
         Keys.onPressed: (e) => {
             if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) { root.controller.activate(currentIndex); e.accepted = true }

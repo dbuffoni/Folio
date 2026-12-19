@@ -22,7 +22,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true
         highlightMoveDuration: 0
-        ScrollBar.vertical: ScrollBar { }
+        ScrollBar.vertical: FScrollBar { }
         Accessible.name: qsTr("Page thumbnails")
         Keys.onPressed: (e) => {
             var c = root.controller

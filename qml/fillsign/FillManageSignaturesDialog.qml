@@ -18,7 +18,7 @@ FDialog {
         model: root.controller
         currentIndex: 0
         onCountChanged: currentIndex = count > 0 ? Math.max(0, Math.min(currentIndex, count - 1)) : -1
-        ScrollBar.vertical: ScrollBar { }
+        ScrollBar.vertical: FScrollBar { }
         Accessible.name: qsTr("Saved signatures")
         delegate: ItemDelegate {
             required property int index
