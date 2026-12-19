@@ -62,7 +62,7 @@ ApplicationWindow {
     }
 
     // application menu (File, Edit, View, Tools, Help as sub-menus)
-    ActionMenu { id: appMenu; model: shell.appMenu; minWidth: 200 }
+    ActionMenu { id: appMenu; objectName: "app-menu"; model: shell.appMenu; minWidth: 200 }
     DropArea {
         anchors.fill: parent
         keys: ["text/uri-list"]

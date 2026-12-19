@@ -4,6 +4,7 @@
 #include "ui/qmlregister.h"
 #include <QQuickWindow>
 #include <QtTest>
+#include <functional>
 using namespace folio;
 
 static QStringList g_qmlWarnings;
@@ -41,6 +42,40 @@ private slots:
                 spin(150);
             }
             w.closeDocument(p, false);
+            spin(100);
+        }
+        qInstallMessageHandler(g_prevHandler);
+        QVERIFY2(g_qmlWarnings.isEmpty(), qPrintable(g_qmlWarnings.join("\n")));
+    }
+    // Every menu and sub-menu opens without QML warnings (regression: sub-menus received `true` as their model).
+    void everyMenuOpensWithoutWarnings() {
+        g_qmlWarnings.clear();
+        g_prevHandler = qInstallMessageHandler(collectQmlWarnings);
+        int opened = 0;
+        {
+            MainWindow w; w.resize(1200, 800); w.show();
+            QVERIFY(QTest::qWaitForWindowExposed(w.window()));
+            QVERIFY(w.openFile(testpdf::writeTemp(testpdf::simple(2), "m.pdf")));
+            spin(200);
+            auto* root = w.window()->findChild<QObject*>("app-menu");
+            QVERIFY(root);
+            QMetaObject::invokeMethod(root, "popupXY", Q_ARG(QVariant, 20), Q_ARG(QVariant, 20), Q_ARG(QVariant, QVariant::fromValue<QObject*>(w.window()->contentItem())));
+            spin(150);
+            // open every row that has a sub-menu, level by level (rows are MenuRow items with submenu == true)
+            std::function<void(QQuickItem*, int)> walk = [&](QQuickItem* it, int depth) {
+                const auto kids = it->childItems();
+                for (auto* k : kids) {
+                    if (k->property("submenu").toBool() && k->property("enabled").toBool() && depth < 3) {
+                        QMetaObject::invokeMethod(k, "activated");
+                        ++opened;
+                        spin(120);
+                    }
+                    walk(k, depth);
+                }
+            };
+            for (int pass = 0; pass < 3; ++pass) walk(w.window()->contentItem(), pass);
+            QVERIFY2(opened >= 5, "File, Edit, View, Tools and Help must all open");
+            QMetaObject::invokeMethod(root, "close");
             spin(100);
         }
         qInstallMessageHandler(g_prevHandler);

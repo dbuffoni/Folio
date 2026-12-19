@@ -63,7 +63,7 @@ Popup {
                     roleValue: "action"
                     delegate: MenuRow {
                         width: Math.max(root.minWidth, col.width)
-                        itemVisible: model.itemVisible && index >= root.fromRow
+                        itemVisible: model.itemVisible !== false && index >= root.fromRow
                         text: model.text; iconName: model.icon; shortcut: model.shortcut
                         checkable: model.checkable; checked: model.checked; enabled: model.enabled
                         onActivated: { root.close(); closeParents(root); model.action.trigger() }
@@ -86,7 +86,7 @@ Popup {
                             id: subLoader
                             active: false
                             source: "qrc:/qt/qml/Folio/Ui/ActionMenu.qml"
-                            onLoaded: { item.model = submenu; item.parentMenu = root; item.popupXY(subRow.width - 4, -6, subRow) }
+                            onLoaded: { item.model = model.submenu; item.parentMenu = root; item.popupXY(subRow.width - 4, -6, subRow) }
                         }
                     }
                 }
