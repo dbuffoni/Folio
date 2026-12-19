@@ -10,7 +10,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Svg Sql PrintSupport Test Network Qml Quick QuickControls2 QuickTest)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core DBus Gui Widgets Svg Sql PrintSupport Test Network Qml Quick QuickControls2 QuickTest)
 find_package(PkgConfig REQUIRED)
 find_package(OpenSSL 3.0 REQUIRED)   # certificate signatures (Apache-2.0), see THIRD-PARTY-NOTICES.md
 pkg_check_modules(MU_DEPS REQUIRED IMPORTED_TARGET freetype2 harfbuzz libjpeg libopenjp2 jbig2dec zlib)
@@ -28,7 +28,7 @@ list(APPEND UI_SRC ${FOLIO_FEATURES_SHELL} ${FOLIO_FEATURES_VIEW} ${FOLIO_FEATUR
 
 add_library(folio_core STATIC ${CORE_SRC})
 target_include_directories(folio_core PUBLIC src)
-target_link_libraries(folio_core PUBLIC Qt6::Core Qt6::Gui Qt6::Sql
+target_link_libraries(folio_core PUBLIC Qt6::Core Qt6::DBus Qt6::Gui Qt6::Sql
   ${MUPDF_LIB} ${MUPDF_THIRD_LIB} ${MUJS_LIB} ${GUMBO_LIB} PkgConfig::MU_DEPS OpenSSL::Crypto pthread m)
 
 # optional OCR (Tesseract, Apache-2.0): without it the OCR command reports that it is unavailable

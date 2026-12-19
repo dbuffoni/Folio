@@ -3,7 +3,7 @@
 Ubuntu/Debian packages:
 
     sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-svg-dev qt6-image-formats-plugins qt6-tools-dev libmupdf-dev qt6-declarative-dev qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtquick-dialogs qml6-module-qt-labs-qmlmodels qml6-module-qt-labs-platform qml6-module-qtqml-models qml6-module-qtqml-workerscript qml6-module-qttest \
-         libfreetype-dev libharfbuzz-dev libjpeg-dev libopenjp2-7-dev libjbig2dec0-dev libgumbo-dev libmujs-dev \
+         libfreetype-dev libharfbuzz-dev libjpeg-dev libopenjp2-7-dev libjbig2dec0-dev libgumbo-dev libmujs-dev libssl-dev openssl poppler-utils \
          libgl1-mesa-dev libxkbcommon-dev libqt6sql6-sqlite qt6-wayland
     # test oracles
     sudo apt install qpdf poppler-utils mupdf-tools xvfb
@@ -66,3 +66,5 @@ that a second launch forwards its file to the first. Without FUSE (containers, m
 5. If the run fails after the tag was created, run it again with the same number: the tag is reused, the draft is
    replaced, and there is never a second release for the same tag. To abandon a version, delete the draft and the tag.
 6. `ci.yml` builds, tests and smoke-tests the AppImage on every push, without releasing.
+
+Certificate signatures use OpenSSL 3 (`libssl-dev`); the tests also call the `openssl` command, `qpdf` and `pdfsig` (poppler-utils) as independent checkers. The keyring test runs only with a Secret Service, e.g. `FOLIO_TEST_KEYRING=1 dbus-run-session -- build/test_secrets` after unlocking GNOME Keyring.

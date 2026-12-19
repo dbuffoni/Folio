@@ -11,7 +11,11 @@
 #include "features/app_settings.h"
 #include "features/opt_feature.h"
 #include "features/opt_ocr_ui.h"
+#include "core/pades.h"
+#include "core/secrets.h"
+#include "features/fill_ctl.h"
 #include "features/sec_feature.h"
+#include "features/sign_cert.h"
 #include "testpdf.h"
 #include "ui/qmlregister.h"
 #include "ui/mainwindow.h"
@@ -254,6 +258,113 @@ private slots:
                        "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 10 20 10] /Contents <0000000000> /M (D:20260101000000Z) >>"},
                       "/Annots [4 0 R]");
     }
+    // ---------------------------------------------------------------- certificate signatures (FR-SIG-01..05)
+    QString makeP12(const QString& cn, const QString& pw, QByteArray* certDer = nullptr) {
+        const QString d = QDir::tempPath() + "/folio-sigtest-" + cn.simplified().replace(' ', '_');
+        QDir().mkpath(d);
+        if (QProcess::execute("openssl", {"req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", d + "/k.pem", "-out", d + "/c.pem", "-days", "30", "-subj", "/CN=" + cn}) != 0) return {};
+        if (QProcess::execute("openssl", {"pkcs12", "-export", "-inkey", d + "/k.pem", "-in", d + "/c.pem", "-out", d + "/s.p12", "-passout", "pass:" + pw}) != 0) return {};
+        if (certDer) { QProcess p; p.start("openssl", {"x509", "-in", d + "/c.pem", "-outform", "DER"}); p.waitForFinished(); *certDer = p.readAllStandardOutput(); }
+        return d + "/s.p12";
+    }
+    void certificateSigning_FR_SIG_01() {
+        secrets::setMemoryOnly(true);
+        QByteArray der;
+        const QString p12 = makeP12("GUI Signer", "pw", &der);
+        if (p12.isEmpty()) QSKIP("openssl is not available");
+        QFile pf(p12); pf.open(QIODevice::ReadOnly);
+        sign::CertStore store(fillsign::db());
+        for (const auto& c : store.certs()) store.remove(c.id);
+        QString err;
+        const QString certId = store.import(pf.readAll(), "pw", "My certificate", &err);
+        QVERIFY2(!certId.isEmpty(), qPrintable(err));
+        QVERIFY(store.import(QFile(p12).exists() ? [&] { QFile f(p12); f.open(QIODevice::ReadOnly); return f.readAll(); }() : QByteArray(), "pw", "dup", &err).isEmpty());   // same certificate twice
+        QVERIFY(store.import("junk", "pw", "x", &err).isEmpty());
+
+        MainWindow w; w.resize(1000, 800); w.show();
+        QVERIFY(w.action("sign.cert") && w.action("sign.check") && w.action("sign.certs"));
+        QVERIFY(!w.action("sign.cert")->isEnabled());                                  // needs a document
+        QVERIFY(w.action("sign.certs")->isEnabled());                                 // certificates are managed without one
+        const QString src = tmp(testpdf::simple(2, 4), "cert-src.pdf");
+        auto* p = w.openFile(src);
+        QVERIFY(p);
+        const QString out = QDir::tempPath() + "/folio-cert-signed.pdf";
+        QFile::remove(out);
+        answerFiles(out);
+        answer([&](const QString& n, const QVariantMap& props) {
+            if (n == "app/AppSignCertDialog") {
+                [&] { QCOMPARE(props.value("certs").toList().size(), 1); QCOMPARE(props.value("pageCount").toInt(), 2); }();
+                return accept({{"cert", certId}, {"position", 1}, {"page", 1}, {"field", ""}, {"reason", "GUI test"}, {"location", "Rome"}, {"contact", ""},
+                               {"picture", ""}, {"output", 0}, {"timestamp", false}, {"tsaUrl", ""}, {"revocation", false}, {"embed", false}, {"addCert", false}});
+            }
+            return accept();
+        });
+        w.action("sign.cert")->trigger();
+        QVERIFY(QFileInfo::exists(out));
+        QVERIFY(w.current() && w.current()->doc()->path() == out);                    // the signed copy is open
+        QVERIFY(w.current()->signedDoc());
+        auto sigs = pades::checkFile(out, {});
+        QCOMPARE(sigs.size(), 1);
+        QCOMPARE(sigs[0].status, pades::Status::ValidUntrusted);
+        QCOMPARE(sigs[0].reason, QString("GUI test"));
+        QCOMPARE(sigs[0].location, QString("Rome"));
+        QVERIFY(QProcess::execute("qpdf", {"--check", out}) <= 3);
+        // the check dialog: untrusted until the user trusts the signer
+        fillsign::CheckController cc(&w, out);
+        cc.run(); cc.wait(); QTest::qWait(50);
+        QCOMPARE(cc.sigs().size(), 1);
+        QCOMPARE(cc.sigs()[0].toMap().value("status").toString(), QString("untrusted"));
+        QVERIFY(cc.sigs()[0].toMap().value("canTrust").toBool());
+        w.action("sign.check")->trigger();
+        QVERIFY(seen.last().name == "app/AppCheckSigsDialog");
+        answer([&](const QString&, const QVariantMap&) { return QVariantMap{{"button", int(QMessageBox::Ok)}, {"accepted", true}}; });   // confirm "Trust"
+        cc.trust(0); cc.wait(); QTest::qWait(50);
+        QCOMPARE(cc.sigs()[0].toMap().value("status").toString(), QString("valid"));
+        QVERIFY(store.isTrusted(sigs[0].cert.fingerprint));
+        cc.untrust(0); cc.wait(); QTest::qWait(50);
+        QCOMPARE(cc.sigs()[0].toMap().value("status").toString(), QString("untrusted"));
+
+        // replace mode: the original is kept as a backup and the same file is signed in place
+        w.closeDocument(w.current(), false);
+        auto* p2 = w.openFile(src);
+        QVERIFY(p2);
+        answer([&](const QString& n, const QVariantMap&) {
+            if (n == "app/AppSignCertDialog")
+                return accept({{"cert", certId}, {"position", 0}, {"page", 0}, {"field", ""}, {"reason", ""}, {"location", ""}, {"contact", ""}, {"picture", ""}, {"output", 1},
+                               {"timestamp", false}, {"tsaUrl", ""}, {"revocation", false}, {"embed", false}, {"addCert", false}});
+            return accept();
+        });
+        w.action("sign.cert")->trigger();
+        QCOMPARE(pades::checkFile(src, {}).size(), 1);
+        QVERIFY(QFileInfo::exists(QFileInfo(src).absolutePath() + "/cert-src-before-signing.pdf"));
+        QVERIFY(pades::checkFile(QFileInfo(src).absolutePath() + "/cert-src-before-signing.pdf", {}).isEmpty());   // the backup is unsigned
+        // the document is open again and signed
+        QVERIFY(w.current() && w.current()->signedDoc());
+        // a signed document signed a second time gets a second, independent signature
+        w.action("sign.cert")->trigger();
+        QCOMPARE(pades::checkFile(src, {}).size(), 2);
+        for (auto* pg : w.pages()) w.closeDocument(pg, false);
+        store.remove(certId);
+        secrets::setMemoryOnly(false);
+    }
+    void certificateSigningRefusals_FR_SIG_01() {
+        secrets::setMemoryOnly(true);
+        MainWindow w; w.resize(900, 700); w.show();
+        const QString plain = tmp(testpdf::simple(1, 3), "enc-src.pdf");
+        const QString enc = QDir::tempPath() + "/folio-sign-enc.pdf";
+        QFile::remove(enc);
+        if (QProcess::execute("qpdf", {"--encrypt", "", "owner", "256", "--print=none", "--", plain, enc}) > 3) QSKIP("qpdf is not available");
+        auto* p = w.openFile(enc);
+        QVERIFY(p);
+        answer([&](const QString&, const QVariantMap&) { return QVariantMap{{"button", int(QMessageBox::Ok)}, {"accepted", true}}; });
+        w.action("sign.cert")->trigger();
+        QVERIFY(seen.last().name == "MessageDialog");
+        QVERIFY2(seen.last().props.value("text").toString().contains("Protected"), qPrintable(seen.last().props.value("text").toString()));
+        QVERIFY(!seen.last().props.value("text").toString().isEmpty());
+        for (auto* pg : w.pages()) w.closeDocument(pg, false);
+        secrets::setMemoryOnly(false);
+    }
+
     void signedDocumentAsksBeforeSaving_FR_APP_11() {
         MainWindow w; w.resize(900, 700); w.show();
         const QString f = tmp(signedPdf(), "signed.pdf");

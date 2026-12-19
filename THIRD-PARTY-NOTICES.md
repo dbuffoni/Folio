@@ -46,3 +46,6 @@ Full texts: `LICENSE` (GPL-3.0). The AppImage also carries the Debian copyright 
 ## Tesseract OCR and Leptonica (optional, linked when found at build time)
 Tesseract: Apache License 2.0 (GPL-3.0-or-later compatible). Leptonica: BSD-2-Clause-style licence. Language data (eng, ita): Apache License 2.0.
 Used by the OCR feature (src/core/opt_ocr.cpp); without them the OCR command reports that it is unavailable.
+
+## OpenSSL 3 (certificate signatures, linked and bundled in the AppImage)
+OpenSSL 3.x: Apache License 2.0 (GPL-3.0-or-later compatible). Used by `core/pades.cpp` for PKCS#12, CMS/PAdES signing, RFC 3161 timestamps, OCSP and CRL checks. The AppImage also carries OpenSSL's `legacy` provider so that old PKCS#12 files (3DES, RC2, SHA-1) can be opened.

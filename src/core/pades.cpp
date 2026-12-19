@@ -1,6 +1,7 @@
 // Certificate signatures on OpenSSL 3. See pades.h.
 #include "core/pades.h"
 #include "core/pdfdoc.h"
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -110,7 +111,9 @@ void loadProviders() {
     done = true;
     // The bundled legacy provider (3DES, RC2, SHA-1 PKCS#12 files from older tools) sits beside the libraries.
     const QByteArray envDir = qgetenv("FOLIO_OSSL_MODULES");
+    const QByteArray bundled = QDir(QCoreApplication::applicationDirPath() + "/../lib/ossl-modules").absolutePath().toLocal8Bit();
     if (!envDir.isEmpty()) OSSL_PROVIDER_set_default_search_path(nullptr, envDir.constData());
+    else if (QFileInfo::exists(bundled + "/legacy.so")) OSSL_PROVIDER_set_default_search_path(nullptr, bundled.constData());
     OSSL_PROVIDER_load(nullptr, "default");
     OSSL_PROVIDER_load(nullptr, "legacy");   // failure is fine: only old files need it
     ERR_clear_error();
@@ -712,6 +715,34 @@ SignResult signFile(const QString& inPath, const QString& outPath, const SignOpt
     return res;
 }
 
+QStringList emptySignatureFields(PdfDoc& d) {
+    QStringList r;
+    for (const FieldRef& f : allFields(d.ctx(), d.pdf())) if (f.sig && !f.signedAlready) r << f.name;
+    return r;
+}
+
+QStringList revocationUrls(const QByteArray& certDer) {
+    QStringList r;
+    Cert cert = certFromDer(certDer);
+    if (!cert) return r;
+    if (STACK_OF(OPENSSL_STRING)* urls = X509_get1_ocsp(cert.get())) {
+        for (int i = 0; i < sk_OPENSSL_STRING_num(urls); ++i) r << QString::fromLatin1(sk_OPENSSL_STRING_value(urls, i));
+        X509_email_free(urls);
+    }
+    if (auto* dps = static_cast<STACK_OF(DIST_POINT)*>(X509_get_ext_d2i(cert.get(), NID_crl_distribution_points, nullptr, nullptr))) {
+        for (int i = 0; i < sk_DIST_POINT_num(dps); ++i) {
+            DIST_POINT* dp = sk_DIST_POINT_value(dps, i);
+            if (!dp->distpoint || dp->distpoint->type != 0) continue;
+            for (int j = 0; j < sk_GENERAL_NAME_num(dp->distpoint->name.fullname); ++j) {
+                GENERAL_NAME* gn = sk_GENERAL_NAME_value(dp->distpoint->name.fullname, j);
+                if (gn->type == GEN_URI) r << QString::fromLatin1(reinterpret_cast<const char*>(ASN1_STRING_get0_data(gn->d.uniformResourceIdentifier)), ASN1_STRING_length(gn->d.uniformResourceIdentifier));
+            }
+        }
+        CRL_DIST_POINTS_free(dps);
+    }
+    return r;
+}
+
 // ---- public: checking -------------------------------------------------------------------------------------------
 
 QVector<SigInfo> checkFile(const QString& path, const QList<QByteArray>& trusted) {
@@ -760,11 +791,6 @@ QVector<SigInfo> checkBytes(const QByteArray& file, const QList<QByteArray>& tru
         CmsP cms(d2i_CMS_ContentInfo(nullptr, &cp, long(contents.size())));
         if (!cms) { si.status = Status::Unchecked; si.detail = QStringLiteral("The signature format is not supported."); ERR_clear_error(); out.push_back(si); continue; }
 
-        // signer certificate
-        STACK_OF(X509)* signers = CMS_get0_signers(cms.get());
-        if (signers && sk_X509_num(signers) > 0) { si.cert = infoOf(sk_X509_value(signers, 0)); si.signer = si.cert.commonName; }
-        if (signers) sk_X509_free(signers);
-
         // timestamp token
         QDateTime tstTime;
         CMS_SignerInfo* sinfo = sk_CMS_SignerInfo_value(CMS_get0_SignerInfos(cms.get()), 0);
@@ -806,6 +832,11 @@ QVector<SigInfo> checkBytes(const QByteArray& file, const QList<QByteArray>& tru
             si.intact = ok == 1;
             if (!ok) si.detail = QStringLiteral("The signed content was changed.");
             ERR_clear_error();
+        }
+        {   // the signer certificate is known after the first verification
+            STACK_OF(X509)* signers = CMS_get0_signers(cms.get());
+            if (signers && sk_X509_num(signers) > 0) { si.cert = infoOf(sk_X509_value(signers, 0)); si.signer = si.cert.commonName; }
+            if (signers) sk_X509_free(signers);
         }
         if (!si.intact) { si.status = Status::Invalid; out.push_back(si); continue; }
 

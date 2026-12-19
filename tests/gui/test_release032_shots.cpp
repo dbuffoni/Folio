@@ -2,6 +2,10 @@
 // rotated view, history dialog, protected file (lock in tab, status bar and mode bar), signed file, OCR dialog with the
 // language folder hint, command palette with recent commands and its empty state.
 // `FOLIO_SHOTS_DIR=/tmp/shots build/test_release032_shots`.
+#include "core/pades.h"
+#include "core/secrets.h"
+#include "features/fill_ctl.h"
+#include "features/sign_cert.h"
 #include "testpdf.h"
 #include "ui/qmlregister.h"
 #include "ui/settings.h"
@@ -34,6 +38,55 @@ class TestRelease032Shots : public QObject {
     }
 private slots:
     void initTestCase() { registerQmlTypes(); }
+    void certificateDialogs() {
+        secrets::setMemoryOnly(true);
+        const QString d = QDir::tempPath() + "/r032-cert";
+        QDir().mkpath(d);
+        if (QProcess::execute("openssl", {"req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", d + "/k.pem", "-out", d + "/c.pem", "-days", "365", "-subj", "/CN=Daniele Rossi"}) != 0 ||
+            QProcess::execute("openssl", {"pkcs12", "-export", "-inkey", d + "/k.pem", "-in", d + "/c.pem", "-out", d + "/s.p12", "-passout", "pass:pw"}) != 0) QSKIP("openssl is not available");
+        QFile pf(d + "/s.p12"); pf.open(QIODevice::ReadOnly);
+        const QByteArray p12 = pf.readAll();
+        sign::CertStore store(fillsign::db());
+        for (const auto& c : store.certs()) store.remove(c.id);
+        const QString id = store.import(p12, "pw", "Daniele Rossi (work)", nullptr);
+        QVERIFY(!id.isEmpty());
+        const QString plain = testpdf::writeTemp(testpdf::simple(3, 12), "r032-sign.pdf");
+        const QString signedPdf = QDir::tempPath() + "/r032-signed.pdf";
+        pades::SignOptions o; o.pkcs12 = p12; o.password = "pw"; o.rect = QRectF(300, 700, 220, 70); o.reason = "I approve this document"; o.location = "Rome";
+        QVERIFY(pades::signFile(plain, signedPdf, o).ok);
+        MainWindow w; w.show();
+        const QSize sizes[] = {{800, 600}, {1024, 700}, {1360, 860}, {1920, 1080}};
+        for (bool dark : {false, true}) {
+            ThemeState::instance().setDark(dark);
+            const QString sfx = dark ? "dark" : "light";
+            for (const QSize& s : sizes) {
+                const QString sz = QString("%1x%2-%3").arg(s.width()).arg(s.height()).arg(sfx);
+                auto* p = w.openFile(plain);
+                QVERIFY(p);
+                w.resize(s.width(), s.height()); QTest::qWait(250);
+                shootDialog(w, "sign-cert-" + sz, [&] {
+                    w.execDialog("app/AppSignCertDialog", {{"certs", QVariantList{QVariantMap{{"id", id}, {"label", "Daniele Rossi (work) (until 2027)"}}}}, {"current", id}, {"pageCount", 3},
+                                                           {"fields", QVariantList{"Approval"}}, {"pictures", QVariantList{QVariantMap{{"id", "x"}, {"name", "My signature"}}}}, {"defaults", QVariantMap{}}});
+                });
+                shootDialog(w, "certs-" + sz, [&] { auto* c = new fillsign::CertController(&w, &w); w.execDialog("app/AppCertsDialog", {}, c); QTimer::singleShot(1500, c, &QObject::deleteLater); });
+                w.closeDocument(p, false);
+                auto* q = w.openFile(signedPdf);
+                QVERIFY(q);
+                w.resize(s.width(), s.height()); QTest::qWait(250);
+                shootDialog(w, "sig-check-" + sz, [&] {
+                    auto* c = new fillsign::CheckController(&w, signedPdf, &w);
+                    c->run(); c->wait(); QTest::qWait(60);
+                    w.execDialog("app/AppCheckSigsDialog", {}, c);
+                    QTimer::singleShot(1500, c, &QObject::deleteLater);
+                });
+                uishots::save(uishots::shoot(w, s, 500), "signed-doc-" + sz);
+                w.closeDocument(q, false);
+            }
+        }
+        ThemeState::instance().setDark(false);
+        store.remove(id);
+        secrets::setMemoryOnly(false);
+    }
     void screens() { try { screensImpl(); } catch (const std::exception& e) { QFAIL(e.what()); } }
     void screensImpl() {
         MainWindow w; w.show();

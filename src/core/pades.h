@@ -7,9 +7,13 @@
 #include <QList>
 #include <QRectF>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 #include <functional>
 
+namespace folio {
+class PdfDoc;
+}
 namespace folio::pades {
 
 struct CertInfo {
@@ -61,6 +65,11 @@ struct SigInfo {
     int byteRange[4] = {0, 0, 0, 0};
     CertInfo cert;
 };
+/// Names of the signature fields of `d` that are still empty.
+QStringList emptySignatureFields(PdfDoc& d);
+/// OCSP and CRL addresses named by a certificate (hosts the shell must ask about before contacting).
+QStringList revocationUrls(const QByteArray& certDer);
+
 /// Reads every signature of `file`. `trusted` are DER certificates the user trusts (roots or signers).
 QVector<SigInfo> checkFile(const QString& path, const QList<QByteArray>& trusted);
 QVector<SigInfo> checkBytes(const QByteArray& file, const QList<QByteArray>& trusted);

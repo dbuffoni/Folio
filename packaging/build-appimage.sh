@@ -119,6 +119,19 @@ else
     echo "   WARNING: this build has no Tesseract (install libtesseract-dev libleptonica-dev): OCR will be unavailable"
 fi
 
+# OpenSSL 3 (Apache-2.0) signs and checks PDF signatures. Its "legacy" provider reads old PKCS#12 files (3DES, RC2, SHA-1) and is
+# dlopen()ed from <appdir>/lib/ossl-modules (see core/pades.cpp); it needs the bundled libcrypto, so it gets a RUNPATH like any plugin.
+echo "== OpenSSL legacy provider"
+OSSLMOD="$(ls -d /usr/lib/*/ossl-modules /usr/lib64/ossl-modules /usr/lib/ossl-modules 2>/dev/null | head -1 || true)"
+if [ -n "$OSSLMOD" ] && [ -e "$OSSLMOD/legacy.so" ]; then
+    mkdir -p "$APPDIR/usr/lib/ossl-modules"
+    cp "$OSSLMOD/legacy.so" "$APPDIR/usr/lib/ossl-modules/"
+    command -v patchelf >/dev/null && patchelf --set-rpath '$ORIGIN/..' "$APPDIR/usr/lib/ossl-modules/legacy.so" || true
+else
+    echo "   WARNING: OpenSSL legacy provider not found: old-style .p12 certificate files will not open"
+fi
+ls "$APPDIR"/usr/lib/libcrypto.so.3 >/dev/null 2>&1 || { echo "ERROR: libcrypto is not bundled" >&2; exit 1; }
+
 # Licence texts of every bundled library (LGPL/AGPL/BSD notices must travel with the binaries)
 # every bundled plugin must resolve its Qt/Wayland libraries from the bundle alone (no LD_LIBRARY_PATH, as on a user's machine)
 bad=""
