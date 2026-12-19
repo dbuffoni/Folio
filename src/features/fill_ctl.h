@@ -483,7 +483,7 @@ void beginSignature(FillController* c, const QString& sigId);
 void beginStamp(FillController* c, const sign::Art& art, const QString& name, const QString& contents);
 void stampFromImageFile(MainWindow& w, const QString& file);
 bool stampFromSelection(MainWindow& w, FillController* c);
-void installSignActions(MainWindow& w);
+void installSignActions(MainWindow& w, ActionList* signMenu, ActionList* dateMenu, ActionList* addMenu);
 void installProfileActions(MainWindow& w);
 
 } // namespace folio::fillsign

@@ -69,9 +69,8 @@ bool stampFromSelection(MainWindow& w, FillController* c) {
     return true;
 }
 
-void installSignActions(MainWindow& w) {
+void installSignActions(MainWindow& w, ActionList* signMenu, ActionList* dateMenu, ActionList* addMenu) {
     ActionList* tools = w.menu("tools");
-    ActionList* tb = w.toolbar(Mode::FillSign);
     auto ks = [](Qt::Key k) { return QKeySequence(Qt::CTRL | Qt::ALT | k); };
     auto mk = [&](const QString& id, const QString& text, const QString& icon, const QKeySequence& sc, const QString& tip, ActionList* menu) {
         QAction* a = w.addCommand(id, text, icon, sc, menu ? menu : tools);
@@ -96,16 +95,16 @@ void installSignActions(MainWindow& w) {
         });
         sig[n++] = a;
     }
-    tb->addAction(sig[0]);
-    tb->addAction(sig[1]);
     // saved signatures: pick one, create, manage
     {
-        ActionList* menu = tb->addMenu(QObject::tr("Signatures"), "chevron-down");
+        ActionList* menu = signMenu;
         menu->setObjectName("sign-menu");
+        QAction* s0 = sig[0]; QAction* s1 = sig[1];
         auto* holder = new QObject(&w);
-        QObject::connect(menu, &ActionList::aboutToShow, &w, [&w, menu, holder] {
+        QObject::connect(menu, &ActionList::aboutToShow, &w, [&w, menu, holder, s0, s1] {
             menu->clear();
             qDeleteAll(holder->children());
+            menu->addAction(s0); menu->addAction(s1); menu->addSeparator();
             auto add = [&](const QString& text, const QString& icon, std::function<void()> fn, const QString& id = {}) {
                 auto* a = new QAction(text, holder);
                 if (!icon.isEmpty()) a->setProperty("iconName", icon);
@@ -157,8 +156,9 @@ void installSignActions(MainWindow& w) {
     // ---- Date ----
     {
         QAction* a = mk("sign.date", QObject::tr("&Date"), "calendar-days", ks(Qt::Key_E), QObject::tr("Place today's date"), nullptr);
-        tb->addAction(a);
-        ActionList* menu = tb->addMenu(QObject::tr("Date format"), "chevron-down");
+        ActionList* menu = dateMenu;
+        menu->addAction(a);
+        menu->addSeparator();
         struct F { const char* id; DateFormat f; QString name; };
         QList<F> fs = {{"iso", DateFormat::Iso, QObject::tr("ISO (2025-03-31)")}, {"dmy", DateFormat::Dmy, QObject::tr("DD/MM/YYYY")},
                        {"mdy", DateFormat::Mdy, QObject::tr("MM/DD/YYYY")}, {"long", DateFormat::Long, QObject::tr("Long (31 March 2025)")}};
@@ -176,7 +176,7 @@ void installSignActions(MainWindow& w) {
     }
     // ---- Stamps ----
     {
-        ActionList* menu = tb->addMenu(QObject::tr("Stamps"), "stamp");
+        ActionList* menu = addMenu->addMenu(QObject::tr("Stamps"), "stamp");
         menu->setObjectName("sign-stamp-menu");
         for (const auto& b : builtins()) {
             QAction* it = mk(QString("stamp.") + b.id, QObject::tr(b.en), b.mark ? (QString(b.id) == "check" ? "check" : QString(b.id) == "cross" ? "x" : "circle") : "stamp", QKeySequence(), QObject::tr("Place the stamp %1").arg(QObject::tr(b.en)), menu);

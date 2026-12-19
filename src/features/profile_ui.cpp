@@ -416,7 +416,6 @@ void installProfileActions(MainWindow& w) {
         c->autofill->scan();
     });
     w.toolbar(Mode::FillSign)->addAction(af);
-    w.toolbar(Mode::FillSign)->addAction(prof);
 }
 
 } // namespace folio::fillsign
