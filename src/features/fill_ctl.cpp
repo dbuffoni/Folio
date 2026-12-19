@@ -62,7 +62,7 @@ FillController::FillController(DocumentPage* p, MainWindow* w) : QObject(p), pag
     connect(form, &FormOverlay::authoringChanged, this, &FillController::authoringChanged);
     connect(p, &DocumentPage::modeChanged, this, [this](Mode m) {
         if (m != Mode::FillSign) { if (page->view()->tool() == cover || page->view()->tool() == place) stopTools(); }
-        if (m != Mode::Edit) { if (page->view()->tool() == author) stopTools(); author->clearProposals(); form->setAuthoring(false); emit authoringChanged(); }
+        if (m != Mode::FillSign) { if (page->view()->tool() == author) stopTools(); author->clearProposals(); form->setAuthoring(false); emit authoringChanged(); }
         emit modeChanged();
     });
 }
