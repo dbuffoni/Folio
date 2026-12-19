@@ -43,6 +43,14 @@ MainWindow::MainWindow(QObject* parent) : QObject(parent) {
     m_engine.rootContext()->setContextProperty(QStringLiteral("shell"), this);
     connect(&ThemeState::instance(), &ThemeState::darkChanged, this, [this] { emit windowTitleChanged(); });
     for (Feature* f : FeatureRegistry::all()) f->install(*this);
+    // Tools collects commands from every feature: group them so the menu stays short enough to scan
+    if (auto* tools = m_menus.value("tools"))
+        tools->regroup({{tr("&Annotate"), "highlighter", {"annotate."}},
+                        {tr("&Forms"), "form-input", {"fill.", "profile.", "author."}},
+                        {tr("&Sign"), "badge-check", {"sign."}},
+                        {tr("&Edit content"), "pencil", {"edit."}},
+                        {tr("&Optimise and OCR"), "scan-text", {"opt.", "ocr."}},
+                        {tr("&Security"), "shield", {"sec."}}});
     refreshActions();
     m_engine.load(qmlUrl(QStringLiteral("Main")));
     for (QObject* o : m_engine.rootObjects()) if ((m_window = qobject_cast<QQuickWindow*>(o))) break;

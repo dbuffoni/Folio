@@ -5,6 +5,7 @@
 #include "core/opt_ocr.h"
 #include "core/sec_ops.h"
 #include "edit_fixtures.h"
+#include "fillsign_ui.h"
 #include "features/app_help.h"
 #include "features/app_prefs.h"
 #include "features/app_recovery.h"
@@ -345,6 +346,33 @@ private slots:
         QCOMPARE(pades::checkFile(src, {}).size(), 2);
         for (auto* pg : w.pages()) w.closeDocument(pg, false);
         store.remove(certId);
+        secrets::setMemoryOnly(false);
+    }
+    // Regression (found on a real desktop): with no certificate yet, "Add certificate…" did nothing because the dialog
+    // refused to close while Sign was disabled. It must open the file chooser.
+    void addCertificateWorksWithoutAnyCertificate_FR_SIG_01() {
+        secrets::setMemoryOnly(true);
+        {   // empty store
+            sign::CertStore st(fillsign::db());
+            for (const auto& c : st.certs()) st.remove(c.id);
+        }
+        MainWindow w; w.resize(900, 700); w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(w.window()));
+        QVERIFY(w.openFile(tmp(testpdf::simple(1, 3), "addcert.pdf")));
+        int fileAsks = 0; QString askedTitle;
+        MainWindow::setFileHook([&](const QString&, const QString& title, const QString&) { ++fileAsks; askedTitle = title; return QStringList{}; });   // user cancels the chooser
+        int round = 0;
+        QTimer t;
+        connect(&t, &QTimer::timeout, [&] {
+            if (!fstest::vis(w, "sign-cert-add")) return;
+            if (round++ == 0) fstest::click(w, "sign-cert-add");
+            else fstest::click(w, "dialog-reject");
+        });
+        t.start(100);
+        w.action("sign.cert")->trigger();
+        t.stop();
+        QCOMPARE(fileAsks, 1);
+        QVERIFY2(askedTitle.contains("certificate", Qt::CaseInsensitive), qPrintable(askedTitle));
         secrets::setMemoryOnly(false);
     }
     void certificateSigningRefusals_FR_SIG_01() {

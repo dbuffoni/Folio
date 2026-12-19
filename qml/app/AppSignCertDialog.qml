@@ -19,7 +19,7 @@ FDialog {
     title: qsTr("Sign with a certificate")
     acceptText: qsTr("Sign")
     dialogWidth: 520
-    acceptEnabled: certs.length > 0 && (!timestamp.checked || tsaUrl.text.trim() !== "")
+    acceptEnabled: addCert || certs.length > 0 && (!timestamp.checked || tsaUrl.text.trim() !== "")
     property bool addCert: false
     result: ({
         cert: certs.length ? certs[cert.currentIndex].id : "",
