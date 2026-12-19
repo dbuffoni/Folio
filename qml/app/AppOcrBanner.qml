@@ -11,7 +11,7 @@ Item {
     Rectangle {
         id: bar
         objectName: "ocr-banner"
-        visible: root.controller && root.controller.shown
+        visible: root.controller && root.controller.shown && shell.mode !== 3   // Fill & Sign has its own scan banner ("Read the scan and auto-fill")
         anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; anchors.margins: Theme.s2
         height: row.implicitHeight + 2 * Theme.s2
         radius: Theme.radius; color: Theme.surface; border.width: 1; border.color: Theme.border
