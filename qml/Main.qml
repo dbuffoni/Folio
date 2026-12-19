@@ -24,6 +24,7 @@ ApplicationWindow {
             onActivated: model.action.trigger()
         }
     }
+    Shortcut { sequence: "F10"; context: Qt.WindowShortcut; onActivated: appMenu.popupAt(tabStrip.menuButton) }
     Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; onActivated: shell.currentIndex = (shell.currentIndex + 1) % (shell.tabs.length + 1) }
     Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; onActivated: shell.currentIndex = (shell.currentIndex + shell.tabs.length) % (shell.tabs.length + 1) }
 
@@ -33,7 +34,7 @@ ApplicationWindow {
         TabStrip {
             id: tabStrip
             Layout.fillWidth: true
-            onMenuRequested: (anchor) => { appMenu.popupAt(anchor); appMenu.x = anchor.width - appMenu.width - 0 }
+            onMenuRequested: (anchor) => appMenu.popupAt(anchor)
             onPaletteRequested: palette.open()
         }
         ModeBar { Layout.fillWidth: true; visible: shell.currentIndex > 0 }
