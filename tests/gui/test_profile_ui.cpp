@@ -1,9 +1,20 @@
 // Profiles editor and local Auto-fill panel through the real Qt Quick MainWindow (offscreen).
+#include "core/edit_content.h"
+#include "core/netfetch.h"
+#include "core/opt_ocr.h"
+#include "core/secrets.h"
+#include "core/smartfill.h"
 #include "features/fill_ctl.h"
+#include "features/fill_guide.h"
+#include "ui/settings.h"
 #include "fill_fixtures.h"
 #include "fillsign_ui.h"
 #include "testpdf.h"
 #include "ui/qmlregister.h"
+#include <QBuffer>
+#include <QJsonArray>
+#include <QPainter>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QtTest>
 using namespace folio;
@@ -187,6 +198,182 @@ private slots:
         for (int i = 0; i < 9; ++i) { QElapsedTimer tm; tm.start(); QTest::keyClick(W(x), char('a' + i)); QCoreApplication::processEvents(); t << tm.nsecsElapsed() / 1e6; }
         QVERIFY2(p95(t) < 16.0, qPrintable(QString::number(p95(t))));
         x.c->form->closeEditor(false);
+    }
+    // ---- Smart Fill (FR-AIF) and Fill & Sign guidance (card 261) ----
+    static QByteArray namedForm(const QStringList& names) {
+        std::unique_ptr<PdfDoc> d(testpdf::open(testpdf::simple(1, 3)));
+        QVector<fill::FieldSpec> specs;
+        double y = 200;
+        for (const QString& n : names) { fill::FieldSpec f; f.tool = fill::Tool::Text; f.name = n; f.page = 0; f.rect = QRectF(72, y, 220, 20); f.tooltip = n; specs << f; y += 40; }
+        fill::createFields(*d, specs, "Add");
+        return d->toBytes();
+    }
+    static QByteArray envelope(const QJsonObject& content) {
+        return QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{{"message", QJsonObject{{"content", QString::fromUtf8(QJsonDocument(content).toJson(QJsonDocument::Compact))}}}}}}}).toJson(QJsonDocument::Compact);
+    }
+    static void configureAi() {
+        secrets::setMemoryOnly(true);
+        smartfill::AiConfig c; c.baseUrl = "https://ai.example.test/v1"; c.model = "m-test"; c.apiKey = "sk-test";
+        smartfill::saveConfig(c);
+        folio::settings::store().remove("ai/preflightOk");
+    }
+    void smartFillMapsFieldsAndRemembers_FR_AIF_03_08() {
+        resetProfiles();
+        const QString pid = profiles().create("Me", {});
+        profiles().addField(pid, profile::FieldDef{"first_name", "First name", "text", {}, false}, "Ada");
+        profiles().addField(pid, profile::FieldDef{"birth_date", "Date of birth", "date", {}, false}, "1990-05-17");
+        profiles().addField(pid, profile::FieldDef{"iban", "IBAN", "text", {}, true}, "IT60X0542811101000000123456");
+        invalidateProfile();
+        configureAi();
+        auto x = open(namedForm({"Moniker", "Born on", "Unrelated"}), "smart1.pdf");
+        int calls = 0;
+        QByteArray lastBody;
+        net::setOverride([&](const net::Request& r) {
+            ++calls; lastBody = r.body;
+            const QJsonObject req = QJsonDocument::fromJson(r.body).object();
+            const QJsonObject user = QJsonDocument::fromJson(req.value("messages").toArray().at(1).toObject().value("content").toString().toUtf8()).object();
+            QJsonArray maps;
+            for (const auto& f : user.value("fields").toArray()) {
+                const QString label = f.toObject().value("label").toString(), ref = f.toObject().value("ref").toString();
+                if (label == "Moniker") maps << QJsonObject{{"ref", ref}, {"profile_key", "first_name"}, {"transform", "upper"}, {"confidence", 0.95}};
+                if (label == "Born on") maps << QJsonObject{{"ref", ref}, {"profile_key", "birth_date"}, {"transform", "date_dmy"}, {"confidence", 0.9}};
+            }
+            net::Response a; a.status = 200; a.body = envelope(QJsonObject{{"mappings", maps}});
+            return a;
+        });
+        QStringList seen;
+        MainWindow::setDialogHook([&](const QString& n, const QVariantMap& props, QVariantMap& res) {
+            seen << n;
+            if (n == "fillsign/FillSmartPreflight") {
+                [&] { QCOMPARE(props.value("count").toInt(), 3); QVERIFY(props.value("labels").toStringList().contains("Moniker")); QVERIFY(!props.value("image").toBool()); }();
+                res["accepted"] = true; res["remember"] = false; return true;
+            }
+            return false;
+        });
+        x.c->autofill->smartScan();
+        QCOMPARE(calls, 1);
+        QVERIFY(seen.contains("fillsign/FillSmartPreflight"));
+        const QString body = QString::fromUtf8(lastBody);
+        QVERIFY(body.contains("first_name") && body.contains("Moniker"));
+        QVERIFY2(!body.contains("Ada") && !body.contains("1990") && !body.contains("IT60"), "values never leave the computer");
+        QCOMPARE(x.c->autofill->source(), QString("ai"));
+        QCOMPARE(x.c->autofill->rowCount(), 2);
+        QCOMPARE(x.c->autofill->data(x.c->autofill->index(0), AutofillCtl::ValueRole).toString(), QString("ADA"));
+        QCOMPARE(x.c->autofill->data(x.c->autofill->index(1), AutofillCtl::ValueRole).toString(), QString("17/05/1990"));
+        int steps = x.p->doc()->historyPosition();
+        x.c->autofill->apply();
+        QCOMPARE(x.p->doc()->historyPosition(), steps + 1);
+        x.c->form->refreshNow();
+        QMap<QString, QString> vals; for (auto& f : x.c->form->allFields()) vals[f.name] = f.value;
+        QCOMPARE(vals["Moniker"], QString("ADA")); QCOMPARE(vals["Born on"], QString("17/05/1990")); QVERIFY(vals["Unrelated"].isEmpty());
+        // the mapping is remembered: the next scan makes no request and offers the same values
+        smartfill::MappingStore ms(db());
+        QString src;
+        QVERIFY(!ms.load(x.c->autofill->fingerprintOfDoc(), pid, &src).isEmpty());
+        QCOMPARE(src, QString("ai"));
+        x.p->doc()->undo(); x.c->form->refreshNow();
+        x.c->autofill->scan();
+        QCOMPARE(calls, 1);
+        QCOMPARE(x.c->autofill->source(), QString("remembered"));
+        QCOMPARE(x.c->autofill->rowCount(), 2);
+        QCOMPARE(x.c->autofill->data(x.c->autofill->index(0), AutofillCtl::ValueRole).toString(), QString("ADA"));
+        // a renamed profile key forgets what used it; Re-analyse forgets by hand
+        x.c->autofill->reanalyse();
+        QCOMPARE(x.c->autofill->rowCount(), 0);                      // the local matcher cannot read "Moniker"
+        QVERIFY(ms.load(x.c->autofill->fingerprintOfDoc(), pid).isEmpty());
+        net::setOverride({});
+        MainWindow::setDialogHook(nullptr);
+        resetProfiles();
+    }
+    void smartFillAsksBeforeSendingAndNeedsSetup_FR_AIF_02_04() {
+        resetProfiles(); makeProfile();
+        secrets::setMemoryOnly(true);
+        smartfill::saveConfig(smartfill::AiConfig{});               // nothing configured
+        auto x = open(namedForm({"Moniker"}), "smart2.pdf");
+        QVERIFY(!x.c->autofill->aiReady());
+        int calls = 0;
+        net::setOverride([&](const net::Request&) { ++calls; return net::Response{}; });
+        QStringList seen;
+        MainWindow::setDialogHook([&](const QString& n, const QVariantMap&, QVariantMap& res) { seen << n; res["accepted"] = false; return true; });
+        x.c->autofill->smartScan();                                  // not configured: the AI settings open, the user cancels
+        QVERIFY(seen.contains("app/AppAiDialog"));
+        QCOMPARE(calls, 0);
+        // configured, but the user declines the pre-flight: nothing is sent
+        configureAi(); seen.clear();
+        x.c->autofill->smartScan();
+        QVERIFY(seen.contains("fillsign/FillSmartPreflight"));
+        QCOMPARE(calls, 0);
+        // an error from the service is explained and nothing is filled
+        net::setOverride([&](const net::Request&) { ++calls; net::Response a; a.status = 401; a.error = "401"; return a; });
+        MainWindow::setDialogHook([&](const QString& n, const QVariantMap& props, QVariantMap& res) {
+            seen << n;
+            if (n == "fillsign/FillSmartPreflight") { res["accepted"] = true; res["remember"] = false; return true; }
+            if (n == "MessageDialog") { [&] { QVERIFY(props.value("details").toString().contains("key")); }(); res["accepted"] = true; res["button"] = int(QMessageBox::Ok); return true; }
+            return false;
+        });
+        x.c->autofill->smartScan();
+        QCOMPARE(calls, 1);
+        QVERIFY(x.c->autofill->status().contains("failed"));
+        QCOMPARE(x.c->autofill->rowCount(), 0);
+        net::setOverride({});
+        MainWindow::setDialogHook(nullptr);
+        resetProfiles();
+    }
+    void guidanceByDocumentKind_FR_FRM_15() {
+        resetProfiles(); makeProfile();
+        // fillable
+        auto x = open(namedForm({"Name", "City"}), "guide1.pdf");
+        auto* g = x.p->findChild<GuideController*>("fill-guide");
+        QVERIFY(g);
+        g->refresh();
+        QVERIFY(g->shown());
+        QCOMPARE(g->kind(), QString("fillable"));
+        QVERIFY2(g->text().contains("2 field"), qPrintable(g->text()));
+        QVERIFY(!g->actionText().isEmpty());
+        QVERIFY(fstest::vis(*x.w, "fill-guide"));
+        g->run();                                                    // opens the review; nothing is filled until Apply
+        QCOMPARE(x.p->activeInspector(), QString("fill-autofill"));
+        QVERIFY(!g->shown());
+        QVERIFY(x.c->autofill->rowCount() >= 1);
+        for (auto& f : x.c->form->allFields()) QVERIFY(f.value.isEmpty());
+        // flat
+        auto y = open(testpdf::simple(1, 6), "guide2.pdf");
+        auto* g2 = y.p->findChild<GuideController*>("fill-guide");
+        g2->refresh();
+        QCOMPARE(g2->kind(), QString("flat"));
+        QVERIFY(g2->shown());
+        g2->dismiss();
+        QVERIFY(!g2->shown());
+        g2->refresh();
+        QVERIFY(!g2->shown());                                       // dismissed for this page
+        // only in Fill & Sign
+        y.w->setMode(Mode::View);
+        g2->refresh();
+        QVERIFY(!g2->shown());
+        resetProfiles();
+    }
+
+    void scannedFormFindsFieldsFromOcr_FR_FRM_15() {
+        if (!opt::ocrAvailable()) QSKIP("tesseract not available");
+        resetProfiles(); makeProfile();
+        QImage im(1650, 700, QImage::Format_RGB32); im.fill(Qt::white);
+        { QPainter p(&im); p.setPen(Qt::black); QFont f("DejaVu Sans"); f.setPixelSize(100); p.setFont(f); p.drawText(40, 200, "Surname:"); p.drawText(40, 450, "City:"); }
+        QByteArray png; { QBuffer b(&png); b.open(QIODevice::WriteOnly); im.save(&b, "PNG"); }
+        std::unique_ptr<PdfDoc> d0(testpdf::open(testpdf::build({testpdf::PageSpec{}})));
+        d0->edit("scan", [&] { edit::placeImage(*d0, 0, png, QRectF(0, 100, 595, 248)); });
+        auto x = open(d0->toBytes(), "guide-scan.pdf");
+        auto* g = x.p->findChild<GuideController*>("fill-guide");
+        g->refresh();
+        QCOMPARE(g->kind(), QString("scanned"));
+        QVERIFY(g->shown() && !g->actionText().isEmpty());
+        QVERIFY(x.p->doc()->textLines(0).isEmpty());
+        g->run();                                                    // reads the scan (OCR), then opens the review
+        QVERIFY2(!x.p->doc()->textLines(0).isEmpty(), "the recognised text layer is in the document");
+        QStringList labels;
+        for (const auto& a : x.c->cover->areas(0)) labels << a.label;
+        QVERIFY2(labels.contains("Surname") && labels.contains("City"), qPrintable(labels.join(",")));
+        QCOMPARE(x.p->activeInspector(), QString("fill-autofill"));
+        resetProfiles();
     }
     void noProfileShowsHint_FR_FRM_10() {
         resetProfiles();

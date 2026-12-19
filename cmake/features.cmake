@@ -42,6 +42,8 @@ set(FOLIO_FEATURES_FILLSIGN
   src/features/fill_cover_tool.cpp
   src/features/sign_actions.cpp
   src/features/sign_cert.cpp
+  src/features/smart_ai.cpp
+  src/features/fill_guide.cpp
   src/features/sign_dialogs.cpp
   src/features/sign_place_tool.cpp
   src/features/profile_ui.cpp

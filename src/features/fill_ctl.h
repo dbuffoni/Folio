@@ -29,6 +29,7 @@ QString imageDataUrl(const QImage& im);                // "data:image/png;base64
 
 class FillController;
 FillController* controller(DocumentPage* p);
+void showAiSettings(MainWindow& w);
 /// The controller object of the dialog that is currently open ("signature", "signatures", "stamps", "profiles"): test seam
 /// for dialog hooks, which only see the dialog's name and properties.
 void setActiveDialog(const QString& key, QObject* o);
@@ -376,6 +377,9 @@ class AutofillCtl : public QAbstractListModel {
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool canApply READ canApply NOTIFY statusChanged)
     Q_PROPERTY(bool hasProfile READ hasProfile NOTIFY statusChanged)
+    Q_PROPERTY(QString source READ source NOTIFY statusChanged)         // "", "local", "ai" or "remembered"
+    Q_PROPERTY(bool aiReady READ aiReady NOTIFY statusChanged)          // a model is configured
+    Q_PROPERTY(bool busy READ busy NOTIFY statusChanged)
 public:
     enum Role { UseRole = Qt::UserRole + 1, FieldRole, ValueRole, ConfidenceRole, LevelRole, CheckRole };
     explicit AutofillCtl(FillController* c);
@@ -386,9 +390,19 @@ public:
     QString status() const { return m_status; }
     bool canApply() const { return !m_rows.isEmpty(); }
     bool hasProfile() const { return m_hasProfile; }
+    QString source() const { return m_source; }
+    bool aiReady() const;
+    bool busy() const { return m_busy; }
+    /// Local matching (or the mapping remembered for this form when there is one).
     Q_INVOKABLE void scan();
+    /// Ask the configured AI model to map the form's fields to profile keys (pre-flight first); ignores remembered mappings.
+    Q_INVOKABLE void smartScan();
+    /// Forget what was remembered for this form and match again.
+    Q_INVOKABLE void reanalyse();
     Q_INVOKABLE void apply();
     Q_INVOKABLE void editProfile();
+    Q_INVOKABLE void aiSettings();
+    QString fingerprintOfDoc();
     Q_INVOKABLE void setUse(int row, bool on) { setData(index(row), on, UseRole); }
     Q_INVOKABLE void setValue(int row, const QString& v) { setData(index(row), v, ValueRole); }
     int applied() const { return m_applied; }
@@ -403,11 +417,16 @@ private:
         QString label, type, shown;
         profile::Match m;
         fill::FieldType ftype = fill::FieldType::Text;
+        QString key, transform = "none";       // stable key of the field in a remembered mapping, and the transform in use
+        bool edited = false;
     };
+    bool collect(QList<profile::Candidate>& cands, QList<Row>& rows);
+    profile::Match makeMatch(const profile::Candidate& c, const profile::Profile& p, const QString& key, const QString& transform, double conf) const;
+    void present(QList<Row> rows, const QList<profile::Match>& ms, const QString& source, const QString& status);
     FillController* m_c;
     QList<Row> m_rows;
-    QString m_status;
-    bool m_hasProfile = true;
+    QString m_status, m_source, m_fp, m_profileId;
+    bool m_hasProfile = true, m_busy = false;
     int m_applied = 0;
 };
 

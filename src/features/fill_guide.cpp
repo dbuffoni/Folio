@@ -1,0 +1,98 @@
+#include "features/fill_guide.h"
+#include "core/opt_ocr.h"
+#include "features/fill_ctl.h"
+#include "features/opt_ocr_ui.h"
+#include "ui/feature.h"
+#include "ui/mainwindow.h"
+#include <QSet>
+
+namespace folio::fillsign {
+void editProfilesDialog(MainWindow& w);
+
+GuideController::GuideController(DocumentPage* p, MainWindow* w) : QObject(p), m_page(p), m_win(w) {
+    setObjectName("fill-guide");
+    m_timer.setSingleShot(true); m_timer.setInterval(350);
+    connect(&m_timer, &QTimer::timeout, this, [this] { refresh(); });
+    connect(p, &DocumentPage::modeChanged, this, [this] { m_timer.start(); });
+    connect(p->view(), &DocView::currentPageChanged, this, [this] { if (m_shown) { m_shown = false; emit changed(); } m_timer.start(); });
+    connect(p->doc(), &PdfDoc::changed, this, [this] { m_timer.start(); });
+    m_timer.start();
+}
+
+void GuideController::refresh() {
+    const bool inMode = m_page->mode() == Mode::FillSign;
+    const int pg = m_page->view()->currentPage();
+    bool show = false;
+    QString kind, text, action;
+    if (inMode && !m_dismissed.contains(pg) && !m_page->locked()) {
+        PdfDoc* d = m_page->doc();
+        switch (smartfill::classify(*d, pg)) {
+        case smartfill::DocKind::Fillable: {
+            QSet<QString> names;
+            for (const auto& f : fill::listFields(*d)) if (f.fillable()) names << f.name;
+            kind = "fillable";
+            text = tr("This form has %n field(s). Fill them from your profile?", "", int(names.size()));
+            action = tr("Auto-fill with my data");
+            break;
+        }
+        case smartfill::DocKind::Flat:
+            kind = "flat";
+            text = tr("This page has no form fields. Folio can find the boxes on it and fill them from your profile.");
+            action = tr("Find boxes and auto-fill");
+            break;
+        case smartfill::DocKind::Scanned:
+            kind = "scanned";
+            if (opt::ocrAvailable()) {
+                text = tr("This page is a scan. Folio can read it to find the fields, then fill them from your profile.");
+                action = tr("Read the scan and auto-fill");
+            } else {
+                text = tr("This page is a scan and text recognition is not available here. You can still type on it with the Text tool.");
+            }
+            break;
+        }
+        show = true;
+    }
+    if (show == m_shown && kind == m_kind && text == m_text && action == m_action) return;
+    m_shown = show; m_kind = kind; m_text = text; m_action = action;
+    emit changed();
+}
+
+void GuideController::run() {
+    FillController* c = controller(m_page);
+    if (!c) return;
+    if (!defaultProfile()) {
+        editProfilesDialog(*m_win);
+        if (!defaultProfile()) return;
+    }
+    const int pg = m_page->view()->currentPage();
+    if (m_kind == "scanned" && opt::ocrAvailable() && m_page->doc()->textLines(pg).isEmpty()) {
+        QStringList langs = opt::ocrLanguages();
+        QStringList pick;
+        for (const char* l : {"eng", "ita"}) if (langs.contains(l)) pick << l;
+        if (pick.isEmpty() && !langs.isEmpty()) pick << langs.first();
+        if (pick.isEmpty() || !opt::runOcr(*m_win, m_page, {pg}, pick, 300)) return;
+    }
+    m_dismissed << pg;                      // the review panel takes over from here
+    m_shown = false;
+    emit changed();
+    c->page->showInspector("fill-autofill");
+    c->autofill->scan();
+}
+
+void GuideController::dismiss() { m_dismissed << m_page->view()->currentPage(); if (m_shown) { m_shown = false; emit changed(); } }
+
+class FillGuideFeature : public Feature {
+public:
+    const char* id() const override { return "fill-guide"; }
+    void install(MainWindow& w) override { m_win = &w; }
+    void documentOpened(DocumentPage& p) override {
+        auto* c = new GuideController(&p, m_win);
+        p.setData("fill-guide", c);
+        p.addCanvasItem("fill-guide", qmlUrl("fillsign/FillGuideBanner"), c, {int(Mode::FillSign)});
+    }
+private:
+    MainWindow* m_win = nullptr;
+};
+FOLIO_FEATURE(FillGuideFeature)
+
+} // namespace folio::fillsign

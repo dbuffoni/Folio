@@ -20,6 +20,13 @@ Item {
             text: root.controller ? root.controller.status : ""
             color: Theme.textMuted; font.pixelSize: Theme.fontSize; wrapMode: Text.Wrap
         }
+        Text {
+            objectName: "autofill-source"
+            visible: root.controller && root.controller.source !== ""
+            Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: Theme.fontSmall; color: Theme.accent
+            text: !root.controller ? "" : root.controller.source === "ai" ? qsTr("Matched by the AI model")
+                : root.controller.source === "remembered" ? qsTr("Remembered for this form: no request was made") : qsTr("Matched on this computer")
+        }
         ListView {
             id: list
             objectName: "autofill-table"
@@ -77,9 +84,16 @@ Item {
             Layout.fillWidth: true
             Layout.preferredWidth: 0
             spacing: Theme.s2
-            FButton { objectName: "autofill-scan"; text: qsTr("Scan"); iconName: "scan-search"; outlined: true; onClicked: root.controller.scan() }
+            FButton { objectName: "autofill-scan"; text: qsTr("Scan"); iconName: "scan-search"; outlined: true; enabled: !root.controller.busy; onClicked: root.controller.scan() }
+            FButton {
+                objectName: "autofill-smart"; text: qsTr("Smart Fill (AI)"); iconName: "sparkles"; outlined: true; enabled: !root.controller.busy
+                ToolTip.visible: hovered; ToolTip.text: root.controller.aiReady ? qsTr("Ask the AI model to match the fields to your profile") : qsTr("Set up an AI service first")
+                onClicked: root.controller.smartScan()
+            }
+            FButton { objectName: "autofill-reanalyse"; visible: root.controller.source === "remembered"; text: qsTr("Re-analyse"); iconName: "refresh-cw"; outlined: true; onClicked: root.controller.reanalyse() }
             FButton { objectName: "autofill-apply"; text: qsTr("Apply selected"); primary: true; enabled: root.controller && root.controller.canApply; onClicked: root.controller.apply() }
             FButton { objectName: "autofill-profile"; text: qsTr("Profile\u2026"); iconName: "id-card"; outlined: true; onClicked: root.controller.editProfile() }
+            FButton { objectName: "autofill-ai"; text: qsTr("AI settings\u2026"); iconName: "settings"; outlined: true; onClicked: root.controller.aiSettings() }
         }
     }
 }

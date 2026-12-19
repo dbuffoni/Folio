@@ -1,6 +1,17 @@
 // Profiles editor (SQLite) and the local Auto-fill panel (no network). The UI is QML: FillProfilesDialog, FillAutofillPanel.
 #include "features/fill_ctl.h"
+#include "core/smartfill.h"
+#include "features/sign_cert.h"
+#include "features/smart_ai.h"
+#include "ui/settings.h"
+#include <QBuffer>
+#include <QEventLoop>
+#include <QJsonObject>
 #include <QSet>
+#include <QThread>
+#include <QUrl>
+#include <atomic>
+#include <memory>
 
 namespace folio::fillsign {
 using namespace profile;
@@ -149,27 +160,29 @@ bool AutofillCtl::setData(const QModelIndex& i, const QVariant& v, int role) {
     if (!i.isValid() || i.row() >= m_rows.size()) return false;
     Row& r = m_rows[i.row()];
     if (role == UseRole) r.use = v.toBool();
-    else if (role == ValueRole && r.type != "checkbox") r.shown = v.toString();
+    else if (role == ValueRole && r.type != "checkbox") { r.shown = v.toString(); r.edited = true; }
     else return false;
     emit dataChanged(i, i, {role});
     return true;
 }
 
-void AutofillCtl::scan() {
-    beginResetModel();
-    m_rows.clear();
-    endResetModel();
-    auto prof = defaultProfile();
-    m_hasProfile = bool(prof);
-    if (!prof) { m_status = tr("Create a profile first (Profiles\u2026)."); emit statusChanged(); return; }
+bool AutofillCtl::aiReady() const { return smartfill::loadConfig().configured(); }
+
+QString AutofillCtl::fingerprintOfDoc() {
+    if (m_fp.isEmpty()) m_fp = smartfill::fingerprint(*m_c->page->doc());
+    return m_fp;
+}
+
+/// Candidates and rows of the form fields and the flat areas of the current page.
+bool AutofillCtl::collect(QList<Candidate>& cands, QList<Row>& rows) {
     m_c->form->refreshNow();
-    QList<Candidate> cands; QList<Row> rows;
     QSet<QString> seenRadio;
     auto all = m_c->form->allFields();
     for (const auto& f : all) {
         if (!f.fillable()) continue;
         Row r; r.form = true; r.fieldId = f.id; r.page = f.page; r.ftype = f.type;
         r.label = !f.tooltip.isEmpty() ? f.tooltip : f.name.section('.', -1);
+        r.key = "f:" + f.name;
         Candidate c; c.ref = QString::number(rows.size()); c.label = r.label;
         switch (f.type) {
         case fill::FieldType::Checkbox: c.fieldType = "checkbox"; break;
@@ -187,20 +200,39 @@ void AutofillCtl::scan() {
         r.type = c.fieldType;
         cands << c; rows << r;
     }
-    // flat areas of the current page (detected locally)
+    // flat areas of the current page (detected locally; on scans from the recognised labels)
     const int cp = m_c->page->view()->currentPage();
     for (const auto& a : m_c->cover->areas(cp)) {
         if (a.label.isEmpty()) continue;
-        Row r; r.form = false; r.page = cp; r.area = a; r.label = a.label;
+        Row r; r.form = false; r.page = cp; r.area = a; r.label = a.label; r.key = QStringLiteral("a:p%1:%2").arg(cp + 1).arg(a.label);
         Candidate c; c.ref = QString::number(rows.size()); c.label = a.label;
         c.fieldType = a.kind == fill::AreaKind::Checkbox ? "checkbox" : "text";
         r.type = c.fieldType;
         cands << c; rows << r;
     }
-    auto ms = profile::match(cands, *prof);
+    return true;
+}
+
+profile::Match AutofillCtl::makeMatch(const Candidate& c, const profile::Profile& p, const QString& key, const QString& transform, double conf) const {
+    profile::Match m;
+    m.ref = c.ref; m.profileKey = key; m.confidence = conf;
+    m.level = conf >= 0.85 ? "high" : (conf >= 0.6 ? "medium" : "low");
+    const QString v = p.value(key);
+    if (c.fieldType == "checkbox") m.value = profile::truthy(v) ? "true" : QString();
+    else if (c.fieldType == "radio" || c.fieldType == "choice") {
+        for (const QString& o : c.options) if (o.compare(v, Qt::CaseInsensitive) == 0) { m.value = o; break; }
+        if (m.value.isEmpty()) for (const QString& o : c.options) if (!v.isEmpty() && o.contains(v, Qt::CaseInsensitive)) { m.value = o; break; }
+    } else {
+        m.value = smartfill::applyTransform(transform, v);
+        if (transform == "none") m.value = profile::formatDateFor(m.value, c.label);
+    }
+    return m;
+}
+
+void AutofillCtl::present(QList<Row> rows, const QList<profile::Match>& ms, const QString& source, const QString& status) {
     QList<Row> keep;
     for (int i = 0; i < rows.size(); ++i) {
-        rows[i].m = ms[i];
+        rows[i].m = ms.value(i);
         if (rows[i].m.profileKey.isEmpty() || rows[i].m.value.isEmpty()) continue;
         if (rows[i].type == "checkbox" && rows[i].m.value != "true") continue;
         rows[i].shown = rows[i].m.value;
@@ -210,8 +242,119 @@ void AutofillCtl::scan() {
     beginResetModel();
     m_rows = keep;
     endResetModel();
-    m_status = m_rows.isEmpty() ? tr("No fields could be matched to your profile.") : tr("%n field(s) matched. Review and apply.", "", m_rows.size());
+    m_source = m_rows.isEmpty() ? QString() : source;
+    m_status = m_rows.isEmpty() ? tr("No fields could be matched to your profile.") : status.arg(m_rows.size());
     emit statusChanged();
+}
+
+void AutofillCtl::scan() {
+    beginResetModel();
+    m_rows.clear();
+    endResetModel();
+    m_source.clear();
+    auto prof = defaultProfile();
+    m_hasProfile = bool(prof);
+    if (!prof) { m_status = tr("Create a profile first (Profiles\u2026)."); emit statusChanged(); return; }
+    m_profileId = prof->id;
+    QList<Candidate> cands; QList<Row> rows;
+    collect(cands, rows);
+    QList<profile::Match> ms = profile::match(cands, *prof);
+    // a mapping remembered for this form wins over the heuristic (FR-AIF-08): no request, same review
+    smartfill::MappingStore store(db());
+    QString src;
+    const QJsonObject remembered = store.load(fingerprintOfDoc(), prof->id, &src);
+    bool used = false;
+    if (!remembered.isEmpty()) {
+        for (int i = 0; i < rows.size(); ++i) {
+            const QJsonObject e = remembered.value(rows[i].key).toObject();
+            const QString k = e.value("k").toString();
+            if (k.isEmpty() || prof->value(k).isEmpty()) continue;
+            rows[i].transform = e.value("t").toString("none");
+            ms[i] = makeMatch(cands[i], *prof, k, rows[i].transform, 0.95);
+            used = true;
+        }
+    }
+    present(rows, ms, used ? "remembered" : "local", used ? tr("%1 field(s) from the mapping remembered for this form. Review and apply.")
+                                                          : tr("%1 field(s) matched. Review and apply."));
+}
+
+void AutofillCtl::reanalyse() {
+    smartfill::MappingStore(db()).forget(fingerprintOfDoc());
+    scan();
+}
+
+void AutofillCtl::aiSettings() { showAiSettings(*m_c->win); emit statusChanged(); }
+
+void AutofillCtl::smartScan() {
+    MainWindow& w = *m_c->win;
+    auto prof = defaultProfile();
+    m_hasProfile = bool(prof);
+    if (!prof) { m_status = tr("Create a profile first (Profiles\u2026)."); emit statusChanged(); return; }
+    smartfill::AiConfig cfg = smartfill::loadConfig();
+    if (!cfg.configured()) { aiSettings(); cfg = smartfill::loadConfig(); if (!cfg.configured()) return; }
+    m_profileId = prof->id;
+    QList<Candidate> cands; QList<Row> rows;
+    collect(cands, rows);
+    if (cands.isEmpty()) { present({}, {}, {}, {}); return; }
+    PdfDoc* d = m_c->page->doc();
+    const int cp = m_c->page->view()->currentPage();
+    const bool scan = smartfill::classify(*d, cp) != smartfill::DocKind::Fillable;
+    QByteArray png;
+    if (cfg.includeImage && scan) {
+        const QSizeF ps = d->pageSize(cp);
+        RenderOptions ro; ro.scale = std::min(2.0, 1600.0 / std::max(ps.width(), ps.height()));
+        QBuffer b(&png); b.open(QIODevice::WriteOnly);
+        d->render(cp, ro).save(&b, "PNG");
+    }
+    QList<smartfill::FieldInfo> infos;
+    for (int i = 0; i < cands.size(); ++i) infos << smartfill::FieldInfo{cands[i].ref, cands[i].label, cands[i].fieldType, {}, cands[i].options, rows[i].page};
+    // what leaves the computer is shown first, and the server is approved once
+    QStringList keys; for (const auto& f : prof->fields) keys << f.key;
+    const QString mode = cfg.baseUrl + "|" + cfg.model + "|" + (png.isEmpty() ? "t" : "i");
+    auto& st = settings::store();
+    if (st.value("ai/preflightOk").toString() != mode) {
+        const QVariantMap res = w.execDialog("fillsign/FillSmartPreflight",
+            {{"host", QUrl(cfg.baseUrl).host()}, {"model", cfg.model}, {"local", cfg.local()}, {"labels", smartfill::preflightLabels(infos)}, {"keys", keys},
+             {"image", !png.isEmpty()}, {"count", infos.size()}});
+        if (!res.value("accepted").toBool()) return;
+        if (res.value("remember").toBool()) { st.setValue("ai/preflightOk", mode); st.sync(); }
+    }
+    if (!ensureHostsApproved(w, {cfg.endpoint()}, tr("ask your AI service to match the form fields to your profile"))) return;
+
+    auto out = std::make_shared<smartfill::Parsed>();
+    ProgressTask* task = w.beginProgress(tr("Smart Fill"), tr("Asking %1…").arg(QUrl(cfg.baseUrl).host()), true);
+    task->setObjectName("smartfill-progress");
+    auto cancelled = std::make_shared<std::atomic<bool>>(false);
+    QObject::connect(task, &ProgressTask::cancelRequested, task, [cancelled] { cancelled->store(true); });
+    m_busy = true; emit statusChanged();
+    QThread* th = QThread::create([=] { *out = smartfill::callModel(cfg, infos, *prof, png); });
+    QEventLoop loop;
+    QObject::connect(th, &QThread::finished, &loop, &QEventLoop::quit);
+    QObject::connect(task, &ProgressTask::cancelRequested, &loop, &QEventLoop::quit);
+    th->start();
+    loop.exec();
+    const bool wasCancelled = cancelled->load();
+    if (wasCancelled) { QObject::connect(th, &QThread::finished, th, &QObject::deleteLater); }   // the request ends on its own; its answer is dropped
+    else { th->wait(); delete th; }
+    m_busy = false;
+    w.endProgress(task);
+    if (wasCancelled) { m_status = tr("Smart Fill cancelled."); emit statusChanged(); return; }
+    if (!out->error.isEmpty()) {
+        m_status = tr("Smart Fill failed: %1").arg(out->error);
+        emit statusChanged();
+        w.error(tr("Smart Fill could not match the fields."), out->error);
+        return;
+    }
+    QList<profile::Match> ms = profile::match(cands, *prof);     // fields the model left out fall back to the local matcher
+    QSet<QString> viaAi;
+    for (const auto& m : out->mappings) {
+        const int i = m.ref.toInt();
+        if (i < 0 || i >= cands.size()) continue;
+        rows[i].transform = m.transform;
+        ms[i] = makeMatch(cands[i], *prof, m.profileKey, m.transform, m.confidence);
+        viaAi << m.ref;
+    }
+    present(rows, ms, "ai", tr("%1 field(s) matched by the AI model. Review and apply."));
 }
 
 void AutofillCtl::apply() {
@@ -243,6 +386,12 @@ void AutofillCtl::apply() {
         if (!covers.isEmpty()) n += fill::addCoverTexts(*d, covers, tr("Auto-fill")).size();
     } catch (const std::exception& e) { m_c->win->error(tr("Auto-fill failed."), e.what()); return; }
     m_c->form->refreshNow();
+    // remember how this form was mapped, so the next time needs neither the model nor the review of the matches (FR-AIF-08)
+    if (n > 0 && !m_profileId.isEmpty() && (m_source == "ai" || m_source == "local" || m_source == "remembered")) {
+        QJsonObject map; bool edited = false;
+        for (const Row& r : m_rows) if (r.use && !r.m.profileKey.isEmpty()) { map[r.key] = QJsonObject{{"k", r.m.profileKey}, {"t", r.transform}}; edited = edited || r.edited; }
+        if (!map.isEmpty()) smartfill::MappingStore(db()).save(fingerprintOfDoc(), m_profileId, map, edited ? "manual" : (m_source == "ai" ? "ai" : "heuristic"));
+    }
     m_status = tr("%n field(s) filled. Undo reverts the whole step.", "", n);
     emit statusChanged();
     m_c->win->toast(tr("%n field(s) filled.", "", n), [d] { d->undo(); });

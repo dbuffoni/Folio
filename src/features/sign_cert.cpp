@@ -1,4 +1,5 @@
 #include "features/sign_cert.h"
+#include "core/netfetch.h"
 #include "core/pdfdoc.h"
 #include "core/secrets.h"
 #include "features/fill_ctl.h"
@@ -21,50 +22,27 @@ namespace folio::fillsign {
 
 namespace {
 pades::Transport g_override;
-const qint64 kMaxBody = 4 * 1024 * 1024;
 
-QString hostOf(const QString& url) { return QUrl(url).host().toLower(); }
-QStringList approvedHosts() { return settings::store().value("net/approvedHosts").toStringList(); }
-
-/// Blocking HTTP in the calling (worker) thread. Only hosts the user approved are contacted.
+/// Transport for the signing code: blocking HTTP through core/netfetch (only approved origins are contacted).
 QByteArray httpFetch(const QString& url, const QByteArray& body, const QString& contentType, QString* error) {
-    const QUrl u(url);
-    if ((u.scheme() != "http" && u.scheme() != "https") || u.host().isEmpty()) { if (error) *error = QObject::tr("Not a web address: %1").arg(url); return {}; }
-    if (!approvedHosts().contains(u.host().toLower())) { if (error) *error = QObject::tr("%1 was not approved.").arg(u.host()); return {}; }
-    QNetworkAccessManager nam;
-    QNetworkRequest req(u);
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Folio"));
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    req.setTransferTimeout(20000);
-    if (!body.isEmpty()) req.setHeader(QNetworkRequest::ContentTypeHeader, contentType);
-    QNetworkReply* r = body.isEmpty() ? nam.get(req) : nam.post(req, body);
-    QEventLoop loop;
-    QObject::connect(r, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    QObject::connect(r, &QNetworkReply::downloadProgress, r, [r](qint64 got, qint64) { if (got > kMaxBody) r->abort(); });
-    loop.exec();
-    QByteArray out;
-    if (r->error() != QNetworkReply::NoError) { if (error) *error = r->errorString(); }
-    else if (r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() / 100 != 2) { if (error) *error = QObject::tr("The server answered %1.").arg(r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()); }
-    else out = r->readAll();
-    r->deleteLater();
-    return out;
+    net::Request r; r.url = url; r.body = body; r.contentType = contentType;
+    net::Response a = net::fetch(r);
+    if (!a.ok()) { if (error) *error = a.error.isEmpty() ? QObject::tr("The server answered %1.").arg(a.status) : a.error; return {}; }
+    return a.body;
 }
-
 QString dateText(const QDateTime& d) { return d.isValid() ? QLocale().toString(d.toLocalTime(), QLocale::ShortFormat) : QString(); }
 } // namespace
 
 void setTransportOverride(pades::Transport t) { g_override = std::move(t); }
 
 bool ensureHostsApproved(MainWindow& w, const QStringList& urls, const QString& purpose) {
-    if (g_override) return true;
-    QStringList ok = approvedHosts();
+    if (g_override || net::hasOverride()) return true;
     for (const QString& url : urls) {
-        const QString h = hostOf(url);
-        if (h.isEmpty() || ok.contains(h)) continue;
-        if (!w.confirm(QObject::tr("Contact %1?").arg(h), QObject::tr("Folio wants to contact %1 to %2. Nothing else is sent: no document content, only what this step needs. Allow it from now on for this server?").arg(h, purpose), QObject::tr("Allow"))) return false;
-        ok << h;
-        settings::store().setValue("net/approvedHosts", ok);
-        settings::store().sync();
+        const QString o = net::originOf(url);
+        if (o.isEmpty() || net::isApproved(url)) continue;   // approved before, or this computer
+        const QString host = QUrl(url).host();
+        if (!w.confirm(QObject::tr("Contact %1?").arg(host), QObject::tr("Folio wants to contact %1 (%2) to %3. Nothing else is sent: no document content, only what this step needs. Allow it from now on for this server?").arg(host, o, purpose), QObject::tr("Allow"))) return false;
+        net::approve(url);
     }
     return true;
 }
