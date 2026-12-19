@@ -98,5 +98,5 @@ Item {
         function onCurrentChanged() { list.positionViewAtIndex(root.controller.current, ListView.Contain) }
     }
     Component.onCompleted: if (root.controller) list.positionViewAtIndex(root.controller.current, ListView.Contain)
-    onControllerChanged: if (controller) Qt.callLater(function () { list.positionViewAtIndex(controller.current, ListView.Contain) })
+    onControllerChanged: if (controller) Qt.callLater(function () { if (root.controller) list.positionViewAtIndex(root.controller.current, ListView.Contain) })
 }
