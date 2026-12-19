@@ -1,4 +1,6 @@
 #include "core/fill_detect.h"
+#include "core/edit_content.h"
+#include "core/fill_form.h"
 #include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
@@ -187,8 +189,39 @@ QVector<Area> detectAreas(int page, const QVector<QRectF>& paths, const QVector<
     return out;
 }
 
+QVector<Area> detectFromLabels(int page, const QVector<TextLine>& lines, const QSizeF& pageSize) {
+    QVector<Area> out;
+    for (const TextLine& l : lines) {
+        const QString t = l.text().trimmed();
+        if (t.size() < 2 || t.size() > 60 || !t.endsWith(':')) continue;
+        double right = pageSize.width() - 36;
+        for (const TextLine& o : lines) {
+            if (&o == &l || o.box.left() <= l.box.right()) continue;
+            if (std::abs(o.box.center().y() - l.box.center().y()) < l.box.height() * 0.6) right = std::min(right, o.box.left() - 6);
+        }
+        const double x0 = l.box.right() + 6;
+        if (right - x0 < 40) continue;
+        Area a;
+        a.page = page; a.kind = AreaKind::Text; a.label = t.left(t.size() - 1).trimmed(); a.confidence = 0.6;
+        const double h = std::max(14.0, l.box.height() * 1.3);
+        a.rect = QRectF(x0, l.box.center().y() - h / 2, right - x0, h);
+        a.lineY = l.box.bottom();
+        a.id = QStringLiteral("p%1-l%2").arg(page + 1).arg(out.size() + 1);
+        out << a;
+    }
+    return out;
+}
+
+bool isPictureOnly(const PdfDoc& d, int page) {
+    if (!pagePaths(d, page).isEmpty() || !listPageFields(d, page).isEmpty()) return false;
+    return !edit::pageImages(const_cast<PdfDoc&>(d), page).isEmpty();
+}
+
 QVector<Area> detectPage(const PdfDoc& d, int page) {
-    return detectAreas(page, pagePaths(d, page), d.textLines(page));
+    const QVector<TextLine> lines = d.textLines(page);
+    QVector<Area> a = detectAreas(page, pagePaths(d, page), lines);
+    if (a.isEmpty() && isPictureOnly(d, page)) a = detectFromLabels(page, lines, d.pageSize(page));   // scans: no ruled boxes, only the recognised labels
+    return a;
 }
 
 } // namespace folio::fill

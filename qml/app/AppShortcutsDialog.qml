@@ -37,7 +37,7 @@ FDialog {
             clip: true
             model: root.shown
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             delegate: Rectangle {
                 required property var modelData
                 required property int index

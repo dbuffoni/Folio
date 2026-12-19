@@ -18,6 +18,7 @@ FDialog {
         for (var i = 0; i < rep.count; ++i) { var it = rep.itemAt(i); if (it && it.checked) s.push(it.code) }
         selected = s
     }
+    property string dataFolder: ""
     onLanguagesChanged: Qt.callLater(recompute)
     Component.onCompleted: Qt.callLater(recompute)
 
@@ -46,6 +47,12 @@ FDialog {
             text: root.selected.length === 0 ? qsTr("Select at least one language.") : qsTr("Select up to three languages.")
             color: root.selected.length === 0 || root.selected.length > 3 ? Theme.danger : Theme.textMuted
             font.pixelSize: Theme.fontSmall
+        }
+        Text {
+            objectName: "ocr-more-languages"
+            visible: root.dataFolder !== ""
+            Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.textMuted; font.pixelSize: Theme.fontSmall
+            text: qsTr("More languages: copy their .traineddata files (from tessdata_fast) into %1. They appear here the next time you open this dialog.").arg(root.dataFolder)
         }
     }
     RowLayout {

@@ -15,7 +15,7 @@ FDialog {
         Layout.preferredHeight: 330
         spacing: Theme.s4
         ColumnLayout {
-            Layout.preferredWidth: 220; Layout.fillHeight: true
+            Layout.preferredWidth: 250; Layout.fillHeight: true
             spacing: Theme.s2
             ListView {
                 id: plist
@@ -25,7 +25,7 @@ FDialog {
                 model: root.controller ? root.controller.profileList : []
                 currentIndex: root.controller ? root.controller.currentRow : -1
                 Accessible.name: qsTr("Profiles")
-                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.vertical: FScrollBar { }
                 delegate: ItemDelegate {
                     required property var modelData
                     required property int index
@@ -39,11 +39,11 @@ FDialog {
                 FEmpty { anchors.centerIn: parent; width: parent.width - 16; visible: plist.count === 0; icon: "id-card"; text: qsTr("No profiles yet."); hint: qsTr("Create one to auto-fill forms.") }
             }
             FButton { objectName: "profile-new"; Layout.fillWidth: true; text: qsTr("New profile\u2026"); iconName: "plus"; outlined: true; onClicked: root.controller.newProfile() }
-            Flow {
-                Layout.fillWidth: true; spacing: Theme.s1
-                FButton { objectName: "profile-rename"; outlined: true; text: qsTr("Rename\u2026"); enabled: root.controller && root.controller.hasCurrent; onClicked: root.controller.renameProfile() }
-                FButton { objectName: "profile-default"; outlined: true; text: qsTr("Make default"); enabled: root.controller && root.controller.hasCurrent; onClicked: root.controller.makeDefault() }
-                FButton { objectName: "profile-delete"; outlined: true; text: qsTr("Delete"); danger: true; enabled: root.controller && root.controller.hasCurrent; onClicked: root.controller.deleteProfile() }
+            GridLayout {
+                Layout.fillWidth: true; columns: 2; columnSpacing: Theme.s1; rowSpacing: Theme.s1
+                FButton { objectName: "profile-rename"; Layout.fillWidth: true; outlined: true; text: qsTr("Rename\u2026"); enabled: root.controller && root.controller.hasCurrent; onClicked: root.controller.renameProfile() }
+                FButton { objectName: "profile-delete"; Layout.fillWidth: true; outlined: true; text: qsTr("Delete"); danger: true; enabled: root.controller && root.controller.hasCurrent; onClicked: root.controller.deleteProfile() }
+                FButton { objectName: "profile-default"; Layout.fillWidth: true; Layout.columnSpan: 2; outlined: true; text: qsTr("Make default"); enabled: root.controller && root.controller.hasCurrent; onClicked: root.controller.makeDefault() }
             }
         }
         Rectangle { Layout.fillHeight: true; width: 1; color: Theme.border }
@@ -58,7 +58,7 @@ FDialog {
                 model: root.controller ? root.controller.fieldList : []
                 currentIndex: -1
                 Accessible.name: qsTr("Profile fields")
-                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.vertical: FScrollBar { }
                 delegate: RowLayout {
                     id: frow
                     required property var modelData
@@ -94,12 +94,13 @@ FDialog {
                 text: root.controller ? root.controller.message : ""
                 color: Theme.danger; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
             }
-            Flow {
+            RowLayout {
                 Layout.fillWidth: true; spacing: Theme.s1
                 FButton { objectName: "profile-add-field"; text: qsTr("Add field\u2026"); iconName: "plus"; outlined: true; enabled: root.controller && root.controller.hasCurrent; onClicked: root.controller.addField() }
                 FButton { objectName: "profile-remove-field"; text: qsTr("Remove field"); iconName: "trash-2"; outlined: true; enabled: flist.currentIndex >= 0; onClicked: root.controller.removeField(flist.currentIndex) }
-                FButton { objectName: "profile-field-up"; text: qsTr("Move up"); iconName: "arrow-up"; outlined: true; enabled: flist.currentIndex > 0; onClicked: flist.currentIndex = root.controller.moveField(flist.currentIndex, -1) }
-                FButton { objectName: "profile-field-down"; text: qsTr("Move down"); iconName: "arrow-down"; outlined: true; enabled: flist.currentIndex >= 0 && flist.currentIndex < flist.count - 1; onClicked: flist.currentIndex = root.controller.moveField(flist.currentIndex, 1) }
+                Item { Layout.fillWidth: true }
+                FButton { objectName: "profile-field-up"; iconName: "arrow-up"; tip: qsTr("Move up"); outlined: true; enabled: flist.currentIndex > 0; onClicked: flist.currentIndex = root.controller.moveField(flist.currentIndex, -1) }
+                FButton { objectName: "profile-field-down"; iconName: "arrow-down"; tip: qsTr("Move down"); outlined: true; enabled: flist.currentIndex >= 0 && flist.currentIndex < flist.count - 1; onClicked: flist.currentIndex = root.controller.moveField(flist.currentIndex, 1) }
             }
         }
     }

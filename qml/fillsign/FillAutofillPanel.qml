@@ -20,6 +20,13 @@ Item {
             text: root.controller ? root.controller.status : ""
             color: Theme.textMuted; font.pixelSize: Theme.fontSize; wrapMode: Text.Wrap
         }
+        Text {
+            objectName: "autofill-source"
+            visible: root.controller && root.controller.source !== ""
+            Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: Theme.fontSmall; color: Theme.accent
+            text: !root.controller ? "" : root.controller.source === "ai" ? qsTr("Matched by the AI model")
+                : root.controller.source === "remembered" ? qsTr("Remembered for this form: no request was made") : qsTr("Matched on this computer")
+        }
         ListView {
             id: list
             objectName: "autofill-table"
@@ -27,7 +34,7 @@ Item {
             clip: true
             spacing: 4
             model: root.controller
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             delegate: Rectangle {
                 required property int index
                 required property bool use
@@ -73,13 +80,20 @@ Item {
                 hint: qsTr("Auto-fill matches your profile to the fields of this document.")
             }
         }
-        Flow {
-            Layout.fillWidth: true
-            Layout.preferredWidth: 0
-            spacing: Theme.s2
-            FButton { objectName: "autofill-scan"; text: qsTr("Scan"); iconName: "scan-search"; outlined: true; onClicked: root.controller.scan() }
-            FButton { objectName: "autofill-apply"; text: qsTr("Apply selected"); primary: true; enabled: root.controller && root.controller.canApply; onClicked: root.controller.apply() }
-            FButton { objectName: "autofill-profile"; text: qsTr("Profile\u2026"); iconName: "id-card"; outlined: true; onClicked: root.controller.editProfile() }
+        // fixed rows of equal-width buttons: the main action on top, then the two ways to look for matches, then settings
+        FButton { objectName: "autofill-apply"; Layout.fillWidth: true; text: qsTr("Apply selected"); primary: true; enabled: root.controller && root.controller.canApply; onClicked: root.controller.apply() }
+        GridLayout {
+            Layout.fillWidth: true; Layout.preferredWidth: 0
+            columns: 2; columnSpacing: Theme.s2; rowSpacing: Theme.s2
+            FButton { objectName: "autofill-scan"; Layout.fillWidth: true; text: qsTr("Scan"); iconName: "scan-search"; outlined: true; enabled: !root.controller.busy; onClicked: root.controller.scan() }
+            FButton {
+                objectName: "autofill-smart"; Layout.fillWidth: true; text: qsTr("Smart Fill (AI)"); iconName: "sparkles"; outlined: true; enabled: !root.controller.busy
+                ToolTip.visible: hovered; ToolTip.text: root.controller.aiReady ? qsTr("Ask the AI model to match the fields to your profile") : qsTr("Set up an AI service first")
+                onClicked: root.controller.smartScan()
+            }
+            FButton { objectName: "autofill-reanalyse"; Layout.fillWidth: true; Layout.columnSpan: 2; visible: root.controller.source === "remembered"; text: qsTr("Re-analyse"); iconName: "refresh-cw"; outlined: true; onClicked: root.controller.reanalyse() }
+            FButton { objectName: "autofill-profile"; Layout.fillWidth: true; text: qsTr("Profile\u2026"); iconName: "id-card"; outlined: true; onClicked: root.controller.editProfile() }
+            FButton { objectName: "autofill-ai"; Layout.fillWidth: true; text: qsTr("AI settings\u2026"); iconName: "settings"; outlined: true; onClicked: root.controller.aiSettings() }
         }
     }
 }

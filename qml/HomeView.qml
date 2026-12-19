@@ -22,7 +22,7 @@ Rectangle {
         contentHeight: col.implicitHeight + 2 * root.pad
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar { }
+        ScrollBar.vertical: FScrollBar { }
 
         ColumnLayout {
             id: col
@@ -124,8 +124,9 @@ Rectangle {
                             anchors.fill: parent; anchors.leftMargin: Theme.s4; anchors.rightMargin: Theme.s3; spacing: Theme.s3
                             Rectangle { width: 36; height: 46; radius: 5; color: Theme.surfaceAlt; Layout.alignment: Qt.AlignVCenter; clip: true
                                 Icon { anchors.centerIn: parent; visible: thumb.status !== Image.Ready; name: "file-text"; color: modelData.exists ? Theme.accent : Theme.textDisabled; size: 17 }
-                                Image { id: thumb; anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false
-                                    source: modelData.exists ? "image://recentthumb" + modelData.path : "" } }
+                                Image { id: thumb; anchors.fill: parent; anchors.margins: 1; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false
+                                    source: modelData.exists ? "image://recentthumb" + modelData.path : "" }
+                                Rectangle { anchors.fill: parent; radius: 5; color: "transparent"; border.width: 1; border.color: Theme.borderStrong } }
                             ColumnLayout { Layout.fillWidth: true; spacing: 1
                                 Text { text: modelData.name; color: modelData.exists ? Theme.text : Theme.textDisabled; font.pixelSize: Theme.fontSize; font.weight: Font.Medium; elide: Text.ElideMiddle; Layout.fillWidth: true }
                                 Text { text: modelData.dir; color: Theme.textMuted; font.pixelSize: Theme.fontSmall; elide: Text.ElideMiddle; Layout.fillWidth: true } }

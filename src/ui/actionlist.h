@@ -46,6 +46,10 @@ public:
     void insertAction(QAction* before, QAction* a);
     void removeAction(QAction* a);
     void clear();
+    /// Moves top-level actions whose object name starts with one of `prefixes` into a sub-menu per group (created at the position of its
+    /// first member); separators are dropped. Used to keep a long menu (Tools) readable.
+    struct Group { QString title, icon; QStringList prefixes; };
+    void regroup(const QList<Group>& groups);
     QList<QAction*> actions() const;
     bool isEmpty() const { return m_items.isEmpty(); }
     QString title() const { return m_title; }

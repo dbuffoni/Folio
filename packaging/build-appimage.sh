@@ -88,10 +88,64 @@ copy_plugin platforms libqxcb.so
 copy_plugin platforms libqoffscreen.so
 copy_plugin platforms libqwayland-generic.so
 copy_plugin platforms libqwayland-egl.so
+# Without the client buffer integration Qt reports "Available client buffer integrations: QList()" and Qt Quick aborts
+# while creating its GL surface on Wayland (the Qt plugin tool does not copy this directory by itself).
+for f in "$QTPLUG"/wayland-graphics-integration-client/*.so; do [ -e "$f" ] && copy_plugin wayland-graphics-integration-client "$(basename "$f")"; done
+# Plugins are dlopen()ed: only their own RUNPATH finds the bundled Qt libraries (the binary's $ORIGIN/../lib does not apply).
+# Plugins copied here by hand have none, which made libqt-plugin-wayland-egl.so fail with "libQt6WaylandEglClientHwIntegration.so.6:
+# cannot open shared object file" and the app abort on Wayland. Give every bundled plugin the bundle's lib directory.
+if command -v patchelf >/dev/null; then
+    find "$APPDIR/usr/plugins" -name '*.so' | while read -r so; do
+        rel="$(realpath --relative-to="$(dirname "$so")" "$APPDIR/usr/lib")"
+        patchelf --set-rpath "\$ORIGIN/$rel" "$so" 2>/dev/null || true
+    done
+fi
 # plugins copied late still need their library dependencies resolved
 "$TOOLS/linuxdeploy-$ARCH.AppImage" --appdir "$APPDIR" $(find "$APPDIR/usr/plugins" -name '*.so' -newer "$APPDIR/usr/bin/folio" -printf '--library %p ' 2>/dev/null) >/dev/null 2>&1 || true
 
+# OCR language data (FR-OCR-02): English and Italian travel with the AppImage (Apache-2.0); other languages are added by the user
+# to ~/.local/share/Folio/tessdata (see docs/OCR.md). Taken from the distribution's tesseract-ocr-<lang> packages, else downloaded.
+echo "== OCR language data"
+TESSOUT="$APPDIR/usr/share/tessdata"; mkdir -p "$TESSOUT"
+for lang in eng ita osd; do
+    src="$(ls /usr/share/tesseract-ocr/*/tessdata/$lang.traineddata /usr/share/tessdata/$lang.traineddata 2>/dev/null | head -1 || true)"
+    if [ -n "$src" ]; then cp "$src" "$TESSOUT/"
+    else curl -fsSL --retry 3 -o "$TESSOUT/$lang.traineddata" "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/$lang.traineddata" || echo "   WARNING: no $lang data"; fi
+done
+ls -1 "$TESSOUT" | sed 's/^/   /'
+if ldd "$APPDIR/usr/bin/folio" | grep -q tesseract; then
+    [ -s "$TESSOUT/eng.traineddata" ] || { echo "ERROR: OCR is linked but eng.traineddata is missing from the bundle" >&2; exit 1; }
+else
+    echo "   WARNING: this build has no Tesseract (install libtesseract-dev libleptonica-dev): OCR will be unavailable"
+fi
+
+# OpenSSL 3 (Apache-2.0) signs and checks PDF signatures. Its "legacy" provider reads old PKCS#12 files (3DES, RC2, SHA-1) and is
+# dlopen()ed from <appdir>/lib/ossl-modules (see core/pades.cpp); it needs the bundled libcrypto, so it gets a RUNPATH like any plugin.
+echo "== OpenSSL legacy provider"
+OSSLMOD="$(ls -d /usr/lib/*/ossl-modules /usr/lib64/ossl-modules /usr/lib/ossl-modules 2>/dev/null | head -1 || true)"
+if [ -n "$OSSLMOD" ] && [ -e "$OSSLMOD/legacy.so" ]; then
+    mkdir -p "$APPDIR/usr/lib/ossl-modules"
+    cp "$OSSLMOD/legacy.so" "$APPDIR/usr/lib/ossl-modules/"
+    command -v patchelf >/dev/null && patchelf --set-rpath '$ORIGIN/..' "$APPDIR/usr/lib/ossl-modules/legacy.so" || true
+else
+    echo "   WARNING: OpenSSL legacy provider not found: old-style .p12 certificate files will not open"
+fi
+ls "$APPDIR"/usr/lib/libcrypto.so.3 >/dev/null 2>&1 || { echo "ERROR: libcrypto is not bundled" >&2; exit 1; }
+
 # Licence texts of every bundled library (LGPL/AGPL/BSD notices must travel with the binaries)
+# every bundled plugin must resolve its Qt/Wayland libraries from the bundle alone (no LD_LIBRARY_PATH, as on a user's machine)
+bad=""
+for so in "$APPDIR"/usr/plugins/wayland-*/*.so "$APPDIR"/usr/plugins/platforms/*.so; do
+    [ -e "$so" ] || continue
+    miss="$(env -u LD_LIBRARY_PATH ldd "$so" 2>/dev/null | grep 'not found' | grep -E 'libQt6|libwayland|libxcb' || true)"
+    [ -n "$miss" ] && bad="$bad\n$(basename "$so"): $miss"
+done
+[ -z "$bad" ] || { echo -e "ERROR: bundled plugins cannot find their libraries:$bad" >&2; exit 1; }
+
+# the bundle must carry the Wayland GL buffer integration: fail the build instead of shipping an AppImage that aborts on Wayland
+ls "$APPDIR"/usr/plugins/wayland-graphics-integration-client/*.so >/dev/null 2>&1 \
+    || { echo "ERROR: wayland-graphics-integration-client plugins are missing from the AppDir (install qt6-wayland)" >&2; exit 1; }
+
 echo "== third-party licence texts"
 DOCDIR="$APPDIR/usr/share/doc/folio/third-party"
 mkdir -p "$DOCDIR"

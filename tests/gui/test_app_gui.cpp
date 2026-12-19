@@ -5,13 +5,18 @@
 #include "core/opt_ocr.h"
 #include "core/sec_ops.h"
 #include "edit_fixtures.h"
+#include "fillsign_ui.h"
 #include "features/app_help.h"
 #include "features/app_prefs.h"
 #include "features/app_recovery.h"
 #include "features/app_settings.h"
 #include "features/opt_feature.h"
 #include "features/opt_ocr_ui.h"
+#include "core/pades.h"
+#include "core/secrets.h"
+#include "features/fill_ctl.h"
 #include "features/sec_feature.h"
+#include "features/sign_cert.h"
 #include "testpdf.h"
 #include "ui/qmlregister.h"
 #include "ui/mainwindow.h"
@@ -231,6 +236,309 @@ private slots:
         p = w.openFile(f);
         QTRY_COMPARE_WITH_TIMEOUT(p->view()->fitMode(), DocView::FitMode::Actual, 2000);
         w.closeDocument(p, false);
+    }
+
+    // ---------------------------------------------------------------- protected, signed and damaged files (0.3.2)
+    // a hand-written PDF with a correct xref; `extraCatalog` goes into the catalog, `extraObjs` are objects 4..
+    static QByteArray rawPdf(const QByteArray& extraCatalog, const QList<QByteArray>& extraObjs, const QByteArray& page3Extra) {
+        QList<QByteArray> o;
+        o << "<< /Type /Catalog /Pages 2 0 R " + extraCatalog + " >>" << "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+          << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] " + page3Extra + " >>";
+        o << extraObjs;
+        QByteArray out = "%PDF-1.7\n"; QList<int> off;
+        for (int i = 0; i < o.size(); ++i) { off << out.size(); out += QByteArray::number(i + 1) + " 0 obj\n" + o[i] + "\nendobj\n"; }
+        const int xref = out.size();
+        out += "xref\n0 " + QByteArray::number(o.size() + 1) + "\n0000000000 65535 f \n";
+        for (int v : off) out += QByteArray::number(v).rightJustified(10, '0') + " 00000 n \n";
+        out += "trailer\n<< /Size " + QByteArray::number(o.size() + 1) + " /Root 1 0 R >>\nstartxref\n" + QByteArray::number(xref) + "\n%%EOF\n";
+        return out;
+    }
+    static QByteArray signedPdf() {
+        return rawPdf("/AcroForm << /Fields [4 0 R] /SigFlags 3 >>",
+                      {"<< /Type /Annot /Subtype /Widget /FT /Sig /T (Sig1) /Rect [10 10 120 50] /P 3 0 R /F 4 /V 5 0 R >>",
+                       "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 10 20 10] /Contents <0000000000> /M (D:20260101000000Z) >>"},
+                      "/Annots [4 0 R]");
+    }
+    // ---------------------------------------------------------------- certificate signatures (FR-SIG-01..05)
+    QString makeP12(const QString& cn, const QString& pw, QByteArray* certDer = nullptr) {
+        const QString d = QDir::tempPath() + "/folio-sigtest-" + cn.simplified().replace(' ', '_');
+        QDir().mkpath(d);
+        if (QProcess::execute("openssl", {"req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", d + "/k.pem", "-out", d + "/c.pem", "-days", "30", "-subj", "/CN=" + cn}) != 0) return {};
+        if (QProcess::execute("openssl", {"pkcs12", "-export", "-inkey", d + "/k.pem", "-in", d + "/c.pem", "-out", d + "/s.p12", "-passout", "pass:" + pw}) != 0) return {};
+        if (certDer) { QProcess p; p.start("openssl", {"x509", "-in", d + "/c.pem", "-outform", "DER"}); p.waitForFinished(); *certDer = p.readAllStandardOutput(); }
+        return d + "/s.p12";
+    }
+    void certificateSigning_FR_SIG_01() {
+        secrets::setMemoryOnly(true);
+        QByteArray der;
+        const QString p12 = makeP12("GUI Signer", "pw", &der);
+        if (p12.isEmpty()) QSKIP("openssl is not available");
+        QFile pf(p12); pf.open(QIODevice::ReadOnly);
+        sign::CertStore store(fillsign::db());
+        for (const auto& c : store.certs()) store.remove(c.id);
+        QString err;
+        const QString certId = store.import(pf.readAll(), "pw", "My certificate", &err);
+        QVERIFY2(!certId.isEmpty(), qPrintable(err));
+        QVERIFY(store.import(QFile(p12).exists() ? [&] { QFile f(p12); f.open(QIODevice::ReadOnly); return f.readAll(); }() : QByteArray(), "pw", "dup", &err).isEmpty());   // same certificate twice
+        QVERIFY(store.import("junk", "pw", "x", &err).isEmpty());
+
+        MainWindow w; w.resize(1000, 800); w.show();
+        QVERIFY(w.action("sign.cert") && w.action("sign.check") && w.action("sign.certs"));
+        QVERIFY(!w.action("sign.cert")->isEnabled());                                  // needs a document
+        QVERIFY(w.action("sign.certs")->isEnabled());                                 // certificates are managed without one
+        const QString src = tmp(testpdf::simple(2, 4), "cert-src.pdf");
+        auto* p = w.openFile(src);
+        QVERIFY(p);
+        const QString out = QDir::tempPath() + "/folio-cert-signed.pdf";
+        QFile::remove(out);
+        answerFiles(out);
+        answer([&](const QString& n, const QVariantMap& props) {
+            if (n == "app/AppSignCertDialog") {
+                [&] { QCOMPARE(props.value("certs").toList().size(), 1); QCOMPARE(props.value("pageCount").toInt(), 2); }();
+                return accept({{"cert", certId}, {"position", 1}, {"page", 1}, {"field", ""}, {"reason", "GUI test"}, {"location", "Rome"}, {"contact", ""},
+                               {"picture", ""}, {"output", 0}, {"timestamp", false}, {"tsaUrl", ""}, {"revocation", false}, {"embed", false}, {"addCert", false}});
+            }
+            return accept();
+        });
+        w.action("sign.cert")->trigger();
+        QVERIFY(QFileInfo::exists(out));
+        QVERIFY(w.current() && w.current()->doc()->path() == out);                    // the signed copy is open
+        QVERIFY(w.current()->signedDoc());
+        auto sigs = pades::checkFile(out, {});
+        QCOMPARE(sigs.size(), 1);
+        QCOMPARE(sigs[0].status, pades::Status::ValidUntrusted);
+        QCOMPARE(sigs[0].reason, QString("GUI test"));
+        QCOMPARE(sigs[0].location, QString("Rome"));
+        QVERIFY(QProcess::execute("qpdf", {"--check", out}) <= 3);
+        // the check dialog: untrusted until the user trusts the signer
+        fillsign::CheckController cc(&w, out);
+        cc.run(); cc.wait(); QTest::qWait(50);
+        QCOMPARE(cc.sigs().size(), 1);
+        QCOMPARE(cc.sigs()[0].toMap().value("status").toString(), QString("untrusted"));
+        QVERIFY(cc.sigs()[0].toMap().value("canTrust").toBool());
+        w.action("sign.check")->trigger();
+        QVERIFY(seen.last().name == "app/AppCheckSigsDialog");
+        answer([&](const QString&, const QVariantMap&) { return QVariantMap{{"button", int(QMessageBox::Ok)}, {"accepted", true}}; });   // confirm "Trust"
+        cc.trust(0); cc.wait(); QTest::qWait(50);
+        QCOMPARE(cc.sigs()[0].toMap().value("status").toString(), QString("valid"));
+        QVERIFY(store.isTrusted(sigs[0].cert.fingerprint));
+        cc.untrust(0); cc.wait(); QTest::qWait(50);
+        QCOMPARE(cc.sigs()[0].toMap().value("status").toString(), QString("untrusted"));
+
+        // replace mode: the original is kept as a backup and the same file is signed in place
+        w.closeDocument(w.current(), false);
+        auto* p2 = w.openFile(src);
+        QVERIFY(p2);
+        answer([&](const QString& n, const QVariantMap&) {
+            if (n == "app/AppSignCertDialog")
+                return accept({{"cert", certId}, {"position", 0}, {"page", 0}, {"field", ""}, {"reason", ""}, {"location", ""}, {"contact", ""}, {"picture", ""}, {"output", 1},
+                               {"timestamp", false}, {"tsaUrl", ""}, {"revocation", false}, {"embed", false}, {"addCert", false}});
+            return accept();
+        });
+        w.action("sign.cert")->trigger();
+        QCOMPARE(pades::checkFile(src, {}).size(), 1);
+        QVERIFY(QFileInfo::exists(QFileInfo(src).absolutePath() + "/cert-src-before-signing.pdf"));
+        QVERIFY(pades::checkFile(QFileInfo(src).absolutePath() + "/cert-src-before-signing.pdf", {}).isEmpty());   // the backup is unsigned
+        // the document is open again and signed
+        QVERIFY(w.current() && w.current()->signedDoc());
+        // a signed document signed a second time gets a second, independent signature
+        w.action("sign.cert")->trigger();
+        QCOMPARE(pades::checkFile(src, {}).size(), 2);
+        for (auto* pg : w.pages()) w.closeDocument(pg, false);
+        store.remove(certId);
+        secrets::setMemoryOnly(false);
+    }
+    // Regression (found on a real desktop): with no certificate yet, "Add certificate…" did nothing because the dialog
+    // refused to close while Sign was disabled. It must open the file chooser.
+    void addCertificateWorksWithoutAnyCertificate_FR_SIG_01() {
+        secrets::setMemoryOnly(true);
+        {   // empty store
+            sign::CertStore st(fillsign::db());
+            for (const auto& c : st.certs()) st.remove(c.id);
+        }
+        MainWindow w; w.resize(900, 700); w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(w.window()));
+        QVERIFY(w.openFile(tmp(testpdf::simple(1, 3), "addcert.pdf")));
+        int fileAsks = 0; QString askedTitle;
+        MainWindow::setFileHook([&](const QString&, const QString& title, const QString&) { ++fileAsks; askedTitle = title; return QStringList{}; });   // user cancels the chooser
+        int round = 0;
+        QTimer t;
+        connect(&t, &QTimer::timeout, [&] {
+            if (!fstest::vis(w, "sign-cert-add")) return;
+            if (round++ == 0) fstest::click(w, "sign-cert-add");
+            else fstest::click(w, "dialog-reject");
+        });
+        t.start(100);
+        w.action("sign.cert")->trigger();
+        t.stop();
+        QCOMPARE(fileAsks, 1);
+        QVERIFY2(askedTitle.contains("certificate", Qt::CaseInsensitive), qPrintable(askedTitle));
+        secrets::setMemoryOnly(false);
+    }
+    void certificateSigningRefusals_FR_SIG_01() {
+        secrets::setMemoryOnly(true);
+        MainWindow w; w.resize(900, 700); w.show();
+        const QString plain = tmp(testpdf::simple(1, 3), "enc-src.pdf");
+        const QString enc = QDir::tempPath() + "/folio-sign-enc.pdf";
+        QFile::remove(enc);
+        if (QProcess::execute("qpdf", {"--encrypt", "", "owner", "256", "--print=none", "--", plain, enc}) > 3) QSKIP("qpdf is not available");
+        auto* p = w.openFile(enc);
+        QVERIFY(p);
+        answer([&](const QString&, const QVariantMap&) { return QVariantMap{{"button", int(QMessageBox::Ok)}, {"accepted", true}}; });
+        w.action("sign.cert")->trigger();
+        QVERIFY(seen.last().name == "MessageDialog");
+        QVERIFY2(seen.last().props.value("text").toString().contains("Protected"), qPrintable(seen.last().props.value("text").toString()));
+        QVERIFY(!seen.last().props.value("text").toString().isEmpty());
+        for (auto* pg : w.pages()) w.closeDocument(pg, false);
+        secrets::setMemoryOnly(false);
+    }
+
+    void signedDocumentAsksBeforeSaving_FR_APP_11() {
+        MainWindow w; w.resize(900, 700); w.show();
+        const QString f = tmp(signedPdf(), "signed.pdf");
+        auto* p = w.openFile(f);
+        QVERIFY(p);
+        QVERIFY(p->signedDoc());
+        QVERIFY(!p->locked());
+        p->doc()->rotatePages({0}, 90);
+        QVERIFY(p->dirty());
+        QStringList seen;
+        answer([&](const QString& n, const QVariantMap& props) { seen << n; Q_UNUSED(props); return QVariantMap{{"button", int(QMessageBox::Cancel)}, {"accepted", false}}; });
+        QVERIFY(!w.saveDocument(p, false));                      // Cancel: nothing written, still dirty
+        QVERIFY(seen.contains("MessageDialog"));
+        QVERIFY(p->dirty());
+        answer([&](const QString&, const QVariantMap&) { return QVariantMap{{"button", int(QMessageBox::Discard)}, {"accepted", true}}; });   // Rewrite
+        QVERIFY(w.saveDocument(p, false));
+        QVERIFY(!p->dirty());
+        w.closeDocument(p, false);
+    }
+    void protectedFileGatesCommandsAndModes_FR_SEC_07() {
+        const QString plain = tmp(testpdf::simple(2, 3), "perm-src.pdf");
+        const QString prot = QDir::tempPath() + "/folio-perm.pdf";
+        QFile::remove(prot);
+        if (QProcess::execute("qpdf", {"--encrypt", "", "owner", "256", "--print=none", "--extract=n", "--modify=none", "--annotate=n", "--", plain, prot}) > 3) QSKIP("qpdf is not available");
+        MainWindow w; w.resize(900, 700); w.show();
+        w.setMode(Mode::Edit);
+        QCOMPARE(w.mode(), Mode::Edit);
+        auto* p = w.openFile(prot);
+        QVERIFY(p);
+        QVERIFY(p->locked());
+        QVERIFY(!p->editAllowed());
+        QVERIFY2(p->lockText().contains("printing") && p->lockText().contains("copying"), qPrintable(p->lockText()));
+        QCOMPARE(w.mode(), Mode::View);                         // opened view-only even though Edit was the last mode
+        QVERIFY(w.action("file.print") && !w.action("file.print")->isEnabled());
+        QVERIFY(!w.action("file.print")->property("tooltip").toString().isEmpty());
+        QVERIFY(!w.action("edit.copy")->isEnabled());
+        w.setMode(Mode::Annotate);
+        QCOMPARE(w.mode(), Mode::View);                         // refused, with a toast
+        QVERIFY(p->doc()->pageCount() == 2);                    // viewing is never blocked
+        w.closeDocument(p, false);
+        auto* q = w.openFile(plain);
+        QVERIFY(q && !q->locked() && q->editAllowed());
+        QVERIFY(w.action("file.print")->isEnabled());
+        w.setMode(Mode::Annotate);
+        QCOMPARE(w.mode(), Mode::Annotate);
+        w.setMode(Mode::View);
+        w.closeDocument(q, false);
+        QFile::remove(prot);
+    }
+    void damagedFileOpensRepaired_FR_APP_13() {
+        QByteArray b = rawPdf("", {}, "");
+        const int x = b.indexOf("xref\n");
+        b = b.left(x);                                          // no xref table, trailer or startxref: MuPDF has to rebuild it
+        b += "trailer\n<< /Size 4 /Root 1 0 R >>\n";
+        MainWindow w; w.resize(900, 700); w.show();
+        auto* p = w.openFile(tmp(b, "damaged.pdf"));
+        QVERIFY(p);
+        QVERIFY(p->repaired());
+        QCOMPARE(p->doc()->pageCount(), 1);
+        auto* ok = w.openFile(tmp(testpdf::simple(1, 3), "fine.pdf"));
+        QVERIFY(ok && !ok->repaired());
+        for (auto* pg : QList<DocumentPage*>(w.pages())) w.closeDocument(pg, false);
+    }
+
+    // card 257: no toolbar button without a text label (spoken name) and a tooltip, in any mode, even when the bar shows icons only
+    void everyToolbarButtonHasNameAndTooltip_card257() {
+        MainWindow w; w.resize(1100, 800); w.show();
+        auto* p = w.openFile(tmp(testpdf::simple(1, 2), "tb.pdf"));
+        QVERIFY(p);
+        QStringList bad;
+        int checked = 0;
+        std::function<void(ActionList*, const QString&)> audit = [&](ActionList* l, const QString& where) {
+            for (int i = 0; i < l->rowCount(); ++i) {
+                const QModelIndex ix = l->index(i, 0);
+                const QString kind = l->data(ix, ActionList::KindRole).toString();
+                if (kind != "action" && kind != "menu") continue;
+                const QString text = l->data(ix, ActionList::TextRole).toString(), tip = l->data(ix, ActionList::TipRole).toString(), label = l->data(ix, ActionList::LabelRole).toString();
+                ++checked;
+                if (text.trimmed().isEmpty() && label.trimmed().isEmpty()) bad << where + " #" + QString::number(i) + ": no text";
+                if (tip.trimmed().isEmpty() && l->data(ix, ActionList::IconRole).toString() != "" && label.trimmed().isEmpty()) bad << where + " #" + QString::number(i) + ": icon without tooltip";
+            }
+        };
+        for (Mode m : {Mode::View, Mode::Organise, Mode::Annotate, Mode::FillSign, Mode::Edit}) {
+            w.setMode(m);
+            if (ActionList* tb = w.toolbar(m)) audit(tb, QString("mode %1").arg(int(m)));
+        }
+        QVERIFY(checked > 30);
+        QVERIFY2(bad.isEmpty(), qPrintable(bad.join("\n")));
+        w.closeDocument(p, false);
+    }
+    // ---------------------------------------------------------------- viewer parity (0.3.2)
+    void reloadWhenFileChangesOnDisk_FR_APP_08() {
+        MainWindow w; w.resize(900, 700); w.show();
+        const QString f = tmp(testpdf::simple(2, 5), "watch.pdf");
+        auto* p = w.openFile(f);
+        QVERIFY(p);
+        QCOMPARE(p->doc()->pageCount(), 2);
+        int asked = 0;
+        answer([&](const QString& n, const QVariantMap&) { if (n == "MessageDialog") ++asked; return QVariantMap{{"button", int(QMessageBox::Ok)}, {"accepted", true}}; });
+        QTest::qWait(1100);                                      // the file stamp must differ from the one recorded at open
+        { QFile out(f); QVERIFY(out.open(QIODevice::WriteOnly)); out.write(testpdf::simple(4, 5)); }
+        QTRY_COMPARE_WITH_TIMEOUT(asked, 1, 6000);
+        QTRY_COMPARE_WITH_TIMEOUT(w.current() ? w.current()->doc()->pageCount() : 0, 4, 6000);
+        // our own save does not ask again
+        w.current()->doc()->deletePages({0});
+        QVERIFY(w.saveDocument(w.current(), false));
+        QTest::qWait(1500);
+        QCOMPARE(asked, 1);
+        w.closeDocument(w.current(), false);
+    }
+    void historyListJumpsToAnyState_FR_APP_05() {
+        MainWindow w; w.resize(900, 700); w.show();
+        auto* p = w.openFile(tmp(testpdf::simple(5, 5), "hist.pdf"));
+        QVERIFY(p);
+        p->doc()->deletePages({0});
+        p->doc()->deletePages({0});
+        p->doc()->deletePages({0});
+        QCOMPARE(p->doc()->pageCount(), 2);
+        QCOMPARE(p->doc()->history().size(), 3);
+        QVariantMap seenProps;
+        answer([&](const QString& n, const QVariantMap& props) { if (n == "app/AppHistoryDialog") seenProps = props; return QVariantMap{{"accepted", true}, {"target", 1}}; });
+        w.action("edit.history")->trigger();
+        QCOMPARE(seenProps.value("position").toInt(), 3);
+        QCOMPARE(seenProps.value("steps").toStringList().size(), 3);
+        QCOMPARE(p->doc()->pageCount(), 4);                      // back to the state after the first step
+        QCOMPARE(p->doc()->historyPosition(), 1);
+        answer([&](const QString&, const QVariantMap&) { return QVariantMap{{"accepted", true}, {"target", 3}}; });
+        w.action("edit.history")->trigger();
+        QCOMPARE(p->doc()->pageCount(), 2);                      // redone to the end
+        w.closeDocument(p, false);
+    }
+    void tabsMoveWithTheKeyboard_card191() {
+        MainWindow w; w.resize(900, 700); w.show();
+        auto* a = w.openFile(tmp(testpdf::simple(1, 1), "ta.pdf"));
+        auto* b = w.openFile(tmp(testpdf::simple(1, 2), "tb.pdf"));
+        auto* c = w.openFile(tmp(testpdf::simple(1, 3), "tc.pdf"));
+        QCOMPARE(w.pages(), (QList<DocumentPage*>{a, b, c}));
+        w.setCurrentIndex(3);                                    // c
+        w.action("tab.moveleft")->trigger();
+        QCOMPARE(w.pages(), (QList<DocumentPage*>{a, c, b}));
+        QCOMPARE(w.current(), c);
+        w.action("tab.moveleft")->trigger(); w.action("tab.moveleft")->trigger();   // the second is a no-op at the left end
+        QCOMPARE(w.pages(), (QList<DocumentPage*>{c, a, b}));
+        w.action("tab.moveright")->trigger();
+        QCOMPARE(w.pages(), (QList<DocumentPage*>{a, c, b}));
+        for (auto* p : QList<DocumentPage*>(w.pages())) w.closeDocument(p, false);
     }
 
     // ---------------------------------------------------------------- optimise

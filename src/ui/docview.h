@@ -62,6 +62,7 @@ class DocView : public QQuickPaintedItem {
     Q_PROPERTY(int currentPage READ currentPage NOTIFY currentPageChanged)
     Q_PROPERTY(int pageCount READ pageCount NOTIFY layoutChanged)
     Q_PROPERTY(double zoomPercent READ zoomPercent NOTIFY zoomChanged)
+    Q_PROPERTY(int viewRotation READ viewRotation WRITE setViewRotation NOTIFY viewRotationChanged)
     Q_PROPERTY(QColor canvasColor READ canvasColor WRITE setCanvasColor NOTIFY canvasColorChanged)
     QML_ELEMENT
 public:
@@ -99,6 +100,10 @@ public:
     void setFitMode(FitMode m);
     void setLayout(Layout l);
     void setInvert(bool on);
+    int viewRotation() const { return m_rot; }              // non-destructive display rotation: 0, 90, 180, 270 (clockwise)
+    void setViewRotation(int deg);
+    Q_INVOKABLE void rotateView(int deltaDeg) { setViewRotation(m_rot + deltaDeg); }
+    QSizeF displaySize(int page) const;                     // page size as displayed (swapped at 90/270), points
     int readingTone() const { return m_tone; }              // 0 none, 1 sepia, 2 high contrast (core/view_reading.h)
     void setReadingTone(int tone);
     void zoomBy(double factor, const QPointF* anchorViewport = nullptr);
@@ -144,6 +149,7 @@ signals:
     void viewChanged();
     void scrolled();
     void canvasColorChanged();
+    void viewRotationChanged(int deg);
     void mouseReleased();                                  // after every mouse release (overlays have handled it)
     void tilesIdle();                                      // all visible tiles delivered
     void contextMenuRequested(QObject* menu, const QPointF& viewportPos);
@@ -173,6 +179,9 @@ private:
     void requestPreview(int page, int priority);
     void resetTiles();
     double effectiveFit(FitMode m) const;
+    QPointF pageToDisplay(int page, const QPointF& pt) const;   // page space (pt) -> displayed page (pt), top-left of the displayed page
+    QPointF displayToPage(int page, const QPointF& pt) const;
+    QTransform unrotatedToDisplayPx(int page) const;            // unrotated page pixels (at zoom) -> displayed page pixels
     bool dispatch(QMouseEvent* e, int kind);
     double dpr() const;
 
@@ -183,6 +192,7 @@ private:
     Layout m_layout = Layout::Continuous;
     bool m_invert = false;
     int m_tone = 0;
+    int m_rot = 0;
     bool m_navigating = false;                             // goToPage in progress: keep the requested page current
     int m_current = 0;
     QVector<QRectF> m_rects;                               // content coords

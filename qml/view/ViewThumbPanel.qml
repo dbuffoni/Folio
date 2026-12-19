@@ -22,7 +22,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true
         highlightMoveDuration: 0
-        ScrollBar.vertical: ScrollBar { }
+        ScrollBar.vertical: FScrollBar { }
         Accessible.name: qsTr("Page thumbnails")
         Keys.onPressed: (e) => {
             var c = root.controller
@@ -98,5 +98,5 @@ Item {
         function onCurrentChanged() { list.positionViewAtIndex(root.controller.current, ListView.Contain) }
     }
     Component.onCompleted: if (root.controller) list.positionViewAtIndex(root.controller.current, ListView.Contain)
-    onControllerChanged: if (controller) Qt.callLater(function () { list.positionViewAtIndex(controller.current, ListView.Contain) })
+    onControllerChanged: if (controller) Qt.callLater(function () { if (root && root.controller) list.positionViewAtIndex(root.controller.current, ListView.Contain) })
 }

@@ -35,7 +35,7 @@ FDialog {
             anchors.fill: parent; anchors.margins: 1
             model: root.entries
             clip: true
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             delegate: Item {
                 required property var modelData
                 width: list.width; height: 52

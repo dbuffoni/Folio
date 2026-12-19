@@ -14,6 +14,7 @@ set(FOLIO_FEATURES_VIEW
   src/features/view_print.cpp
   src/features/view_links.cpp
   src/features/view_toolbar.cpp
+  src/features/view_rotate.cpp
 )
 set(FOLIO_FEATURES_ORGANISE
   src/features/organise_feature.cpp
@@ -40,6 +41,9 @@ set(FOLIO_FEATURES_FILLSIGN
   src/features/fill_author_tool.cpp
   src/features/fill_cover_tool.cpp
   src/features/sign_actions.cpp
+  src/features/sign_cert.cpp
+  src/features/smart_ai.cpp
+  src/features/fill_guide.cpp
   src/features/sign_dialogs.cpp
   src/features/sign_place_tool.cpp
   src/features/profile_ui.cpp
@@ -56,6 +60,7 @@ set(FOLIO_FEATURES_APP
   src/features/app_recovery.cpp
   src/features/app_session.cpp
   src/features/app_settings.cpp
+  src/features/app_watch.cpp
   src/features/opt_feature.cpp
   src/features/opt_ocr_ui.cpp
   src/features/sec_feature.cpp
@@ -77,6 +82,7 @@ set(FOLIO_GUI_TESTS
   tests/gui/test_profile_ui.cpp
   tests/gui/test_fillsign_shots.cpp
   tests/gui/test_edit_gui.cpp
+  tests/gui/test_release032_shots.cpp
   tests/gui/test_app_gui.cpp
   tests/gui/test_app_screens.cpp
 )

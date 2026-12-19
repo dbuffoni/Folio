@@ -126,6 +126,32 @@ void ActionList::clear() {
     emit countChanged();
 }
 
+void ActionList::regroup(const QList<Group>& groups) {
+    beginResetModel();
+    const QList<Item> old = m_items;
+    m_items.clear();
+    QHash<int, ActionList*> made;
+    for (const Item& it : old) {
+        if (it.kind == Kind::Separator) continue;
+        int g = -1;
+        if (it.kind == Kind::Action && it.action) {
+            const QString id = it.action->objectName();
+            for (int i = 0; i < groups.size() && g < 0; ++i)
+                for (const QString& pre : groups[i].prefixes) if (id.startsWith(pre)) { g = i; break; }
+        }
+        if (g < 0) { m_items.append(it); continue; }
+        if (!made.contains(g)) {
+            auto* sub = new ActionList(groups[g].title, this);
+            sub->m_icon = groups[g].icon;
+            m_items.append({Kind::Menu, nullptr, sub, {}, {}, nullptr});
+            made[g] = sub;
+        }
+        made[g]->addAction(it.action);
+    }
+    endResetModel();
+    emit countChanged();
+}
+
 QList<QAction*> ActionList::actions() const {
     QList<QAction*> l;
     for (const auto& it : m_items) if (it.kind == Kind::Action && it.action) l << it.action;

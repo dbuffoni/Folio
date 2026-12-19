@@ -51,7 +51,7 @@ FDialog {
             border.width: 1; border.color: pad.activeFocus ? Theme.accent : Theme.borderStrong
             clip: true
             Rectangle { x: 12; width: parent.width - 24; y: parent.height - 38; height: 1; color: "#c9ced8" }
-            Text { visible: root.strokes.length === 0 && root.live.length === 0; anchors.centerIn: parent; text: qsTr("Draw your signature here"); color: "#a4abb8"; font.pixelSize: Theme.fontLarge }
+            Text { visible: root.strokes.length === 0 && root.live.length === 0; anchors.centerIn: parent; text: root.initials ? qsTr("Draw your initials here") : qsTr("Draw your signature here"); color: "#a4abb8"; font.pixelSize: Theme.fontLarge }
             Canvas {
                 id: canvas
                 anchors.fill: parent

@@ -25,6 +25,11 @@ struct Area {
 QVector<QRectF> pagePaths(const PdfDoc& d, int page);
 /// Pure detection over already extracted geometry (unit-testable without a document).
 QVector<Area> detectAreas(int page, const QVector<QRectF>& paths, const QVector<TextLine>& lines);
+/// A page that is only a picture: images, no vector boxes or lines, no form fields (a scan, with or without a recognised text layer).
+bool isPictureOnly(const PdfDoc& d, int page);
+/// Scans (FR-FRM-15): with only a recognised text layer to go on, a printed label that ends with a colon gets a box to its right,
+/// up to the next word on the same row or the page margin. Lower confidence than ruled boxes.
+QVector<Area> detectFromLabels(int page, const QVector<TextLine>& lines, const QSizeF& pageSize);
 /// Detect on one page of an open document. GUI thread; run it off the paint path (cache per generation).
 QVector<Area> detectPage(const PdfDoc& d, int page);
 

@@ -24,6 +24,7 @@ ApplicationWindow {
             onActivated: model.action.trigger()
         }
     }
+    Shortcut { sequence: "F10"; context: Qt.WindowShortcut; onActivated: { appMenu.popupAt(tabStrip.menuButton); appMenu.move(1) } }
     Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; onActivated: shell.currentIndex = (shell.currentIndex + 1) % (shell.tabs.length + 1) }
     Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; onActivated: shell.currentIndex = (shell.currentIndex + shell.tabs.length) % (shell.tabs.length + 1) }
 
@@ -32,8 +33,9 @@ ApplicationWindow {
         spacing: 0
         TabStrip {
             id: tabStrip
+            menuOpen: appMenu.visible
             Layout.fillWidth: true
-            onMenuRequested: (anchor) => { appMenu.popupAt(anchor); appMenu.x = anchor.width - appMenu.width - 0 }
+            onMenuRequested: (anchor) => appMenu.popupAt(anchor)
             onPaletteRequested: palette.open()
         }
         ModeBar { Layout.fillWidth: true; visible: shell.currentIndex > 0 }
@@ -62,7 +64,7 @@ ApplicationWindow {
     }
 
     // application menu (File, Edit, View, Tools, Help as sub-menus)
-    ActionMenu { id: appMenu; model: shell.appMenu; minWidth: 200 }
+    ActionMenu { id: appMenu; objectName: "app-menu"; model: shell.appMenu; minWidth: 200 }
     DropArea {
         anchors.fill: parent
         keys: ["text/uri-list"]

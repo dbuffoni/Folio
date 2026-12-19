@@ -11,11 +11,51 @@ Rectangle {
     Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: Theme.border }
 
     Text {
+        id: countText
         anchors.left: parent.left; anchors.leftMargin: Theme.s4; anchors.verticalCenter: parent.verticalCenter
         text: root.page ? qsTr("%n page(s)", "", root.view ? root.view.pageCount : 0) : qsTr("Open a PDF to start")
         color: Theme.textMuted; font.pixelSize: Theme.fontSmall
     }
+    // notices about the file (protected / signed / repaired): use the room left between the page count and the page controls
+    Item {
+        id: notices
+        objectName: "status-notices"
+        visible: root.page !== null && root.page !== undefined && (root.page.locked || root.page.signedDoc || root.page.repaired)
+        anchors.left: countText.right; anchors.leftMargin: Theme.s4
+        anchors.right: controls.left; anchors.rightMargin: Theme.s3
+        anchors.verticalCenter: parent.verticalCenter
+        height: parent.height
+        // below this width only the icons stay (the tooltip carries the text)
+        readonly property bool iconsOnly: width < 360
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width; spacing: Theme.s3; clip: true
+            Row {
+                visible: root.page && root.page.locked; spacing: 4
+                Icon { objectName: "status-lock"; name: "lock"; size: 13; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                Text { objectName: "status-lock-text"; visible: !notices.iconsOnly; text: root.page ? root.page.lockText : ""; color: Theme.textMuted; font.pixelSize: Theme.fontSmall
+                       elide: Text.ElideRight; width: Math.min(implicitWidth, notices.width - 30); anchors.verticalCenter: parent.verticalCenter }
+                HoverHandler { id: lockHover }
+                ToolTip.visible: lockHover.hovered; ToolTip.text: root.page ? root.page.lockText : ""; ToolTip.delay: 500
+            }
+            Row {
+                visible: root.page && root.page.signedDoc && !(root.page.locked && notices.width < 520); spacing: 4
+                Icon { name: "signature"; size: 13; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                Text { objectName: "status-signed-text"; visible: !notices.iconsOnly; text: qsTr("Signed document"); color: Theme.textMuted; font.pixelSize: Theme.fontSmall; anchors.verticalCenter: parent.verticalCenter }
+                HoverHandler { id: signedHover }
+                ToolTip.visible: signedHover.hovered; ToolTip.text: qsTr("Saving asks how to keep the signatures"); ToolTip.delay: 500
+            }
+            Row {
+                visible: root.page && root.page.repaired; spacing: 4
+                Icon { name: "triangle-alert"; size: 13; color: Theme.danger; anchors.verticalCenter: parent.verticalCenter }
+                Text { objectName: "status-repaired-text"; visible: !notices.iconsOnly; text: qsTr("Repaired file"); color: Theme.danger; font.pixelSize: Theme.fontSmall; anchors.verticalCenter: parent.verticalCenter }
+                HoverHandler { id: repHover }
+                ToolTip.visible: repHover.hovered; ToolTip.text: qsTr("The file was damaged: Folio opened a repaired copy. Use Save as to keep it."); ToolTip.delay: 500
+            }
+        }
+    }
     Row {
+        id: controls
         visible: root.page !== null && root.page !== undefined
         anchors.right: parent.right; anchors.rightMargin: Theme.s3; anchors.verticalCenter: parent.verticalCenter
         spacing: 2

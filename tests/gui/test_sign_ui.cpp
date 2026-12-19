@@ -401,6 +401,27 @@ private slots:
         QStringList names = namesOf(menu);
         QVERIFY2(names.contains("Two (default)") && names.contains("One"), qPrintable(names.join("|")));
     }
+    // FR-STM-11: export the library through the command, wipe it, import it back
+    void libraryExportImportCommands_FR_STM_11() {
+        resetDb();
+        auto x = open(1, "sign-lib.pdf");
+        sign::SignatureRec r; r.name = "Lib one"; r.kind = "signature"; r.source = "drawn"; r.svg = "<svg/>"; r.png = "PNGBYTES"; r.width = 100; r.height = 40;
+        db().addSignature(r);
+        const QString f = QDir::tempPath() + "/folio-lib-test.json";
+        QFile::remove(f);
+        MainWindow::setFileHook([&](const QString&, const QString&, const QString&) { return QStringList{f}; });
+        QVERIFY(x.w->action("sign.export"));
+        x.w->action("sign.export")->trigger();
+        QVERIFY(QFileInfo::exists(f));
+        resetDb();
+        QCOMPARE(db().signatures().size(), 0);
+        x.w->action("sign.import")->trigger();
+        MainWindow::setFileHook(nullptr);
+        QCOMPARE(db().signatures().size(), 1);
+        QCOMPARE(db().signatures().first().name, QString("Lib one"));
+        QFile::remove(f);
+        resetDb();
+    }
 };
 QTEST_MAIN(TestSignUi)
 #include "test_sign_ui.moc"

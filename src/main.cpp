@@ -1,5 +1,6 @@
 #include "features/app_prefs.h"
 #include "ui/mainwindow.h"
+#include "ui/platformselect.h"
 #include "ui/qmlregister.h"
 #include "ui/selftest.h"
 #include "ui/settings.h"
@@ -10,6 +11,7 @@
 #include <QTimer>
 
 int main(int argc, char** argv) {
+    folio::platformselect::apply();   // before QApplication: Wayland without GL buffer support falls back to XWayland
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("Folio"));
     QApplication::setOrganizationName(QStringLiteral("Folio"));

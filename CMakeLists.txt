@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Folio VERSION 0.3.1 LANGUAGES CXX)
+project(Folio VERSION 0.3.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,8 +10,9 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Svg Sql PrintSupport Test Network Qml Quick QuickControls2 QuickTest)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core DBus Gui Widgets Svg Sql PrintSupport Test Network Qml Quick QuickControls2 QuickTest)
 find_package(PkgConfig REQUIRED)
+find_package(OpenSSL 3.0 REQUIRED)   # certificate signatures (Apache-2.0), see THIRD-PARTY-NOTICES.md
 pkg_check_modules(MU_DEPS REQUIRED IMPORTED_TARGET freetype2 harfbuzz libjpeg libopenjp2 jbig2dec zlib)
 find_library(MUPDF_LIB mupdf REQUIRED)
 find_library(MUPDF_THIRD_LIB mupdf-third)
@@ -27,8 +28,8 @@ list(APPEND UI_SRC ${FOLIO_FEATURES_SHELL} ${FOLIO_FEATURES_VIEW} ${FOLIO_FEATUR
 
 add_library(folio_core STATIC ${CORE_SRC})
 target_include_directories(folio_core PUBLIC src)
-target_link_libraries(folio_core PUBLIC Qt6::Core Qt6::Gui Qt6::Sql
-  ${MUPDF_LIB} ${MUPDF_THIRD_LIB} ${MUJS_LIB} ${GUMBO_LIB} PkgConfig::MU_DEPS pthread m)
+target_link_libraries(folio_core PUBLIC Qt6::Core Qt6::DBus Qt6::Gui Qt6::Network Qt6::Sql
+  ${MUPDF_LIB} ${MUPDF_THIRD_LIB} ${MUJS_LIB} ${GUMBO_LIB} PkgConfig::MU_DEPS OpenSSL::Crypto pthread m)
 
 # optional OCR (Tesseract, Apache-2.0): without it the OCR command reports that it is unavailable
 pkg_check_modules(TESS IMPORTED_TARGET tesseract lept)
@@ -86,7 +87,15 @@ foreach(t ${TEST_SRC})
   target_include_directories(${tn} PRIVATE tests/support)
   target_link_libraries(${tn} PRIVATE folio_app Qt6::Test)
   add_test(NAME ${tn} COMMAND ${tn})
-  set_tests_properties(${tn} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Basic;FOLIO_DATA_DIR=${CMAKE_BINARY_DIR}/testdata" TIMEOUT 300)
+  set_tests_properties(${tn} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Basic;FOLIO_DATA_DIR=${CMAKE_BINARY_DIR}/testdata/${tn}" TIMEOUT 300)   # own data dir per test: signature DB and settings are shared state
+endforeach()
+
+# Tests that assert wall-clock latency (p95 scroll/click) or time real animations are not run beside other tests:
+# under `ctest -j` the CPU contention alone makes them fail (test_organise_gui, test_profile_ui).
+foreach(tn test_organise_gui test_profile_ui test_quality_perf test_shell)
+  if(TEST ${tn})
+    set_tests_properties(${tn} PROPERTIES RUN_SERIAL TRUE)
+  endif()
 endforeach()
 
 # Qt Quick Test: tests/qml/tst_*.qml against the Folio.Ui module

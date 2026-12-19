@@ -1,6 +1,8 @@
 #include "core/opt_ocr.h"
 #include "core/edit_content.h"
+#include <QCoreApplication>
 #include <QDir>
+#include <QStandardPaths>
 #include <QFileInfo>
 #include <algorithm>
 #ifdef FOLIO_HAVE_TESSERACT
@@ -12,27 +14,56 @@
 namespace folio::opt {
 
 #ifdef FOLIO_HAVE_TESSERACT
-static QString tessdataDir() {
+static QString userDataDir() {
+    const QByteArray env = qgetenv("FOLIO_DATA_DIR");
+    return (env.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) : QString::fromLocal8Bit(env)) + "/tessdata";
+}
+QString userTessdataDir() { return userDataDir(); }
+/// Every directory that may hold *.traineddata: TESSDATA_PREFIX, languages the user added, the data bundled next to the
+/// binary (AppImage: usr/share/tessdata) and the system locations.
+static QStringList tessdataDirs() {
     const QByteArray env = qgetenv("TESSDATA_PREFIX");
     QStringList cands;
     if (!env.isEmpty()) cands << QString::fromLocal8Bit(env) << QString::fromLocal8Bit(env) + "/tessdata";
+    cands << userDataDir();
+    if (QCoreApplication::instance()) cands << QCoreApplication::applicationDirPath() + "/../share/tessdata";
     cands << "/usr/share/tesseract-ocr/5/tessdata" << "/usr/share/tesseract-ocr/4.00/tessdata" << "/usr/share/tessdata" << "/usr/local/share/tessdata";
-    for (const QString& c : cands) if (QFileInfo(c + "/eng.traineddata").exists() || !QDir(c).entryList({"*.traineddata"}).isEmpty()) return c;
-    return {};
+    QStringList out;
+    for (const QString& c : cands) if (!QDir(c).entryList({"*.traineddata"}).isEmpty() && !out.contains(QDir::cleanPath(c))) out << QDir::cleanPath(c);
+    return out;
 }
 QStringList ocrLanguages() {
     QStringList l;
-    const QString d = tessdataDir();
-    if (d.isEmpty()) return l;
-    for (const QString& f : QDir(d).entryList({"*.traineddata"})) { QString n = f.left(f.size() - 12); if (n != "osd") l << n; }
+    for (const QString& d : tessdataDirs())
+        for (const QString& f : QDir(d).entryList({"*.traineddata"})) { QString n = f.left(f.size() - 12); if (n != "osd" && !l.contains(n)) l << n; }
     l.sort();
     return l;
+}
+/// A directory holding all `langs` (tesseract reads from a single folder): an existing one, or a cache folder of links.
+static QString tessdataFor(const QStringList& langs) {
+    const QStringList dirs = tessdataDirs();
+    for (const QString& d : dirs) {
+        bool all = true;
+        for (const QString& l : langs) all = all && QFileInfo::exists(d + "/" + l + ".traineddata");
+        if (all) return d;
+    }
+    const QString merged = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/tessdata-merged";
+    QDir().mkpath(merged);
+    for (const QString& l : langs.toList() + QStringList{"osd"})
+        for (const QString& d : dirs) {
+            const QString src = d + "/" + l + ".traineddata", dst = merged + "/" + l + ".traineddata";
+            if (!QFileInfo::exists(src)) continue;
+            QFile::remove(dst);
+            QFile::link(src, dst);
+            break;
+        }
+    return merged;
 }
 bool ocrAvailable() { return !ocrLanguages().isEmpty(); }
 
 QVector<OcrWord> recognizeImage(const QImage& src, double dpi, const QStringList& langs, QString* error) {
     QVector<OcrWord> out;
-    const QString dir = tessdataDir();
+    const QString dir = langs.isEmpty() ? QString() : tessdataFor(langs);
     if (dir.isEmpty() || langs.isEmpty()) { if (error) *error = QObject::tr("No OCR language data is installed."); return out; }
     tesseract::TessBaseAPI api;
     if (api.Init(dir.toLocal8Bit().constData(), langs.join('+').toLatin1().constData())) { if (error) *error = QObject::tr("The OCR engine could not start."); return out; }
@@ -55,6 +86,7 @@ QVector<OcrWord> recognizeImage(const QImage& src, double dpi, const QStringList
 }
 #else
 QStringList ocrLanguages() { return {}; }
+QString userTessdataDir() { return {}; }
 bool ocrAvailable() { return false; }
 QVector<OcrWord> recognizeImage(const QImage&, double, const QStringList&, QString* error) { if (error) *error = QObject::tr("OCR is not available in this build."); return {}; }
 #endif

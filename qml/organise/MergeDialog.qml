@@ -40,7 +40,7 @@ FDialog {
                     spacing: 2
                     clip: true
                     currentIndex: -1
-                    ScrollBar.vertical: ScrollBar { }
+                    ScrollBar.vertical: FScrollBar { }
                     delegate: Rectangle {
                         id: row
                         required property int index

@@ -6,6 +6,7 @@
 #include "features/app_prefs.h"
 #include <QCoreApplication>
 #include <QFileDialog>
+#include <QRegularExpression>
 #include <QFileInfo>
 #include <QQmlContext>
 #include <QQuickWindow>
@@ -43,6 +44,14 @@ MainWindow::MainWindow(QObject* parent) : QObject(parent) {
     m_engine.rootContext()->setContextProperty(QStringLiteral("shell"), this);
     connect(&ThemeState::instance(), &ThemeState::darkChanged, this, [this] { emit windowTitleChanged(); });
     for (Feature* f : FeatureRegistry::all()) f->install(*this);
+    // Tools collects commands from every feature: group them so the menu stays short enough to scan
+    if (auto* tools = m_menus.value("tools"))
+        tools->regroup({{tr("&Annotate"), "highlighter", {"annotate."}},
+                        {tr("&Forms"), "form-input", {"fill.", "profile.", "author."}},
+                        {tr("&Sign"), "badge-check", {"sign."}},
+                        {tr("&Edit content"), "pencil", {"edit."}},
+                        {tr("&Optimise and OCR"), "scan-text", {"opt.", "ocr."}},
+                        {tr("&Security"), "shield", {"sec."}}});
     refreshActions();
     m_engine.load(qmlUrl(QStringLiteral("Main")));
     for (QObject* o : m_engine.rootObjects()) if ((m_window = qobject_cast<QQuickWindow*>(o))) break;
@@ -50,8 +59,12 @@ MainWindow::MainWindow(QObject* parent) : QObject(parent) {
 }
 
 MainWindow::~MainWindow() {
-    for (auto* p : m_pages) delete p;
-    m_pages.clear();
+    // let QML drop its delegates before the pages go away (no null-property warnings at exit)
+    const QList<DocumentPage*> pages = m_pages;
+    m_pages.clear(); m_index = 0;
+    emit tabsChanged(); emit currentIndexChanged();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    for (auto* p : pages) delete p;
 }
 
 void MainWindow::show() { m_window->show(); }
@@ -97,6 +110,17 @@ QAction* MainWindow::addCommand(const QString& id, const QString& text, const QS
 void MainWindow::refreshActions() {
     const bool has = current() != nullptr;
     for (QAction* a : m_docActions) a->setEnabled(has);
+    // permission gate (FR-SEC-07): commands the file's flags forbid stay visible but disabled, with the reason as tooltip
+    const Permissions perm = has ? current()->permissions() : Permissions();
+    const struct { const char* id; bool allowed; const char* reason; } gate[] = {
+        {"file.print", perm.print, QT_TR_NOOP("The owner of this file does not allow printing")},
+        {"edit.copy", perm.copy, QT_TR_NOOP("The owner of this file does not allow copying")}};
+    for (const auto& g : gate) {
+        QAction* a = m_actions.value(QString::fromLatin1(g.id));
+        if (!a) continue;
+        if (!g.allowed) { a->setEnabled(false); a->setProperty("disabledReason", tr(g.reason)); a->setProperty("tooltip", tr(g.reason)); }
+        else if (!a->property("disabledReason").isNull()) { a->setProperty("disabledReason", QVariant()); a->setProperty("tooltip", QVariant()); }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------- documents
@@ -104,7 +128,7 @@ DocumentPage* MainWindow::current() const { return m_index >= 1 && m_index <= m_
 
 QVariantList MainWindow::tabs() const {
     QVariantList l;
-    for (auto* p : m_pages) l << QVariantMap{{"title", p->title()}, {"path", p->path()}, {"dirty", p->dirty()}, {"page", QVariant::fromValue<QObject*>(p)}};
+    for (auto* p : m_pages) l << QVariantMap{{"title", p->title()}, {"path", p->path()}, {"dirty", p->dirty()}, {"locked", p->locked()}, {"lockText", p->lockText()}, {"signed", p->signedDoc()}, {"page", QVariant::fromValue<QObject*>(p)}};
     return l;
 }
 
@@ -113,6 +137,7 @@ void MainWindow::setCurrentIndex(int i) {
     if (i == m_index) return;
     m_index = i;
     DocumentPage* p = current();
+    if (p && !p->editAllowed() && m_mode != Mode::View) { m_mode = Mode::View; emit modeChanged(m_mode); }   // protected file: view only
     if (p) p->setMode(m_mode);
     refreshActions();
     emit currentIndexChanged();
@@ -122,6 +147,10 @@ void MainWindow::setCurrentIndex(int i) {
 
 void MainWindow::setMode(Mode m) {
     if (m == m_mode) return;
+    if (m != Mode::View && m_index >= 1 && current() && !current()->editAllowed()) {      // FR-SEC-07: the file forbids changes
+        toast(tr("The owner of this file does not allow changes: it can only be viewed."));
+        return;
+    }
     m_mode = m;
     for (auto* p : m_pages) p->setMode(m);
     emit modeChanged(m);
@@ -148,6 +177,7 @@ DocumentPage* MainWindow::openFile(const QString& path, bool quiet) {
         return nullptr;
     }
     auto* page = addDocument(d);
+    if (page->repaired() && !quiet) toast(tr("“%1” was damaged. Folio opened a repaired copy: use Save as to keep it.").arg(QFileInfo(abs).fileName()), {}, 12000);
     auto recent = settings::recentFiles();
     for (const auto& r : recent) if (r.path == abs && r.page > 0) { QTimer::singleShot(0, page, [page, r] { page->applyViewState(r.page, r.zoom); }); break; }
     settings::addRecent(abs);
@@ -157,6 +187,7 @@ DocumentPage* MainWindow::openFile(const QString& path, bool quiet) {
 
 DocumentPage* MainWindow::addDocument(PdfDoc* doc) {
     auto* page = new DocumentPage(doc, this);
+    if (!page->editAllowed() && m_mode != Mode::View) { m_mode = Mode::View; emit modeChanged(m_mode); }   // protected file: view only
     page->setMode(m_mode);
     m_pages.append(page);
     connect(page, &DocumentPage::titleChanged, this, [this] { emit tabsChanged(); emit windowTitleChanged(); });
@@ -186,8 +217,20 @@ bool MainWindow::saveDocument(DocumentPage* p, bool saveAs) {
         if (path.isEmpty()) return false;
         if (!path.endsWith(".pdf", Qt::CaseInsensitive)) path += ".pdf";
     }
+    // FR-APP-11: saving a signed document rewrites it and invalidates the signatures, unless the changes are appended
+    SaveOptions opts;
+    if (p->signedDoc() && d->isDirty()) {
+        const QVariantMap res = execDialog("MessageDialog", {{"title", tr("This document is signed")}, {"icon", "help"},
+            {"text", tr("“%1” contains digital signatures. Rewriting the file invalidates them. “Append changes” keeps the earlier revisions, and their signatures, intact.").arg(p->title())},
+            {"buttons", QVariantList{QVariantMap{{"id", int(QMessageBox::Cancel)}, {"text", tr("Cancel")}, {"role", "reject"}},
+                                     QVariantMap{{"id", int(QMessageBox::Discard)}, {"text", tr("Rewrite the file")}, {"role", "destructive"}},
+                                     QVariantMap{{"id", int(QMessageBox::Save)}, {"text", tr("Append changes")}, {"role", "accept"}, {"default", true}}}}});
+        const int r = res.contains("button") ? res.value("button").toInt() : int(QMessageBox::Cancel);
+        if (r == QMessageBox::Cancel) return false;
+        if (r == QMessageBox::Save) opts.incremental = true;       // "Append changes"
+    }
     QString err;
-    if (!d->save(path, {}, &err)) { error(tr("Folio could not save the file."), err); return false; }
+    if (!d->save(path, opts, &err)) { error(tr("Folio could not save the file."), err); return false; }
     d->markSaved(path);
     settings::addRecent(path);
     emit tabsChanged();
@@ -209,10 +252,12 @@ bool MainWindow::closeDocument(DocumentPage* p, bool ask) {
     m_pages.removeAll(p);
     if (wasCurrent) m_index = std::min(i, int(m_pages.size()));
     else if (i < m_index) --m_index;
-    delete p;
-    refreshActions();
+    // tell QML first: its delegates for this page are torn down while the page is still alive (no null-property warnings)
     emit tabsChanged();
     emit currentIndexChanged();
+    p->deleteLater();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    refreshActions();
     emit windowTitleChanged();
     emit currentChanged(current());
     return true;
@@ -239,6 +284,7 @@ void MainWindow::runTile(const QString& id) { if (auto f = m_tileRun.value(id)) 
 QVariantList MainWindow::recent() const {
     QVariantList l;
     for (const auto& r : settings::recentFiles()) {
+        if (r.path.isEmpty()) continue;
         QFileInfo fi(r.path);
         l << QVariantMap{{"path", r.path}, {"name", fi.fileName()}, {"dir", fi.absolutePath()}, {"opened", QDateTime::fromMSecsSinceEpoch(r.opened).toString(Qt::ISODate)},
                          {"openedMs", r.opened}, {"exists", fi.exists()}, {"size", fi.size()}};
@@ -318,7 +364,12 @@ QString MainWindow::openFileName(const QString& title, const QString& filter, co
 }
 QString MainWindow::saveFileName(const QString& title, const QString& suggested, const QString& filter) {
     if (g_fileHook) { auto l = g_fileHook("save", title, suggested); return l.value(0); }
-    return QFileDialog::getSaveFileName(nullptr, title, suggested, filter);
+    QString f = QFileDialog::getSaveFileName(nullptr, title, suggested, filter);
+    // a name typed without an extension gets the one of the first file type in the filter ("PDF documents (*.pdf)" -> .pdf)
+    static const QRegularExpression ext(QStringLiteral("\\*\\.([A-Za-z0-9]+)"));
+    const auto m = ext.match(filter);
+    if (!f.isEmpty() && m.hasMatch() && QFileInfo(f).suffix().isEmpty()) f += "." + m.captured(1);
+    return f;
 }
 QString MainWindow::directoryName(const QString& title, const QString& dir) {
     if (g_fileHook) { auto l = g_fileHook("dir", title, dir); return l.value(0); }

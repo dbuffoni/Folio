@@ -14,6 +14,8 @@ using OcrResult = QMap<int, QVector<OcrWord>>;
 
 /// True when this build links Tesseract and at least one language file is installed.
 bool ocrAvailable();
+/// Folder where the user can add *.traineddata files for more languages (searched in addition to the bundled and system data).
+QString userTessdataDir();
 /// Installed language codes (e.g. "eng", "ita"), without "osd".
 QStringList ocrLanguages();
 /// Recognise one image; `dpi` maps pixels to points. Thread-safe (own engine per call).

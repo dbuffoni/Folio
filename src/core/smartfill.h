@@ -1,0 +1,67 @@
+// Smart Fill (FR-AIF-02..04, 07..09, 12, 13) and Fill & Sign guidance (FR-FRM-15): the AI request/response contract, the local
+// transforms, document classification, form fingerprints and remembered mappings. The model only ever gets field labels and
+// profile *keys*; values are applied locally. No widgets.
+#pragma once
+#include "core/pdfdoc.h"
+#include "core/profile_data.h"
+#include "core/sign_db.h"
+#include <QJsonObject>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+
+namespace folio::smartfill {
+
+// ---- configuration (key in the keyring, the rest in settings) ----
+struct AiConfig {
+    QString baseUrl = QStringLiteral("https://api.openai.com/v1");
+    QString model;
+    bool includeImage = false;      // send the page image (scans): off by default
+    QString apiKey;                 // not stored with the rest
+    bool local() const;             // loopback host: no key needed, data stays on this computer
+    bool configured() const;
+    QString endpoint() const;       // <baseUrl>/chat/completions
+};
+AiConfig loadConfig();
+void saveConfig(const AiConfig& c);
+
+// ---- the contract ----
+struct FieldInfo { QString ref, label, type, context; QStringList options; int page = 0; };
+struct Mapping { QString ref, profileKey, transform; double confidence = 0; };
+struct Parsed { QList<Mapping> mappings; QString error; };
+
+QStringList transformIds();
+/// JSON body for /chat/completions: field labels and profile keys only (and the page image when given).
+QByteArray buildRequest(const AiConfig& c, const QList<FieldInfo>& fields, const profile::Profile& p, const QByteArray& pagePng = {});
+/// Validates the model's answer: unknown refs, keys and transforms are dropped, confidence is clamped.
+Parsed parseResponse(const QByteArray& body, const QSet<QString>& refs, const profile::Profile& p);
+QString applyTransform(const QString& transform, const QString& value);
+/// What the pre-flight dialog shows: every label that will leave the computer.
+QStringList preflightLabels(const QList<FieldInfo>& fields);
+
+/// One blocking request to the model (worker thread). Returns the parsed mappings or an error text.
+Parsed callModel(const AiConfig& c, const QList<FieldInfo>& fields, const profile::Profile& p, const QByteArray& pagePng = {});
+/// Settings → AI → Test connection: a tiny request that must come back as JSON. Empty string = works.
+QString testConnection(const AiConfig& c);
+
+// ---- documents ----
+enum class DocKind { Fillable, Flat, Scanned };
+DocKind classify(PdfDoc& d, int page);
+/// Stable id of a form: field names and types for fillable forms, normalised printed text for flat ones, a coarse image hash for scans.
+QString fingerprint(PdfDoc& d);
+
+// ---- remembered mappings (FR-AIF-08) ----
+class MappingStore {
+public:
+    explicit MappingStore(sign::Db& db) : m_db(db) {}
+    /// {fieldKey: {"k": profileKey, "t": transform}}
+    void save(const QString& fingerprint, const QString& profileId, const QJsonObject& mapping, const QString& source);
+    QJsonObject load(const QString& fingerprint, const QString& profileId, QString* source = nullptr);
+    void forget(const QString& fingerprint);
+    /// Forgets every mapping that uses a profile key (the key was renamed or removed).
+    void forgetKey(const QString& profileKey);
+private:
+    sign::Db& m_db;
+};
+
+} // namespace folio::smartfill

@@ -34,6 +34,11 @@
     <control>keyboard</control>
   </supports>
   <releases>
+    <release version="0.3.2" date="2026-12-19">
+      <description>
+        <p>Digital signatures with certificates (PAdES), Smart Fill with any OpenAI-compatible AI service, and a reworked menu and layouts.</p>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-12-18">
       <description>
         <p>Fixes the Organise grid selection test on small windows.</p>

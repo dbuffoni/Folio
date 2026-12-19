@@ -20,12 +20,12 @@ FDialog {
     ]
 
     Text { text: root.note; color: Theme.textMuted; font.pixelSize: Theme.fontSmall; Layout.fillWidth: true }
-    Flow {
-        Layout.fillWidth: true; spacing: Theme.s2
-        FButton { objectName: "table-delete-row"; text: qsTr("Delete row"); iconName: "trash-2"; outlined: true; onClicked: root.controller.deleteRow() }
-        FButton { objectName: "table-delete-column"; text: qsTr("Delete column"); iconName: "trash-2"; outlined: true; onClicked: root.controller.deleteColumn() }
-        FButton { objectName: "table-merge"; text: qsTr("Merge with next column"); iconName: "combine"; outlined: true; onClicked: root.controller.mergeColumns() }
-        FButton { objectName: "table-split"; text: qsTr("Split column"); iconName: "columns-2"; outlined: true; onClicked: root.controller.splitColumn() }
+    GridLayout {
+        Layout.fillWidth: true; columns: 2; columnSpacing: Theme.s2; rowSpacing: Theme.s2
+        FButton { objectName: "table-delete-row"; Layout.fillWidth: true; text: qsTr("Delete row"); iconName: "trash-2"; outlined: true; onClicked: root.controller.deleteRow() }
+        FButton { objectName: "table-delete-column"; Layout.fillWidth: true; text: qsTr("Delete column"); iconName: "trash-2"; outlined: true; onClicked: root.controller.deleteColumn() }
+        FButton { objectName: "table-merge"; Layout.fillWidth: true; text: qsTr("Merge with next column"); iconName: "combine"; outlined: true; onClicked: root.controller.mergeColumns() }
+        FButton { objectName: "table-split"; Layout.fillWidth: true; text: qsTr("Split column"); iconName: "columns-2"; outlined: true; onClicked: root.controller.splitColumn() }
     }
     Rectangle {
         Layout.fillWidth: true
@@ -41,8 +41,8 @@ FDialog {
             columnSpacing: 0; rowSpacing: 0
             columnWidthProvider: function (c) { return Math.max(96, Math.min(220, (grid.width - 4) / Math.max(1, grid.columns))) }
             rowHeightProvider: function (r) { return 32 }
-            ScrollBar.horizontal: ScrollBar { }
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.horizontal: FScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             delegate: Rectangle {
                 id: cell
                 required property int row

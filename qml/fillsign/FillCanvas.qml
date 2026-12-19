@@ -126,7 +126,7 @@ Item {
             contentWidth: width; contentHeight: multiEditor.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             TextArea.flickable: TextArea {
                 id: multiEditor
                 objectName: "fill-editor-multi"
@@ -179,7 +179,7 @@ Item {
             implicitHeight: Math.min(contentHeight, 240)
             clip: true
             model: root.form ? root.form.choiceOptions : []
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             delegate: ItemDelegate {
                 required property var modelData
                 required property int index

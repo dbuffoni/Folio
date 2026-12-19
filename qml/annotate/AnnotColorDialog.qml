@@ -60,9 +60,9 @@ FDialog {
             Text { text: Math.round(root.picked[modelData.c] * 255); color: Theme.text; font.pixelSize: Theme.fontSmall; Layout.preferredWidth: 28; horizontalAlignment: Text.AlignRight }
         }
     }
-    Flow {
+    GridLayout {
         Layout.fillWidth: true
-        spacing: 2
+        columns: 5; columnSpacing: 2; rowSpacing: 2
         Repeater {
             model: root.controller ? root.controller.palette : [ "#ffd54a", "#7cde84", "#78beff", "#ff8fc4", "#ffaa50", "#be96ff", "#d32f2f", "#1976d2", "#000000", "#ffffff" ]
             delegate: AnnotSwatch {

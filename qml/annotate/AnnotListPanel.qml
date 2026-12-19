@@ -30,27 +30,31 @@ Item {
             }
             onActivated: (i) => root.controller.typeFilter = model[i].key
         }
-        RowLayout {
+        ColumnLayout {
             Layout.fillWidth: true
             spacing: Theme.s2
             FComboBox {
                 id: authorBox
                 objectName: "annot-filter-author"
-                Layout.fillWidth: true; Layout.preferredWidth: 0
+                Layout.fillWidth: true
                 model: root.ready ? [qsTr("All authors")].concat(root.controller.authors) : []
                 currentIndex: root.ready ? Math.max(0, root.controller.authors.indexOf(root.controller.authorFilter) + 1) : 0
                 onActivated: (i) => root.controller.authorFilter = i === 0 ? "" : model[i]
             }
-            FSpinBox {
-                objectName: "annot-filter-page"
-                implicitWidth: 104
-                from: 0; to: root.ready ? root.controller.pageCount : 1
-                value: root.ready ? root.controller.pageFilter : 0
-                textFromValue: function (v) { return v === 0 ? qsTr("Any") : String(v) }
-                valueFromText: function (t) { var n = parseInt(t.replace(/\D/g, "")); return isNaN(n) ? 0 : n }
-                validator: null
-                ToolTip.visible: hovered; ToolTip.delay: 600; ToolTip.text: qsTr("Filter by page")
-                onValueModified: root.controller.pageFilter = value
+            RowLayout {
+                Layout.fillWidth: true; spacing: Theme.s2
+                Text { text: qsTr("Page"); color: Theme.textMuted; font.pixelSize: Theme.fontSmall }
+                FSpinBox {
+                    objectName: "annot-filter-page"
+                    implicitWidth: 104
+                    from: 0; to: root.ready ? root.controller.pageCount : 1
+                    value: root.ready ? root.controller.pageFilter : 0
+                    textFromValue: function (v) { return v === 0 ? qsTr("Any") : String(v) }
+                    valueFromText: function (t) { var n = parseInt(t.replace(/\D/g, "")); return isNaN(n) ? 0 : n }
+                    validator: null
+                    ToolTip.visible: hovered; ToolTip.delay: 600; ToolTip.text: qsTr("Filter by page")
+                    onValueModified: root.controller.pageFilter = value
+                }
             }
         }
 
@@ -63,7 +67,7 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             spacing: 2
             focus: true
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: FScrollBar { }
             Keys.onDeletePressed: root.controller.deleteSelected()
             Keys.onPressed: (e) => {
                 if (e.key === Qt.Key_A && (e.modifiers & Qt.ControlModifier)) { root.controller.selectAllListed(); e.accepted = true }

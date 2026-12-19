@@ -12,6 +12,7 @@ AbstractButton {
     property bool danger: false
     property int iconSize: Theme.icon
     property string tip
+    property bool tipEnabled: true            // false: never show the tooltip (e.g. while the button's own menu is open)
     property bool hasMenu: false
     readonly property bool hasLabel: showText && text !== ""
     implicitHeight: Theme.controlHeight
@@ -20,7 +21,7 @@ AbstractButton {
     hoverEnabled: true
     focusPolicy: Qt.TabFocus
     Accessible.name: text !== "" ? text : tip
-    ToolTip.visible: hovered && (tip !== "" ? true : (!hasLabel && text !== "")) && !pressed
+    ToolTip.visible: tipEnabled && hovered && (tip !== "" ? true : (!hasLabel && text !== "")) && !pressed
     ToolTip.delay: 600
     ToolTip.text: tip !== "" ? tip : text
 

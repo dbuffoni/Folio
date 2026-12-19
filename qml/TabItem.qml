@@ -9,6 +9,8 @@ AbstractButton {
     property string tip
     property bool current: false
     property bool dirty: false
+    property bool locked: false
+    property bool signedDoc: false
     property bool closable: true
     property int maxWidth: 220
     signal closeRequested()
@@ -41,6 +43,8 @@ AbstractButton {
             color: root.current ? Theme.text : Theme.textMuted
             font.pixelSize: Theme.fontSize; font.weight: root.current ? Font.DemiBold : Font.Normal
         }
+        Icon { visible: root.locked; objectName: "tab-lock"; anchors.verticalCenter: parent.verticalCenter; name: "lock"; size: 13; color: Theme.textMuted }
+        Icon { visible: root.signedDoc; objectName: "tab-signed"; anchors.verticalCenter: parent.verticalCenter; name: "signature"; size: 13; color: Theme.textMuted }
         Rectangle { visible: root.dirty; anchors.verticalCenter: parent.verticalCenter; width: 7; height: 7; radius: 3.5; color: Theme.accent }
         FButton {
             visible: root.closable
