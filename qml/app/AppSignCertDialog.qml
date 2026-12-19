@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import Folio.Ui
 
@@ -37,12 +38,13 @@ FDialog {
     Flickable {
         id: flick
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.min(form.implicitHeight, Math.max(160, (root.parent ? root.parent.height : 600) - 230))
+        Layout.preferredHeight: Math.min(form.implicitHeight, Math.max(160, (root.parent ? root.parent.height : 600) - 270))
         contentWidth: width; contentHeight: form.implicitHeight
         clip: true; boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { policy: flick.contentHeight > flick.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
         ColumnLayout {
             id: form
-            width: flick.width; spacing: Theme.s3
+            width: flick.width - (flick.contentHeight > flick.height + 1 ? 12 : 0); spacing: Theme.s3
             Text {
                 Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.textMuted; font.pixelSize: Theme.fontSize
                 text: root.certs.length ? qsTr("This adds a certificate-based digital signature. Anyone can check later that the file was not changed.")

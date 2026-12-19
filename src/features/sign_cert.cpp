@@ -74,9 +74,11 @@ bool CertController::importCert() {
     if (!f.open(QIODevice::ReadOnly)) { m_w->error(QObject::tr("The file could not be read.")); return false; }
     const QByteArray data = f.readAll();
     QString pw;
+    bool retry = false;
     for (;;) {
         bool ok = false;
-        pw = m_w->inputText(QObject::tr("Certificate password"), QObject::tr("Password of %1").arg(QFileInfo(file).fileName()), {}, true, &ok);
+        const QString label = QObject::tr("Password of %1").arg(QFileInfo(file).fileName());
+        pw = m_w->inputText(QObject::tr("Certificate password"), retry ? QObject::tr("Wrong password. Try again.\n%1").arg(label) : label, {}, true, &ok);
         if (!ok) return false;
         QString err;
         bool persisted = false;
@@ -90,6 +92,7 @@ bool CertController::importCert() {
             return true;
         }
         if (!err.contains("password", Qt::CaseInsensitive)) { m_w->error(QObject::tr("The certificate could not be added."), err); return false; }
+        retry = true;
     }
 }
 void CertController::removeCert(const QString& id) {

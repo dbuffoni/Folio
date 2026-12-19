@@ -49,7 +49,7 @@ Rectangle {
     FButton {
         id: menuBtn
         x: Theme.s3; anchors.verticalCenter: parent.verticalCenter
-        iconName: "menu"; text: qsTr("Menu"); showText: false; tip: menuOpen ? "" : qsTr("Menu (F10)"); objectName: "app-menu-button"
+        iconName: "menu"; text: qsTr("Menu"); showText: false; tip: qsTr("Menu (F10)"); tipEnabled: !menuOpen; objectName: "app-menu-button"
         onClicked: root.menuRequested(menuBtn)
     }
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border; visible: false }
