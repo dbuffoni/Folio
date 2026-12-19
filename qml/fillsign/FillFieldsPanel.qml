@@ -25,6 +25,49 @@ FPanel {
         return "form-input"
     }
 
+    // ---- field authoring: the way in, and the field types to draw ----
+    FSection {
+        title: qsTr("Fillable fields")
+        FButton {
+            objectName: "fill-author-toggle"
+            visible: !root.authoring
+            text: qsTr("Edit fields"); iconName: "form-input"; outlined: true
+            onClicked: shell.triggerCommand("author.toggle")
+        }
+        GridLayout {
+            visible: root.authoring
+            Layout.fillWidth: true
+            columns: 2; columnSpacing: Theme.s1; rowSpacing: Theme.s1
+            Repeater {
+                model: [
+                    { id: "author.select", icon: "mouse-pointer-2", label: qsTr("Select"), tool: -1 },
+                    { id: "author.text", icon: "text-cursor-input", label: qsTr("Text"), tool: 0 },
+                    { id: "author.multiline", icon: "rows-3", label: qsTr("Multi-line"), tool: 1 },
+                    { id: "author.checkbox", icon: "square-check", label: qsTr("Check box"), tool: 2 },
+                    { id: "author.radio", icon: "circle-dot", label: qsTr("Radio"), tool: 3 },
+                    { id: "author.dropdown", icon: "chevrons-up-down", label: qsTr("Dropdown"), tool: 4 },
+                    { id: "author.listbox", icon: "list", label: qsTr("List box"), tool: 5 },
+                    { id: "author.button", icon: "toggle-left", label: qsTr("Button"), tool: 6 },
+                    { id: "author.signature", icon: "signature", label: qsTr("Signature"), tool: 7 }
+                ]
+                delegate: FButton {
+                    required property var modelData
+                    objectName: "fill-" + modelData.id.replace(".", "-")
+                    Layout.fillWidth: true
+                    text: modelData.label; iconName: modelData.icon; outlined: true
+                    checkable: true; checked: root.author && root.author.fieldTool === modelData.tool
+                    onClicked: shell.triggerCommand(modelData.id)
+                }
+            }
+        }
+        FButton {
+            visible: root.authoring
+            Layout.fillWidth: true
+            text: qsTr("Done"); iconName: "check"
+            onClicked: shell.triggerCommand("author.toggle")
+        }
+    }
+
     // ---- field list ----
     FSection {
         title: qsTr("Fields")

@@ -10,6 +10,8 @@ Item {
     property var model                      // ActionList
     property int rightReserved: 0
     property bool dense: false
+    property bool bare: false               // no own background/border (embedded in the single top bar)
+    property int leftPad: Theme.s3
     implicitHeight: Theme.toolbarHeight
     clip: true
 
@@ -23,7 +25,7 @@ Item {
         if (n === 0) { cut = 1000000; hideLabels = ({}); return }
         var full = [], compact = [], prio = [], pos = []
         var hidden = ({})
-        var avail = root.width - 2 * Theme.s3 - rightReserved
+        var avail = root.width - leftPad - Theme.s3 - rightReserved
         for (var i = 0; i < n; ++i) {
             var it = rep.itemAt(i)
             if (!it) { relayoutPending = true; Qt.callLater(doLayout); return }
@@ -50,12 +52,12 @@ Item {
     onModelChanged: relayout()
     Connections { target: root.model; function onCountChanged() { root.relayout() } function onDataChanged() { root.relayout() } }
 
-    Rectangle { anchors.fill: parent; color: Theme.surface }
-    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
+    Rectangle { visible: !root.bare; anchors.fill: parent; color: Theme.surface }
+    Rectangle { visible: !root.bare; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
 
     Row {
         id: row
-        x: Theme.s3
+        x: root.leftPad
         anchors.verticalCenter: parent.verticalCenter
         spacing: 2
         Repeater {

@@ -19,7 +19,8 @@ public:
         m_win = &w;
         ActionList* tb = w.toolbar(Mode::Edit);
         ActionList* tools = w.menu("tools");
-        auto mk = [&](Kind k, const QString& id, const QString& text, const QString& shortText, const QString& icon, Qt::Key key, const QString& tip, int prio) {
+        auto kind_bar = [](Kind k) { return k == Kind::Text || k == Kind::AddText; };
+        auto mk = [&](Kind k, const QString& id, const QString& text, const QString& shortText, const QString& icon, Qt::Key key, const QString& tip, int prio, ActionList* dest = nullptr) {
             QAction* a = w.addCommand("edit." + id, text, icon, QKeySequence(Qt::ALT | Qt::SHIFT | key), tools);
             a->setCheckable(true);
             a->setIconText(shortText);
@@ -27,22 +28,24 @@ public:
             a->setToolTip(tip + QStringLiteral(" (") + a->shortcut().toString(QKeySequence::NativeText) + QStringLiteral(")"));
             m_actions[k] = a;
             QObject::connect(a, &QAction::triggered, &w, [this, k, a] { choose(a->isChecked() ? k : Kind::None); });
-            tb->addAction(a);
+            if (dest) dest->addAction(a); else if (kind_bar(k)) tb->addAction(a);
             return a;
         };
         tools->addSeparator();
+        ActionList* whiteout = nullptr; ActionList* imageMenu = nullptr;
         mk(Kind::Text, "text", QObject::tr("Edit &text"), QObject::tr("Edit text"), "text-cursor-input", Qt::Key_E, QObject::tr("Edit existing text: click a line"), 9);
         mk(Kind::AddText, "addtext", QObject::tr("&Add text"), QObject::tr("Add text"), "type", Qt::Key_T, QObject::tr("Add new text anywhere on the page"), 8);
-        mk(Kind::Cover, "cover", QObject::tr("Co&ver area (whiteout)"), QObject::tr("Cover"), "eraser", Qt::Key_C, QObject::tr("Cover an area with the page colour (does not remove content)"), 4);
-        mk(Kind::Image, "image", QObject::tr("Select &images"), QObject::tr("Images"), "image", Qt::Key_I, QObject::tr("Select, move, resize, rotate or delete images"), 6);
+        whiteout = tb->addMenu(QObject::tr("Whiteout"), "eraser");
+        mk(Kind::Cover, "cover", QObject::tr("Co&ver area (whiteout)"), QObject::tr("Cover"), "eraser", Qt::Key_C, QObject::tr("Cover an area with the page colour (does not remove content)"), 4, whiteout);
+        imageMenu = tb->addMenu(QObject::tr("Image"), "image");
+        mk(Kind::Image, "image", QObject::tr("Select &images"), QObject::tr("Images"), "image", Qt::Key_I, QObject::tr("Select, move, resize, rotate or delete images"), 6, imageMenu);
         QAction* ins = w.addCommand("edit.insertimage", QObject::tr("Insert i&mage…"), "image-plus", QKeySequence(Qt::CTRL | Qt::ALT | Qt::SHIFT | Qt::Key_I), tools);
         ins->setIconText(QObject::tr("Insert image"));
         ins->setProperty("labelPriority", 5);
         QObject::connect(ins, &QAction::triggered, &w, [this] { if (auto* t = tool()) t->insertImage(); });
-        tb->addAction(ins);
-        mk(Kind::Redact, "redact", QObject::tr("&Redact (mark areas)"), QObject::tr("Redact"), "square-dashed", Qt::Key_X, QObject::tr("Mark areas to redact; apply from Tools"), 3);
-        mk(Kind::Table, "table", QObject::tr("Extract ta&ble from area"), QObject::tr("Table"), "table-2", Qt::Key_B, QObject::tr("Draw around a table to extract it"), 2);
-        tb->addSeparator();
+        imageMenu->addAction(ins);
+        mk(Kind::Redact, "redact", QObject::tr("&Redact (mark areas)"), QObject::tr("Redact"), "square-dashed", Qt::Key_X, QObject::tr("Mark areas to redact; apply from Tools"), 3, whiteout);
+        mk(Kind::Table, "table", QObject::tr("Extract ta&ble from area"), QObject::tr("Table"), "table-2", Qt::Key_B, QObject::tr("Draw around a table to extract it"), 2, nullptr);
         auto dlg = [&](const QString& id, const QString& text, const QString& shortText, const QString& icon, const QKeySequence& sc, std::function<void()> fn, bool bar, int prio) {
             QAction* a = w.addCommand(id, text, icon, sc, w.menu("tools"));
             if (!shortText.isEmpty()) a->setIconText(shortText);
@@ -51,9 +54,9 @@ public:
             if (bar) tb->addAction(a);
             return a;
         };
-        dlg("edit.findreplace", QObject::tr("Find and &replace in document…"), QObject::tr("Replace"), "replace", QKeySequence(Qt::CTRL | Qt::Key_H), [&w] { showFindReplace(w); }, true, 7);
-        dlg("edit.watermark", QObject::tr("Add &watermark…"), QObject::tr("Watermark"), "droplets", QKeySequence(), [&w] { showWatermark(w); }, true, 3);
-        dlg("edit.headerfooter", QObject::tr("Header, footer and page &numbers…"), QObject::tr("Header & footer"), "hash", QKeySequence(), [&w] { showHeaderFooter(w); }, true, 2);
+        dlg("edit.findreplace", QObject::tr("Find and &replace in document…"), QObject::tr("Replace"), "replace", QKeySequence(Qt::CTRL | Qt::Key_H), [&w] { showFindReplace(w); }, false, 7);
+        dlg("edit.watermark", QObject::tr("Add &watermark…"), QObject::tr("Watermark"), "droplets", QKeySequence(), [&w] { showWatermark(w); }, false, 3);
+        dlg("edit.headerfooter", QObject::tr("Header, footer and page &numbers…"), QObject::tr("Header & footer"), "hash", QKeySequence(), [&w] { showHeaderFooter(w); }, false, 2);
         dlg("edit.bookmarks", QObject::tr("&Bookmarks…"), QString(), "bookmark", QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_B), [&w] {
             if (auto* p = w.current()) { p->setSidebarVisible(true); p->showSidebarTab("edit-bookmarks"); } }, false, 5);
         dlg("edit.addbookmark", QObject::tr("Add bookmark at current page"), QString(), "bookmark-plus", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_B), [&w] {

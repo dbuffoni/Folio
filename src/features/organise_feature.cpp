@@ -114,13 +114,11 @@ public:
         tb->addAction(m_del);
         tb->addAction(m_dup);
         tb->addSeparator();
-        tb->addAction(m_blank);
-        tb->addAction(m_insert);
+        ActionList* insertMenu = tb->addMenu(QObject::tr("Insert"), "file-plus");
+        for (QAction* a : {m_blank, m_insert, m_replace}) insertMenu->addAction(a);
         tb->addAction(m_extract);
-        tb->addAction(m_replace);
-        tb->addSeparator();
-        tb->addAction(m_reverse);
-        tb->addAction(m_crop);
+        ActionList* arrange = tb->addMenu(QObject::tr("Arrange"), "layers");
+        for (QAction* a : {m_reverse, m_crop}) arrange->addAction(a);
         tb->addSeparator();
         tb->addCustom("organise-count", qmlUrl("organise/OrganiseCount"), m_state);
         tb->addCustom("organise-zoom", qmlUrl("organise/OrganiseZoom"), m_state);

@@ -249,13 +249,15 @@ class AuthorTool : public Overlay {
     Q_PROPERTY(bool detected READ detected NOTIFY proposalsChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool active READ isActive NOTIFY activeChanged)
+    Q_PROPERTY(int fieldTool READ fieldToolInt NOTIFY toolChanged)               // -1 = select, else fill::Tool
 public:
     explicit AuthorTool(DocumentPage* p);
     ~AuthorTool() override;
     QString toolId() const override { return "fill-author"; }
     enum class Op { Select, Draw };
-    void setOp(Op o) { m_op = o; }
-    void setFieldTool(fill::Tool t) { m_tool = t; m_op = Op::Draw; }
+    void setOp(Op o) { m_op = o; emit toolChanged(); }
+    void setFieldTool(fill::Tool t) { m_tool = t; m_op = Op::Draw; emit toolChanged(); }
+    int fieldToolInt() const { return m_op == Op::Select ? -1 : int(m_tool); }
     fill::Tool fieldTool() const { return m_tool; }
     Op op() const { return m_op; }
     qint64 selectedId() const { return m_sel; }
@@ -291,6 +293,7 @@ signals:
     void proposalsChanged();
     void errorChanged();
     void activeChanged();
+    void toolChanged();
 private:
     int handleAt(const QRectF& vpRect, const QPointF& vp) const;
     void setError(const QString& e) { if (e != m_error) { m_error = e; emit errorChanged(); } }

@@ -110,13 +110,11 @@ public:
         (void)fl;
 
         // ---- field authoring on the Edit toolbar (own group only) ----
-        ActionList* eb = w.toolbar(Mode::Edit);
-        eb->addSeparator();
-        QAction* toggle = cmd("author.toggle", tr("Create or edit &fields"), "form-input", ks(Qt::Key_F), tr("Create or edit form fields (Fill form to go back)"), [](FillController* c) {}, true);
+        QAction* toggle = cmd("author.toggle", tr("Create or edit &fields"), "form-input", ks(Qt::Key_F), tr("Create or edit form fields: add, detect and edit them from the panel on the right (Fill form to go back)"), [](FillController* c) {}, true);
         QObject::disconnect(toggle, &QAction::triggered, nullptr, nullptr);
         QObject::connect(toggle, &QAction::toggled, &w, [ctl, &w](bool on) {
             auto* c = ctl(); if (!c) return;
-            if (on) { w.setMode(Mode::Edit); c->useTool(c->author); c->form->setAuthoring(true); c->form->refreshNow(); c->page->showInspector("fill-props"); c->author->refreshPanel(); }
+            if (on) { w.setMode(Mode::FillSign); c->useTool(c->author); c->form->setAuthoring(true); c->form->refreshNow(); c->page->showInspector("fill-props"); c->author->refreshPanel(); }
             else { c->stopTools(); c->form->setAuthoring(false); c->author->clearProposals(); c->page->hideInspector(); }
             if (QAction* a = w.action("author.toggle")) a->setText(on ? QObject::tr("Fill form") : QObject::tr("Create or edit &fields"));
         });
@@ -147,14 +145,12 @@ public:
             if (!toggle->isChecked()) toggle->setChecked(true);
             c->author->detect();
         });
-        eb->addAction(toggle);
-        ActionList* m = eb->addMenu(QObject::tr("Add field"), "plus");
-        m->addAction(sel);
-        m->addSeparator();
-        for (auto* a : toolActs) m->addAction(a);
-        eb->addAction(det);
-        QAction* del = cmd("author.delete", tr("Delete field"), "trash-2", QKeySequence(), tr("Delete the selected field (Delete)"), [](FillController* c) { c->author->deleteSelected(); });
-        eb->addAction(del);
+        // The field list, "Add field" types and Detect live in the right panel (FillFieldsPanel); the toolbar only has the switch.
+        toggle->setIconText(QObject::tr("Fields"));
+        toggle->setProperty("labelPriority", 6);
+        tb->addAction(toggle);
+        (void)det; (void)toolActs;
+        cmd("author.delete", tr("Delete field"), "trash-2", QKeySequence(), tr("Delete the selected field (Delete)"), [](FillController* c) { c->author->deleteSelected(); });
 
         w.addHomeTile("fill-sign", QObject::tr("Fill && sign"), "signature", [&w] {
             if (auto* a = w.action("file.open")) a->trigger();

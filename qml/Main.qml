@@ -38,14 +38,7 @@ ApplicationWindow {
             onMenuRequested: (anchor) => appMenu.popupAt(anchor)
             onPaletteRequested: palette.open()
         }
-        ModeBar { Layout.fillWidth: true; visible: shell.currentIndex > 0 }
-        ActionBar {
-            id: toolbar
-            Layout.fillWidth: true
-            visible: shell.currentIndex > 0 && model !== null && model.count > 0
-            model: shell.toolbarFor(shell.mode)
-            objectName: "toolbar"
-        }
+        TopBar { id: toolbar; objectName: "topbar"; Layout.fillWidth: true; visible: shell.currentIndex > 0 }
         Item {
             Layout.fillWidth: true; Layout.fillHeight: true
             HomeView { anchors.fill: parent; visible: shell.currentIndex === 0 }
