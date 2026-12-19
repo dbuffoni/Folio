@@ -6,6 +6,7 @@
 #include "features/app_prefs.h"
 #include <QCoreApplication>
 #include <QFileDialog>
+#include <QRegularExpression>
 #include <QFileInfo>
 #include <QQmlContext>
 #include <QQuickWindow>
@@ -362,7 +363,12 @@ QString MainWindow::openFileName(const QString& title, const QString& filter, co
 }
 QString MainWindow::saveFileName(const QString& title, const QString& suggested, const QString& filter) {
     if (g_fileHook) { auto l = g_fileHook("save", title, suggested); return l.value(0); }
-    return QFileDialog::getSaveFileName(nullptr, title, suggested, filter);
+    QString f = QFileDialog::getSaveFileName(nullptr, title, suggested, filter);
+    // a name typed without an extension gets the one of the first file type in the filter ("PDF documents (*.pdf)" -> .pdf)
+    static const QRegularExpression ext(QStringLiteral("\\*\\.([A-Za-z0-9]+)"));
+    const auto m = ext.match(filter);
+    if (!f.isEmpty() && m.hasMatch() && QFileInfo(f).suffix().isEmpty()) f += "." + m.captured(1);
+    return f;
 }
 QString MainWindow::directoryName(const QString& title, const QString& dir) {
     if (g_fileHook) { auto l = g_fileHook("dir", title, dir); return l.value(0); }

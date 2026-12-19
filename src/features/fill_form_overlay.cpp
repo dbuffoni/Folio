@@ -132,7 +132,9 @@ void FormOverlay::refreshNow() {
 void FormOverlay::updateBanner() {
     m_xfa = m_page->doc()->info().hasXfa;
     const bool mode = m_page->mode() == Mode::View || m_page->mode() == Mode::FillSign;
-    m_bannerShown = mode && !m_authoring && !m_bannerDismissed && (m_xfa || !m_all.isEmpty());
+    int fillable = 0;                         // a signature box alone is not a form worth announcing
+    for (const auto& f : m_all) if (f.fillable()) ++fillable;
+    m_bannerShown = mode && !m_authoring && !m_bannerDismissed && (m_xfa || fillable > 0);
     m_bannerText = m_xfa ? tr("This dynamic XFA form can't be edited.") : tr("This form has %n field(s).", "", fill::fieldCount(m_all));
     emit bannerChanged();
 }

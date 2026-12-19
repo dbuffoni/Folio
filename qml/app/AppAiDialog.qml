@@ -63,7 +63,7 @@ FDialog {
         Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.danger; font.pixelSize: Theme.fontSmall
         text: qsTr("A server that is not on this computer must use https.")
     }
-    FCheckBox { id: image; objectName: "ai-image"; text: qsTr("Send the page image for scans and flat forms (needs a model that reads images)"); checked: root.includeImage }
+    FCheckBox { id: image; Layout.fillWidth: true; objectName: "ai-image"; text: qsTr("Send the page image for scans and flat forms (needs a model that reads images)"); checked: root.includeImage }
     RowLayout {
         Layout.fillWidth: true; spacing: Theme.s3
         FButton { objectName: "ai-test"; text: qsTr("Test connection"); outlined: true; enabled: !root.c.testing; onClicked: root.c.test(url.text, modelField.text, key.text) }

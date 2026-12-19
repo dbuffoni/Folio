@@ -83,6 +83,7 @@ bool CertController::importCert() {
         sign::CertStore s(db());
         const QString id = s.import(data, pw, {}, &err, &persisted);
         if (!id.isEmpty()) {
+            s.setLastUsed(id);                              // the sign dialog then preselects the certificate just added
             if (!persisted) m_w->toast(QObject::tr("No system keyring found: the certificate stays in memory until Folio closes."));
             else m_w->toast(QObject::tr("Certificate added."));
             emit changed();

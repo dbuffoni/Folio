@@ -5,7 +5,8 @@ CheckBox {
     id: root
     spacing: 8
     padding: 0
-    implicitHeight: 28
+    implicitHeight: Math.max(28, contentItem.implicitHeight)
+    implicitWidth: 120
     font.pixelSize: Theme.fontSize
     indicator: Rectangle {
         x: 0; y: (root.height - height) / 2
@@ -18,6 +19,6 @@ CheckBox {
     contentItem: Text {
         leftPadding: 26
         text: root.text; font: root.font; color: root.enabled ? Theme.text : Theme.textDisabled
-        verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
+        verticalAlignment: Text.AlignVCenter; wrapMode: Text.Wrap       // long labels wrap instead of widening the dialog
     }
 }

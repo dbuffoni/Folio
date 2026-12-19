@@ -23,8 +23,16 @@ Popup {
     Overlay.modal: Rectangle { color: Theme.scrim }
     onClosed: if (!done) { done = true; var rej = buttons.filter(function (b) { return b.role === "reject" }); shell.finishDialog(dialogId, false, ({ button: rej.length ? rej[rej.length - 1].id : 0 })) }
     background: Rectangle { radius: Theme.radius + 4; color: Theme.surface; border.width: 1; border.color: Theme.border }
+    // Enter presses the default button (or the only one)
+    function defaultButton() {
+        for (var i = 0; i < buttons.length; ++i) if (buttons[i].default === true) return buttons[i]
+        return buttons.length === 1 ? buttons[0] : null
+    }
     contentItem: ColumnLayout {
         spacing: 0
+        focus: true
+        Keys.onReturnPressed: { var b = root.defaultButton(); if (b) root.choose(b) }
+        Keys.onEnterPressed: { var b = root.defaultButton(); if (b) root.choose(b) }
         RowLayout {
             Layout.fillWidth: true; Layout.margins: Theme.s5; spacing: Theme.s4
             Rectangle {
