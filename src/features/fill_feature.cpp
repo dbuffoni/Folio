@@ -92,9 +92,12 @@ public:
 
         tb->addAction(hi); tb->addAction(prev); tb->addAction(next);
         tb->addSeparator();
-        tb->addAction(ctext); tb->addAction(ccheck); tb->addAction(ccross); tb->addAction(areas);
-        tb->addSeparator();
-        installSignActions(w);
+        ActionList* signMenu = tb->addMenu(QObject::tr("Sign"), "signature");
+        ActionList* dateMenu = tb->addMenu(QObject::tr("Date"), "calendar-days");
+        ActionList* addMenu = tb->addMenu(QObject::tr("Add"), "plus");
+        for (QAction* a : {ctext, ccheck, ccross, areas}) addMenu->addAction(a);
+        addMenu->addSeparator();
+        installSignActions(w, signMenu, dateMenu, addMenu);
         tb->addSeparator();
         installProfileActions(w);
         tb->addSeparator();
@@ -102,8 +105,7 @@ public:
         for (QAction* a : {clear, reset, flat, imp, exp}) formMenu->addAction(a);
         // secondary buttons lose their label first when the window is narrow (the tooltip still names them)
         for (QAction* a : {hi, prev, next}) a->setProperty("iconOnly", true);
-        for (QAction* a : {ccheck, ccross, areas, w.action("sign.initials"), w.action("sign.date"), w.action("profile.edit")}) if (a) a->setProperty("labelPriority", 2);
-        // the fields list is also useful while filling
+                // the fields list is also useful while filling
         QAction* fl = cmd("fill.fieldslist", tr("Form fields &list"), "list", ks(Qt::Key_I), tr("Show the list of form fields"), [](FillController* c) {
             c->page->activeInspector() == "fill-props" ? c->page->hideInspector() : c->page->showInspector("fill-props");
         });
