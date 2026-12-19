@@ -4,6 +4,7 @@
 #include "ui/qmlregister.h"
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QDirIterator>
 #include <QtTest>
 #include <functional>
 using namespace folio;
@@ -152,6 +153,23 @@ private slots:
         }
         qInstallMessageHandler(g_prevHandler);
         QVERIFY2(g_qmlWarnings.isEmpty(), qPrintable(g_qmlWarnings.join("\n")));
+    }
+    // Layout rule (Daniele, 2026-12-19): groups of labelled buttons are laid out in rows/grids of fixed shape, never in a Flow,
+    // because a Flow wraps them at arbitrary points ("Delete" alone on a second line). Swatches, tags and tiles may still wrap.
+    void buttonGroupsDoNotWrap() {
+        QStringList bad;
+        QDirIterator it(":/qt/qml/Folio/Ui", {"*.qml"}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString path = it.next();
+            QFile f(path); QVERIFY(f.open(QIODevice::ReadOnly));
+            const QStringList lines = QString::fromUtf8(f.readAll()).split('\n');
+            for (int i = 0; i < lines.size(); ++i) {
+                if (!lines[i].trimmed().startsWith("Flow {")) continue;
+                for (int j = i + 1; j < qMin(i + 10, lines.size()); ++j)
+                    if (lines[j].contains("FButton {") && lines[j].contains("text: qsTr(") && !lines[j].contains("showText: false")) { bad << path + ":" + QString::number(i + 1); break; }
+            }
+        }
+        QVERIFY2(bad.isEmpty(), qPrintable("Flow with labelled buttons (use RowLayout/GridLayout): " + bad.join(", ")));
     }
     void opensAndRenders() {
         MainWindow w; w.show();

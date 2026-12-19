@@ -94,6 +94,27 @@ private slots:
         store.remove(id);
         secrets::setMemoryOnly(false);
     }
+    // Profiles editor: buttons must not wrap, nothing overflows (Daniele's report, 2026-12-19)
+    void profilesDialog() {
+        using namespace fillsign;
+        secrets::setMemoryOnly(true);
+        for (auto& pr : profiles().profiles()) profiles().remove(pr.id);
+        profiles().create("Daniele", {});
+        invalidateProfile();
+        MainWindow w; w.show();
+        const QSize sizes[] = {{800, 600}, {1024, 700}, {1360, 860}};
+        for (bool dark : {false, true}) {
+            ThemeState::instance().setDark(dark);
+            for (const QSize& s : sizes) {
+                w.resize(s.width(), s.height()); QTest::qWait(300);
+                shootDialog(w, QString("profiles-%1x%2-%3").arg(s.width()).arg(s.height()).arg(dark ? "dark" : "light"), [&] { w.action("profile.edit")->trigger(); });
+            }
+        }
+        ThemeState::instance().setDark(false);
+        for (auto& pr : profiles().profiles()) profiles().remove(pr.id);
+        invalidateProfile();
+        secrets::setMemoryOnly(false);
+    }
     void smartFillScreens() {
         using namespace fillsign;
         secrets::setMemoryOnly(true);

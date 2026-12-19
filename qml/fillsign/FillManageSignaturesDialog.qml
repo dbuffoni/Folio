@@ -38,13 +38,20 @@ FDialog {
         }
         FEmpty { anchors.centerIn: parent; width: parent.width - 32; visible: list.count === 0; icon: "signature"; text: qsTr("No saved signatures yet."); hint: qsTr("Add one to place it with a single click.") }
     }
-    Flow {
-        Layout.fillWidth: true
-        spacing: Theme.s2
-        FButton { objectName: "sig-add"; text: qsTr("Add signature\u2026"); iconName: "plus"; outlined: true; onClicked: root.controller.add("signature") }
-        FButton { objectName: "sig-add-initials"; text: qsTr("Add initials\u2026"); iconName: "plus"; outlined: true; onClicked: root.controller.add("initials") }
-        FButton { objectName: "sig-rename"; text: qsTr("Rename\u2026"); iconName: "pencil"; outlined: true; enabled: list.currentIndex >= 0; onClicked: root.controller.rename(list.currentIndex) }
-        FButton { objectName: "sig-make-default"; text: qsTr("Make default"); iconName: "check"; outlined: true; enabled: list.currentIndex >= 0; onClicked: root.controller.makeDefault(list.currentIndex) }
-        FButton { objectName: "sig-delete"; text: qsTr("Delete"); iconName: "trash-2"; danger: true; outlined: true; enabled: list.currentIndex >= 0; onClicked: root.controller.remove(list.currentIndex) }
+    ColumnLayout {
+        Layout.fillWidth: true; spacing: Theme.s2
+        RowLayout {
+            Layout.fillWidth: true; spacing: Theme.s2
+            FButton { objectName: "sig-add"; text: qsTr("Add signature\u2026"); iconName: "plus"; outlined: true; onClicked: root.controller.add("signature") }
+            FButton { objectName: "sig-add-initials"; text: qsTr("Add initials\u2026"); iconName: "plus"; outlined: true; onClicked: root.controller.add("initials") }
+            Item { Layout.fillWidth: true }
+        }
+        RowLayout {
+            Layout.fillWidth: true; spacing: Theme.s2
+            FButton { objectName: "sig-rename"; text: qsTr("Rename\u2026"); iconName: "pencil"; outlined: true; enabled: list.currentIndex >= 0; onClicked: root.controller.rename(list.currentIndex) }
+            FButton { objectName: "sig-make-default"; text: qsTr("Make default"); iconName: "check"; outlined: true; enabled: list.currentIndex >= 0; onClicked: root.controller.makeDefault(list.currentIndex) }
+            Item { Layout.fillWidth: true }
+            FButton { objectName: "sig-delete"; text: qsTr("Delete"); iconName: "trash-2"; danger: true; outlined: true; enabled: list.currentIndex >= 0; onClicked: root.controller.remove(list.currentIndex) }
+        }
     }
 }

@@ -80,20 +80,20 @@ Item {
                 hint: qsTr("Auto-fill matches your profile to the fields of this document.")
             }
         }
-        Flow {
-            Layout.fillWidth: true
-            Layout.preferredWidth: 0
-            spacing: Theme.s2
-            FButton { objectName: "autofill-scan"; text: qsTr("Scan"); iconName: "scan-search"; outlined: true; enabled: !root.controller.busy; onClicked: root.controller.scan() }
+        // fixed rows of equal-width buttons: the main action on top, then the two ways to look for matches, then settings
+        FButton { objectName: "autofill-apply"; Layout.fillWidth: true; text: qsTr("Apply selected"); primary: true; enabled: root.controller && root.controller.canApply; onClicked: root.controller.apply() }
+        GridLayout {
+            Layout.fillWidth: true; Layout.preferredWidth: 0
+            columns: 2; columnSpacing: Theme.s2; rowSpacing: Theme.s2
+            FButton { objectName: "autofill-scan"; Layout.fillWidth: true; text: qsTr("Scan"); iconName: "scan-search"; outlined: true; enabled: !root.controller.busy; onClicked: root.controller.scan() }
             FButton {
-                objectName: "autofill-smart"; text: qsTr("Smart Fill (AI)"); iconName: "sparkles"; outlined: true; enabled: !root.controller.busy
+                objectName: "autofill-smart"; Layout.fillWidth: true; text: qsTr("Smart Fill (AI)"); iconName: "sparkles"; outlined: true; enabled: !root.controller.busy
                 ToolTip.visible: hovered; ToolTip.text: root.controller.aiReady ? qsTr("Ask the AI model to match the fields to your profile") : qsTr("Set up an AI service first")
                 onClicked: root.controller.smartScan()
             }
-            FButton { objectName: "autofill-reanalyse"; visible: root.controller.source === "remembered"; text: qsTr("Re-analyse"); iconName: "refresh-cw"; outlined: true; onClicked: root.controller.reanalyse() }
-            FButton { objectName: "autofill-apply"; text: qsTr("Apply selected"); primary: true; enabled: root.controller && root.controller.canApply; onClicked: root.controller.apply() }
-            FButton { objectName: "autofill-profile"; text: qsTr("Profile\u2026"); iconName: "id-card"; outlined: true; onClicked: root.controller.editProfile() }
-            FButton { objectName: "autofill-ai"; text: qsTr("AI settings\u2026"); iconName: "settings"; outlined: true; onClicked: root.controller.aiSettings() }
+            FButton { objectName: "autofill-reanalyse"; Layout.fillWidth: true; Layout.columnSpan: 2; visible: root.controller.source === "remembered"; text: qsTr("Re-analyse"); iconName: "refresh-cw"; outlined: true; onClicked: root.controller.reanalyse() }
+            FButton { objectName: "autofill-profile"; Layout.fillWidth: true; text: qsTr("Profile\u2026"); iconName: "id-card"; outlined: true; onClicked: root.controller.editProfile() }
+            FButton { objectName: "autofill-ai"; Layout.fillWidth: true; text: qsTr("AI settings\u2026"); iconName: "settings"; outlined: true; onClicked: root.controller.aiSettings() }
         }
     }
 }

@@ -6,7 +6,7 @@ CheckBox {
     spacing: 8
     padding: 0
     implicitHeight: Math.max(28, contentItem.implicitHeight)
-    implicitWidth: 120
+    implicitWidth: text === "" ? 18 : Math.min(360, contentItem.implicitWidth + 4)    // capped: a long label wraps instead of widening its dialog
     font.pixelSize: Theme.fontSize
     indicator: Rectangle {
         x: 0; y: (root.height - height) / 2

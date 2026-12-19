@@ -381,6 +381,7 @@ private slots:
         x.w->action("profile.autofill")->trigger();
         QTRY_VERIFY(fstest::vis(*x.w, "autofill-status"));
         QVERIFY(fstest::vis(*x.w, "autofill-status")->property("text").toString().contains("profile", Qt::CaseInsensitive));
+        QTRY_VERIFY(fstest::vis(*x.w, "autofill-apply"));
         QVERIFY(!fstest::vis(*x.w, "autofill-apply")->property("enabled").toBool());
     }
 };

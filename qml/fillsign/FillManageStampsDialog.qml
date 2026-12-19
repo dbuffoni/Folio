@@ -38,12 +38,12 @@ FDialog {
         }
         FEmpty { anchors.centerIn: parent; width: parent.width - 32; visible: list.count === 0; icon: "stamp"; text: qsTr("No custom stamps yet."); hint: qsTr("Create one from the Stamps menu.") }
     }
-    Flow {
-        Layout.fillWidth: true
-        spacing: Theme.s2
+    RowLayout {
+        Layout.fillWidth: true; spacing: Theme.s2
         FButton { objectName: "stamp-rename"; text: qsTr("Rename\u2026"); iconName: "pencil"; outlined: true; enabled: list.currentIndex >= 0; onClicked: root.controller.rename(list.currentIndex) }
-        FButton { objectName: "stamp-up"; text: qsTr("Move up"); iconName: "arrow-up"; outlined: true; enabled: list.currentIndex > 0; onClicked: list.currentIndex = root.controller.move(list.currentIndex, -1) }
-        FButton { objectName: "stamp-down"; text: qsTr("Move down"); iconName: "arrow-down"; outlined: true; enabled: list.currentIndex >= 0 && list.currentIndex < list.count - 1; onClicked: list.currentIndex = root.controller.move(list.currentIndex, 1) }
+        Item { Layout.fillWidth: true }
+        FButton { objectName: "stamp-up"; tip: qsTr("Move up"); iconName: "arrow-up"; outlined: true; enabled: list.currentIndex > 0; onClicked: list.currentIndex = root.controller.move(list.currentIndex, -1) }
+        FButton { objectName: "stamp-down"; tip: qsTr("Move down"); iconName: "arrow-down"; outlined: true; enabled: list.currentIndex >= 0 && list.currentIndex < list.count - 1; onClicked: list.currentIndex = root.controller.move(list.currentIndex, 1) }
         FButton { objectName: "stamp-delete"; text: qsTr("Delete"); iconName: "trash-2"; danger: true; outlined: true; enabled: list.currentIndex >= 0; onClicked: root.controller.remove(list.currentIndex) }
     }
 }
