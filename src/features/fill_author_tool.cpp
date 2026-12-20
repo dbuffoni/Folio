@@ -1,7 +1,15 @@
 // Field authoring (FR-FRM-08/11/15/16/17/20): draw, select, move, resize, delete, properties for the inspector, detected proposals.
 #include "features/fill_ctl.h"
+#include "core/smartfill.h"
+#include "features/sign_cert.h"
+#include "ui/settings.h"
 #include "ui/perf.h"
+#include <QBuffer>
+#include <QEventLoop>
 #include <QKeyEvent>
+#include <QThread>
+#include <atomic>
+#include <memory>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QTimer>
@@ -137,6 +145,79 @@ void AuthorTool::detect() {
     m_propChecked.clear();
     for (const auto& a : m_props) m_propChecked << !a.label.isEmpty();     // unlabeled proposals are less certain
     m_detected = true;
+    // little found, or only short pieces (a crooked or uneven picture): the AI is worth offering
+    QList<double> widths; for (const auto& a : m_props) widths << a.rect.width();
+    std::sort(widths.begin(), widths.end());
+    m_suggestAi = m_props.size() < 3 || (m_props.size() >= 6 && widths[widths.size() / 2] < 45);
+    emit proposalsChanged();
+    m_view->update();
+}
+bool AuthorTool::aiReady() const { return smartfill::loadConfig().configured(); }
+
+void AuthorTool::findWithAi() {
+    if (m_busy) return;
+    MainWindow& w = *m_page->window();
+    smartfill::AiConfig cfg = smartfill::loadConfig();
+    if (!cfg.configured()) { showAiSettings(w); cfg = smartfill::loadConfig(); if (!cfg.configured()) return; }
+    PdfDoc* d = m_page->doc();
+    const int page = m_view->currentPage();
+    const QSizeF ps = d->pageSize(page);
+    RenderOptions ro; ro.scale = std::min(150.0 / 72.0, 1700.0 / std::max(ps.width(), ps.height())); ro.annotations = false;
+    const QImage im = d->render(page, ro);
+    QByteArray png; { QBuffer b(&png); b.open(QIODevice::WriteOnly); im.save(&b, "PNG"); }
+    // what leaves the computer is shown first, and the server is approved once
+    const QString mode = cfg.baseUrl + "|" + cfg.model + "|locate";
+    auto& st = settings::store();
+    if (st.value("ai/preflightOk").toString() != mode) {
+        const QVariantMap res = w.execDialog("fillsign/FillSmartPreflight",
+            {{"host", QUrl(cfg.baseUrl).host()}, {"model", cfg.model}, {"local", cfg.local()}, {"labels", QStringList{}}, {"keys", QStringList{}}, {"image", true}, {"count", 0}, {"locate", true}});
+        if (!res.value("accepted").toBool()) return;
+        if (res.value("remember").toBool()) { st.setValue("ai/preflightOk", mode); st.sync(); }
+    }
+    if (!ensureHostsApproved(w, {cfg.endpoint()}, tr("ask your AI service to find the fields on this page"))) return;
+
+    auto out = std::make_shared<smartfill::Located>();
+    ProgressTask* task = w.beginProgress(tr("Find fields with AI"), tr("Asking %1…").arg(QUrl(cfg.baseUrl).host()), true);
+    task->setObjectName("smartfill-progress");
+    auto cancelled = std::make_shared<std::atomic<bool>>(false);
+    QObject::connect(task, &ProgressTask::cancelRequested, task, [cancelled] { cancelled->store(true); });
+    m_busy = true; emit busyChanged();
+    const QSize px = im.size();
+    QThread* th = QThread::create([=] { *out = smartfill::locateFields(cfg, png, px, ps); });
+    QEventLoop loop;
+    QObject::connect(th, &QThread::finished, &loop, &QEventLoop::quit);
+    QObject::connect(task, &ProgressTask::cancelRequested, &loop, &QEventLoop::quit);
+    th->start();
+    loop.exec();
+    const bool wasCancelled = cancelled->load();
+    if (wasCancelled) QObject::connect(th, &QThread::finished, th, &QObject::deleteLater);   // the request ends on its own; its answer is dropped
+    else { th->wait(); delete th; }
+    m_busy = false; emit busyChanged();
+    w.endProgress(task);
+    if (wasCancelled) return;
+    if (!out->error.isEmpty()) { setError(out->error); w.error(tr("The AI could not find the fields."), out->error); return; }
+    setError({});
+    const QVector<TextLine> lines = d->textLines(page);
+    auto* c = controller(m_page);
+    m_props.clear();
+    int n = 0;
+    for (const auto& f : out->fields) {
+        fill::Area a;
+        if (f.kind == "line" || f.kind == "dots") {
+            a = fill::areaFromLine(page, QRectF(f.box.left(), f.box.center().y(), f.box.width(), 0), f.kind == "dots", lines);
+        } else {
+            a.page = page; a.rect = f.box; a.kind = f.kind == "checkbox" ? fill::AreaKind::Checkbox : fill::AreaKind::Text; a.lineY = f.box.bottom();
+        }
+        if (!f.label.isEmpty()) a.label = f.label;                      // the model read the whole label; the OCR may not have
+        a.confidence = 0.65;
+        a.id = QStringLiteral("p%1-ai%2").arg(page + 1).arg(++n);
+        bool covered = false;
+        if (c) for (const auto& ef : c->form->pageFields(page)) if (ef.rect.intersects(a.rect)) { covered = true; break; }
+        if (!covered) m_props << a;
+    }
+    m_propChecked.clear();
+    for (const auto& a : m_props) m_propChecked << true;
+    m_detected = true; m_suggestAi = false;
     emit proposalsChanged();
     m_view->update();
 }

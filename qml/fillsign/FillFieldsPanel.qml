@@ -214,6 +214,20 @@ FPanel {
             text: qsTr("Detect fields"); iconName: "wand-sparkles"; outlined: true
             onClicked: root.author.detect()
         }
+        Text {
+            objectName: "fill-ai-hint"
+            visible: root.author && root.author.detected && root.author.suggestAi
+            Layout.fillWidth: true
+            text: qsTr("Few or uncertain fields found. An AI model can look at the page picture and find them.")
+            color: Theme.warning; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
+        }
+        FButton {
+            objectName: "fill-find-ai"
+            visible: root.author && root.author.detected
+            enabled: root.author && !root.author.busy
+            text: qsTr("Find with AI"); iconName: "sparkles"; outlined: true
+            onClicked: root.author.findWithAi()
+        }
         ListView {
             id: props
             objectName: "fill-proposals"

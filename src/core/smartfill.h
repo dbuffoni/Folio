@@ -6,6 +6,9 @@
 #include "core/profile_data.h"
 #include "core/sign_db.h"
 #include <QJsonObject>
+#include <QRectF>
+#include <QSize>
+#include <QSizeF>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -41,6 +44,16 @@ QStringList preflightLabels(const QList<FieldInfo>& fields);
 
 /// One blocking request to the model (worker thread). Returns the parsed mappings or an error text.
 Parsed callModel(const AiConfig& c, const QList<FieldInfo>& fields, const profile::Profile& p, const QByteArray& pagePng = {});
+// ---- locating the fields on a page picture (scans and photos: the local line detector is the first choice) ----
+struct LocatedField { QString label, kind; QRectF box; };           // kind: "line", "dots", "box" or "checkbox"; box in page space (pt, y down)
+struct Located { QList<LocatedField> fields; QString error; };
+/// Request: the page picture (`px` is its size in pixels), asking for every blank with its label and a box in pixels. Nothing from the profile.
+QByteArray buildLocateRequest(const AiConfig& c, const QByteArray& pagePng, const QSize& px);
+/// Validates the answer: boxes are clamped to the picture, tiny or invalid ones dropped, pixels converted to page space.
+Located parseLocate(const QByteArray& body, const QSize& px, const QSizeF& pageSize);
+/// One blocking request (worker thread).
+Located locateFields(const AiConfig& c, const QByteArray& pagePng, const QSize& px, const QSizeF& pageSize);
+
 /// Settings → AI → Test connection: a tiny request that must come back as JSON. Empty string = works.
 QString testConnection(const AiConfig& c);
 

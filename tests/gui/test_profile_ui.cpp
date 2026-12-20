@@ -387,6 +387,40 @@ private slots:
         QVERIFY(x.c->form->allFields().size() >= 2);
         resetProfiles();
     }
+    void findFieldsWithAi_FR_AIF_14() {
+        resetProfiles(); makeProfile();
+        configureAi();
+        QImage im(1275, 825, QImage::Format_RGB32); im.fill(Qt::white);
+        QByteArray png; { QBuffer b(&png); b.open(QIODevice::WriteOnly); im.save(&b, "PNG"); }
+        std::unique_ptr<PdfDoc> d0(testpdf::open(testpdf::build({testpdf::PageSpec{}})));
+        d0->edit("scan", [&] { edit::placeImage(*d0, 0, png, QRectF(0, 0, 595, 385)); });
+        auto x = open(d0->toBytes(), "locate.pdf");
+        QByteArray lastBody; int calls = 0;
+        net::setOverride([&](const net::Request& r) {
+            ++calls; lastBody = r.body;
+            QJsonArray fields{QJsonObject{{"label", "Surname"}, {"kind", "line"}, {"box", QJsonArray{300, 200, 900, 208}}},
+                              QJsonObject{{"label", "City"}, {"kind", "line"}, {"box", QJsonArray{300, 400, 900, 408}}}};
+            net::Response a; a.status = 200; a.body = envelope(QJsonObject{{"fields", fields}});
+            return a;
+        });
+        bool locate = false;
+        MainWindow::setDialogHook([&](const QString& n, const QVariantMap& props, QVariantMap& res) {
+            if (n == "fillsign/FillSmartPreflight") { locate = props.value("locate").toBool(); res["accepted"] = true; res["remember"] = false; return true; }
+            return false;
+        });
+        x.c->author->detect();
+        QVERIFY(x.c->author->suggestAi());                             // nothing found locally on a blank picture
+        x.c->author->findWithAi();
+        QVERIFY(locate);
+        QCOMPARE(calls, 1);
+        QVERIFY2(!QString::fromUtf8(lastBody).contains("Ada"), "no profile value is sent");
+        QStringList labels;
+        for (const auto& v : x.c->author->proposalList()) labels << v.toMap().value("label").toString();
+        QVERIFY2(labels.contains("Surname") && labels.contains("City"), qPrintable(labels.join(",")));
+        net::setOverride({});
+        MainWindow::setDialogHook(nullptr);
+        resetProfiles();
+    }
     void scanCanSkipReading_FR_FRM_15() {
         resetProfiles(); makeProfile();
         QImage im(1650, 700, QImage::Format_RGB32); im.fill(Qt::white);

@@ -264,6 +264,40 @@ static double estimateSkew(const QImage& g, int thr) {
     return best;
 }
 
+Area areaFromLine(int page, const QRectF& line, bool dotted, const QVector<TextLine>& lines) {
+    Area a; a.page = page; a.kind = AreaKind::Text; a.leader = dotted; a.confidence = 0.7; a.lineY = line.y();
+    const double h = 16;
+    a.rect = QRectF(line.left(), line.y() - h, line.width(), h + 1);
+    // label: text on the same row to the left (nearest), else the text line right above
+    double best = 1e9; QString bt;
+    for (const TextLine& tl : lines) {
+        const double mid = tl.box.center().y();
+        double score = 1e9; QString t;
+        if (std::abs(mid - (line.y() - 5)) < 9) {
+            // the words of this row that end where the line starts (what the scan read over the dots is noise)
+            double right = -1;
+            for (const Tok& k : tokensOf(tl)) if (k.r <= line.left() + 8 && k.l < line.left() && hasAlnum(k.text)) { t += (t.isEmpty() ? "" : " ") + k.text; right = std::max(right, k.r); }
+            if (right >= 0) score = std::max(0.0, line.left() - right);
+        }
+        if (score >= 1e9) {
+            t = tl.text(); t.remove(QRegularExpression("[_.\\x{2026}\\x{B7}]{2,}"));
+            if (tl.box.bottom() <= line.y() && line.y() - tl.box.bottom() < 14 && tl.box.left() < a.rect.right() && tl.box.right() > a.rect.left()) score = 60 + line.y() - tl.box.bottom();
+        }
+        t.remove(QRegularExpression("[\\s:;,.\\-_\\x{2026}\\x{B7}]+$")); t = t.trimmed();
+        if (t.isEmpty()) continue;
+        if (score < 200 && score < best) { best = score; bt = t; }
+    }
+    a.label = bt;
+    // start after the printed words of the label on this row, and do not climb into the text line above
+    for (const TextLine& tl : lines) if (std::abs(tl.box.center().y() - (line.y() - 5)) < 9)
+        for (const Tok& k : tokensOf(tl)) if (hasAlnum(k.text) && k.l < a.rect.left() - 0.5 && k.r > a.rect.left() && k.r < a.rect.left() + 12) a.rect.setLeft(k.r + 4);
+    double top = line.y() - 16;
+    for (const TextLine& tl : lines)
+        if (tl.box.bottom() < line.y() - 4 && tl.box.bottom() > top - 1 && tl.box.right() > a.rect.left() && tl.box.left() < a.rect.right()) top = std::max(top, tl.box.bottom() + 1);
+    a.rect.setTop(std::min(top, line.y() - 10));
+    return a;
+}
+
 QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const QVector<TextLine>& lines) {
     QVector<Area> out;
     if (img.isNull() || scale <= 0) return out;
@@ -404,36 +438,7 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
             } else ++j;
         }
     for (const Cand& c : cands) {
-        Area a; a.page = page; a.kind = AreaKind::Text; a.leader = c.dotted; a.confidence = 0.7; a.lineY = c.line.y();
-        const double h = 16;
-        a.rect = QRectF(c.line.left(), c.line.y() - h, c.line.width(), h + 1);
-        // label: text on the same row to the left (nearest), else the text line right above
-        double best = 1e9; QString bt;
-        for (const TextLine& tl : lines) {
-            const double mid = tl.box.center().y();
-            double score = 1e9; QString t;
-            if (std::abs(mid - (c.line.y() - 5)) < 9) {
-                // the words of this row that end where the line starts (what the scan read over the dots is noise)
-                double right = -1;
-                for (const Tok& k : tokensOf(tl)) if (k.r <= c.line.left() + 8 && k.l < c.line.left() && hasAlnum(k.text)) { t += (t.isEmpty() ? "" : " ") + k.text; right = std::max(right, k.r); }
-                if (right >= 0) score = std::max(0.0, c.line.left() - right);
-            }
-            if (score >= 1e9) {
-                t = tl.text(); t.remove(QRegularExpression("[_.\\x{2026}\\x{B7}]{2,}"));
-                if (tl.box.bottom() <= c.line.y() && c.line.y() - tl.box.bottom() < 14 && tl.box.left() < a.rect.right() && tl.box.right() > a.rect.left()) score = 60 + c.line.y() - tl.box.bottom();
-            }
-            t.remove(QRegularExpression("[\\s:;,.\\-_\\x{2026}\\x{B7}]+$")); t = t.trimmed();
-            if (t.isEmpty()) continue;
-            if (score < 200 && score < best) { best = score; bt = t; }
-        }
-        a.label = bt;
-        // start after the printed words of the label on this row, and do not climb into the text line above
-        for (const TextLine& tl : lines) if (std::abs(tl.box.center().y() - (c.line.y() - 5)) < 9)
-            for (const Tok& k : tokensOf(tl)) if (hasAlnum(k.text) && k.l < a.rect.left() - 0.5 && k.r > a.rect.left() && k.r < a.rect.left() + 12) a.rect.setLeft(k.r + 4);
-        double top = c.line.y() - 16;
-        for (const TextLine& tl : lines)
-            if (tl.box.bottom() < c.line.y() - 4 && tl.box.bottom() > top - 1 && tl.box.right() > a.rect.left() && tl.box.left() < a.rect.right()) top = std::max(top, tl.box.bottom() + 1);
-        a.rect.setTop(std::min(top, c.line.y() - 10));
+        Area a = areaFromLine(page, c.line, c.dotted, lines);
         a.id = QStringLiteral("p%1-r%2").arg(page + 1).arg(out.size() + 1);
         out << a;
     }
