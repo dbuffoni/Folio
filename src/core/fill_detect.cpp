@@ -212,6 +212,124 @@ QVector<Area> detectFromLabels(int page, const QVector<TextLine>& lines, const Q
     return out;
 }
 
+QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const QVector<TextLine>& lines) {
+    QVector<Area> out;
+    if (img.isNull() || scale <= 0) return out;
+    const QImage g = img.format() == QImage::Format_Grayscale8 ? img : img.convertToFormat(QImage::Format_Grayscale8);
+    const int W = g.width(), H = g.height();
+    // paper level = a high percentile of the brightness; "ink" is clearly darker than that
+    int hist[256] = {};
+    for (int y = 0; y < H; y += 2) { const uchar* r = g.constScanLine(y); for (int x = 0; x < W; x += 2) ++hist[r[x]]; }
+    long total = 0; for (int v : hist) total += v;
+    long acc = 0; int paper = 255;
+    for (int v = 255; v >= 0; --v) { acc += hist[v]; if (acc > total * 0.35) { paper = v; break; } }   // the brightest third is paper
+    const int thr = std::max(60, int(paper * 0.62));
+    auto dark = [&](const uchar* row, int x) { return row[x] < thr; };
+    struct Seg { int x0, x1, y0, y1; bool dotted; };
+    QVector<Seg> segs;
+    const int minSolid = int(40 * scale), minDots = int(18 * scale), gapOk = std::max(1, int(1.2 * scale));
+    const int maxDotLen = std::max(2, int(3.2 * scale)), maxDotGap = int(7 * scale);
+    for (int y = 0; y < H; ++y) {
+        const uchar* row = g.constScanLine(y);
+        int x = 0;
+        while (x < W) {
+            while (x < W && !dark(row, x)) ++x;
+            if (x >= W) break;
+            // one chain: runs of ink separated by small gaps (solid, gap <= gapOk) or by regular dot gaps
+            int start = x, lastEnd = x, runs = 0, solid = 0, curSolid = 0, shortRuns = 0, cur = x;
+            while (cur < W) {
+                int rs = cur; while (cur < W && dark(row, cur)) ++cur;
+                const int len = cur - rs;
+                ++runs; if (len <= maxDotLen) ++shortRuns;
+                lastEnd = cur;
+                int ge = cur; while (ge < W && !dark(row, ge)) ++ge;
+                const int gap = ge - cur;
+                curSolid += len;
+                if (ge >= W || gap > maxDotGap) { solid = std::max(solid, curSolid); cur = ge; break; }
+                if (gap <= gapOk) curSolid += gap;
+                else { solid = std::max(solid, curSolid); curSolid = 0; if (len > maxDotLen * 2) { cur = ge; break; } }
+                cur = ge;
+            }
+            const int span = lastEnd - start;
+            const bool isSolid = solid >= minSolid * 0.9 && span >= minSolid && solid >= span * 0.85;
+            const bool isDots = !isSolid && span >= minDots && runs >= 6 && shortRuns >= runs * 0.8;
+            if (isSolid || isDots) segs.append({start, lastEnd, y, y, isDots});
+            x = std::max(cur, lastEnd + 1);
+        }
+    }
+    // merge rows of the same line (same x range within a few px, consecutive rows)
+    QVector<Seg> lineSegs;
+    std::sort(segs.begin(), segs.end(), [](const Seg& a, const Seg& b) { return a.y0 != b.y0 ? a.y0 < b.y0 : a.x0 < b.x0; });
+    QVector<bool> used(segs.size(), false);
+    const int tol = int(3 * scale);
+    for (int i = 0; i < segs.size(); ++i) {
+        if (used[i]) continue;
+        Seg s = segs[i]; used[i] = true;
+        bool grew = true;
+        while (grew) {
+            grew = false;
+            for (int j = i + 1; j < segs.size(); ++j) {
+                if (used[j]) continue;
+                const Seg& o = segs[j];
+                if (o.y0 > s.y1 + 1) break;
+                if (o.y0 >= s.y0 && std::abs(o.x0 - s.x0) <= tol * 4 && std::abs(o.x1 - s.x1) <= tol * 4 && o.dotted == s.dotted) {
+                    s.y1 = std::max(s.y1, o.y1); s.x0 = std::min(s.x0, o.x0); s.x1 = std::max(s.x1, o.x1); used[j] = true; grew = true;
+                }
+            }
+        }
+        // underlines are thin; a thick bar is a table edge, a frame or a heading rule
+        if (s.y1 - s.y0 + 1 <= std::max(4, int(2.5 * scale))) lineSegs << s;
+    }
+    // to page space; skip underlines of printed words (heading underline) and keep the rest
+    struct Cand { QRectF line; bool dotted; };
+    QVector<Cand> cands;
+    for (const Seg& s : lineSegs) {
+        const double x0 = s.x0 / scale, x1 = s.x1 / scale, y = (s.y0 + s.y1) / 2.0 / scale;
+        bool underlinesText = false;
+        for (const TextLine& tl : lines) {
+            if (tl.box.bottom() > y + 1.5 || tl.box.bottom() < y - 5) continue;
+            const double ov = std::min(x1, tl.box.right()) - std::max(x0, tl.box.left());
+            if (ov > 0 && ov >= 0.7 * (x1 - x0) && !tl.text().contains(QRegularExpression("[_.\\x{2026}\\x{B7}]{3,}")) && tl.box.width() >= 0.7 * (x1 - x0) && !s.dotted) { underlinesText = true; break; }
+        }
+        if (!underlinesText) cands << Cand{QRectF(x0, y, x1 - x0, 0), s.dotted};
+    }
+    std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.line.y() != b.line.y() ? a.line.y() < b.line.y() : a.line.x() < b.line.x(); });
+    for (const Cand& c : cands) {
+        Area a; a.page = page; a.kind = AreaKind::Text; a.leader = c.dotted; a.confidence = 0.7; a.lineY = c.line.y();
+        const double h = 16;
+        a.rect = QRectF(c.line.left(), c.line.y() - h, c.line.width(), h + 1);
+        // label: text on the same row to the left (nearest), else the text line right above
+        double best = 1e9; QString bt;
+        for (const TextLine& tl : lines) {
+            QString t = tl.text(); t.remove(QRegularExpression("[_.\\x{2026}\\x{B7}]{2,}")); t.remove(QRegularExpression("[:\\s]+$")); t = t.trimmed();
+            if (t.isEmpty()) continue;
+            const double mid = tl.box.center().y();
+            double score = 1e9;
+            if (std::abs(mid - (c.line.y() - 5)) < 9 && tl.box.right() <= c.line.left() + 8) score = c.line.left() - tl.box.right();
+            else if (tl.box.bottom() <= c.line.y() && c.line.y() - tl.box.bottom() < 14 && tl.box.left() < a.rect.right() && tl.box.right() > a.rect.left()) score = 60 + c.line.y() - tl.box.bottom();
+            if (score < 200 && score < best) { best = score; bt = t; }
+        }
+        a.label = bt;
+        a.id = QStringLiteral("p%1-r%2").arg(page + 1).arg(out.size() + 1);
+        out << a;
+    }
+    return out;
+}
+
+QVector<Area> detectScan(const PdfDoc& d, int page, const QVector<TextLine>& lines) {
+    RenderOptions ro; ro.scale = 3; ro.annotations = false;
+    const QImage im = const_cast<PdfDoc&>(d).render(page, ro);
+    QVector<Area> a = detectFromRaster(page, im, ro.scale, lines);
+    for (const Area& l : detectFromLabels(page, lines, d.pageSize(page))) {
+        bool covered = false;
+        for (const Area& r : a) if (r.rect.adjusted(-2, -6, 2, 6).intersects(l.rect)) { covered = true; break; }
+        if (!covered) a << l;
+    }
+    std::sort(a.begin(), a.end(), [](const Area& x, const Area& y) { return x.rect.top() != y.rect.top() ? x.rect.top() < y.rect.top() : x.rect.left() < y.rect.left(); });
+    for (int i = 0; i < a.size(); ++i) a[i].id = QStringLiteral("p%1-s%2").arg(page + 1).arg(i + 1);
+    return a;
+}
+
 bool isPictureOnly(const PdfDoc& d, int page) {
     if (!pagePaths(d, page).isEmpty() || !listPageFields(d, page).isEmpty()) return false;
     return !edit::pageImages(const_cast<PdfDoc&>(d), page).isEmpty();
@@ -220,7 +338,7 @@ bool isPictureOnly(const PdfDoc& d, int page) {
 QVector<Area> detectPage(const PdfDoc& d, int page) {
     const QVector<TextLine> lines = d.textLines(page);
     QVector<Area> a = detectAreas(page, pagePaths(d, page), lines);
-    if (a.isEmpty() && isPictureOnly(d, page)) a = detectFromLabels(page, lines, d.pageSize(page));   // scans: no ruled boxes, only the recognised labels
+    if (a.isEmpty() && isPictureOnly(d, page)) a = detectScan(d, page, lines);   // scans: lines and dotted leaders from the picture, plus the recognised labels
     return a;
 }
 

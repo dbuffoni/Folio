@@ -202,6 +202,27 @@ private slots:
         QVERIFY(areas[1].rect.right() < 250);                        // stops before the next word on the row
         QVERIFY(areas[0].confidence < 0.8);
     }
+    void rasterLinesOnScans_FR_FRM_15() {
+        // a synthetic scan at 3 px/pt: a long underline after "Name", a dotted leader after "Class", a heading with its own underline
+        const double sc = 3;
+        QImage im(int(595 * sc), int(842 * sc), QImage::Format_Grayscale8); im.fill(250);
+        {
+            QPainter p(&im); p.setPen(QPen(QColor(30, 30, 30), 2));
+            p.drawLine(QPointF(150 * sc, 150 * sc), QPointF(500 * sc, 150 * sc));                       // continuous line, 350 pt long
+            for (double x = 130; x < 180; x += 4) p.drawPoint(QPointF(x * sc, 200 * sc));               // dotted leader, 50 pt
+            p.drawLine(QPointF(100 * sc, 60 * sc), QPointF(300 * sc, 60 * sc));                          // underline of the heading below
+        }
+        auto line = [](const QString& t, QRectF box) { TextLine l; l.box = box; double x = box.left(); for (QChar c : t) { l.chars.push_back({c, QRectF(x, box.top(), box.width() / t.size(), box.height())}); x += box.width() / t.size(); } return l; };
+        QVector<TextLine> lines{line("Heading words", QRectF(100, 46, 200, 13)), line("Name", QRectF(100, 138, 36, 12)), line("Class", QRectF(100, 188, 28, 12))};
+        auto areas = fill::detectFromRaster(0, im, sc, lines);
+        QCOMPARE(areas.size(), 2);                                   // the heading underline is not a field
+        QCOMPARE(areas[0].label, QString("Name"));
+        QVERIFY(areas[0].rect.width() > 340 && areas[0].rect.left() < 152);   // the whole line, not just the dots
+        QVERIFY(!areas[0].leader);
+        QCOMPARE(areas[1].label, QString("Class"));
+        QVERIFY(areas[1].leader);
+        QVERIFY(areas[1].rect.width() > 40 && areas[1].rect.width() < 60);
+    }
     void rememberedMappings_FR_AIF_08() {
         sign::Db db(dir.filePath("m.db")); QVERIFY(db.ok());
         MappingStore s(db);

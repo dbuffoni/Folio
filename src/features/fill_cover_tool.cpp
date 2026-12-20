@@ -31,7 +31,7 @@ void CoverTool::ensureAreas(int page) {
     try {
         c.lines = d->textLines(page);
         c.areas = fill::detectAreas(page, fill::pagePaths(*d, page), c.lines);
-        if (c.areas.isEmpty() && fill::isPictureOnly(*d, page)) c.areas = fill::detectFromLabels(page, c.lines, d->pageSize(page));   // scans: only the recognised labels to go on
+        if (c.areas.isEmpty() && fill::isPictureOnly(*d, page)) c.areas = fill::detectScan(*d, page, c.lines);   // scans: only the recognised labels to go on
     } catch (...) {}
     // areas that already hold a real form field are not offered again
     m_cache.insert(page, c);
