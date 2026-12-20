@@ -228,7 +228,7 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
     struct Seg { int x0, x1, y0, y1; bool dotted; };
     QVector<Seg> segs;
     const int minSolid = int(40 * scale), minDots = int(18 * scale), gapOk = std::max(1, int(1.2 * scale));
-    const int maxDotLen = std::max(2, int(3.2 * scale)), maxDotGap = int(7 * scale);
+    const int maxDotLen = std::max(2, int(2.4 * scale)), maxDotGap = int(6 * scale);
     for (int y = 0; y < H; ++y) {
         const uchar* row = g.constScanLine(y);
         int x = 0;
@@ -237,6 +237,7 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
             if (x >= W) break;
             // one chain: runs of ink separated by small gaps (solid, gap <= gapOk) or by regular dot gaps
             int start = x, lastEnd = x, runs = 0, solid = 0, curSolid = 0, shortRuns = 0, cur = x;
+            QVector<int> gaps;
             while (cur < W) {
                 int rs = cur; while (cur < W && dark(row, cur)) ++cur;
                 const int len = cur - rs;
@@ -245,6 +246,7 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
                 int ge = cur; while (ge < W && !dark(row, ge)) ++ge;
                 const int gap = ge - cur;
                 curSolid += len;
+                if (ge < W && gap <= maxDotGap) gaps << gap;
                 if (ge >= W || gap > maxDotGap) { solid = std::max(solid, curSolid); cur = ge; break; }
                 if (gap <= gapOk) curSolid += gap;
                 else { solid = std::max(solid, curSolid); curSolid = 0; if (len > maxDotLen * 2) { cur = ge; break; } }
@@ -252,7 +254,13 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
             }
             const int span = lastEnd - start;
             const bool isSolid = solid >= minSolid * 0.9 && span >= minSolid && solid >= span * 0.85;
-            const bool isDots = !isSolid && span >= minDots && runs >= 6 && shortRuns >= runs * 0.8;
+            bool regular = false;
+            if (!isSolid && runs >= 8 && shortRuns >= runs * 0.9 && gaps.size() >= 6) {
+                double m = 0; for (int gp : gaps) m += gp; m /= gaps.size();
+                double v = 0; for (int gp : gaps) v += (gp - m) * (gp - m); v = std::sqrt(v / gaps.size());
+                regular = m >= 1.5 * scale && v <= 0.3 * m;          // evenly spaced, not letter shapes
+            }
+            const bool isDots = !isSolid && span >= minDots && regular;
             if (isSolid || isDots) segs.append({start, lastEnd, y, y, isDots});
             x = std::max(cur, lastEnd + 1);
         }
@@ -278,7 +286,18 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
             }
         }
         // underlines are thin; a thick bar is a table edge, a frame or a heading rule
-        if (s.y1 - s.y0 + 1 <= std::max(4, int(2.5 * scale))) lineSegs << s;
+        if (s.y1 - s.y0 + 1 > std::max(4, int(2.5 * scale))) continue;
+        // a rule or a leader stands alone: little other ink right below it, and (for dots) none right above
+        auto density = [&](int ya, int yb) {
+            long ink = 0, n = 0;
+            for (int yy = std::max(0, ya); yy <= std::min(H - 1, yb); ++yy) { const uchar* r = g.constScanLine(yy); for (int xx = s.x0; xx <= std::min(W - 1, s.x1); ++xx) { ++n; if (r[xx] < thr) ++ink; } }
+            return n ? double(ink) / n : 0.0;
+        };
+        const int gapPx = std::max(2, int(1.2 * scale)), bandPx = std::max(3, int(2.5 * scale));
+        const double below = density(s.y1 + gapPx, s.y1 + gapPx + bandPx);
+        const double above = density(s.y0 - gapPx - bandPx, s.y0 - gapPx);
+        if (below > 0.12 || (s.dotted && above > 0.12) || (!s.dotted && above > 0.4)) continue;
+        lineSegs << s;
     }
     // to page space; skip underlines of printed words (heading underline) and keep the rest
     struct Cand { QRectF line; bool dotted; };
@@ -331,15 +350,24 @@ QVector<Area> detectScan(const PdfDoc& d, int page, const QVector<TextLine>& lin
 }
 
 bool isPictureOnly(const PdfDoc& d, int page) {
-    if (!pagePaths(d, page).isEmpty() || !listPageFields(d, page).isEmpty()) return false;
-    return !edit::pageImages(const_cast<PdfDoc&>(d), page).isEmpty();
+    if (!listPageFields(d, page).isEmpty()) return false;
+    const auto imgs = edit::pageImages(const_cast<PdfDoc&>(d), page);
+    if (imgs.isEmpty()) return false;
+    // a scan often carries a clip or background rectangle as big as the picture or the page: that is not a drawn box or line
+    const QSizeF ps = d.pageSize(page);
+    for (const QRectF& r : pagePaths(d, page)) {
+        if (r.width() >= 0.85 * ps.width() && r.height() >= 0.85 * ps.height()) continue;
+        bool pictureEdge = false;
+        for (const auto& im : imgs) if (r.adjusted(-3, -3, 3, 3).contains(im.box) || im.box.adjusted(-3, -3, 3, 3).contains(r)) { pictureEdge = true; break; }
+        if (!pictureEdge) return false;
+    }
+    return true;
 }
 
 QVector<Area> detectPage(const PdfDoc& d, int page) {
     const QVector<TextLine> lines = d.textLines(page);
-    QVector<Area> a = detectAreas(page, pagePaths(d, page), lines);
-    if (a.isEmpty() && isPictureOnly(d, page)) a = detectScan(d, page, lines);   // scans: lines and dotted leaders from the picture, plus the recognised labels
-    return a;
+    if (isPictureOnly(d, page)) return detectScan(d, page, lines);   // scans: lines and dotted leaders from the picture, plus the recognised labels
+    return detectAreas(page, pagePaths(d, page), lines);
 }
 
 } // namespace folio::fill

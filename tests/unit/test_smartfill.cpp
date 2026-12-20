@@ -211,6 +211,11 @@ private slots:
             p.drawLine(QPointF(150 * sc, 150 * sc), QPointF(500 * sc, 150 * sc));                       // continuous line, 350 pt long
             for (double x = 130; x < 180; x += 4) p.drawPoint(QPointF(x * sc, 200 * sc));               // dotted leader, 50 pt
             p.drawLine(QPointF(100 * sc, 60 * sc), QPointF(300 * sc, 60 * sc));                          // underline of the heading below
+            // body text and a logo: real glyphs, which must never read as rules or dotted leaders
+            QFont f("DejaVu Sans"); f.setPixelSize(int(11 * sc)); p.setFont(f); p.setPen(QColor(30, 30, 30));
+            for (int row = 0; row < 12; ++row) p.drawText(QPointF(100 * sc, (260 + row * 14) * sc), "Il presente modulo, compilato in ogni sua parte, va consegnato entro il 22 ottobre");
+            f.setBold(true); f.setPixelSize(int(20 * sc)); p.setFont(f); p.drawText(QPointF(100 * sc, 440 * sc), "CentroStudiPitagora");
+            p.setBrush(QColor(30, 30, 30)); p.drawEllipse(QPointF(60 * sc, 90 * sc), 20 * sc, 14 * sc);
         }
         auto line = [](const QString& t, QRectF box) { TextLine l; l.box = box; double x = box.left(); for (QChar c : t) { l.chars.push_back({c, QRectF(x, box.top(), box.width() / t.size(), box.height())}); x += box.width() / t.size(); } return l; };
         QVector<TextLine> lines{line("Heading words", QRectF(100, 46, 200, 13)), line("Name", QRectF(100, 138, 36, 12)), line("Class", QRectF(100, 188, 28, 12))};
