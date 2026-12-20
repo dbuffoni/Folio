@@ -26,6 +26,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true; spacing: Theme.s2
                 Item { Layout.fillWidth: true }
+                FButton { objectName: "fill-guide-skip"; visible: root.controller && root.controller.secondaryText !== ""; text: root.controller ? root.controller.secondaryText : ""; outlined: true; onClicked: root.controller.skip() }
                 FButton { objectName: "fill-guide-dismiss"; text: qsTr("Dismiss"); outlined: true; onClicked: root.controller.dismiss() }
                 FButton { objectName: "fill-guide-run"; visible: root.controller && root.controller.actionText !== ""; text: root.controller ? root.controller.actionText : ""; iconName: "sparkles"; primary: true; onClicked: root.controller.run() }
             }
