@@ -212,6 +212,17 @@ QVector<Area> detectFromLabels(int page, const QVector<TextLine>& lines, const Q
     return out;
 }
 
+// Right edge of the printed words of a recognised line: the leader characters (dots, underscores) a scan reads after them do not count.
+static double wordsRight(const TextLine& tl) {
+    double r = tl.box.left();
+    for (const TextChar& c : tl.chars) {
+        const QChar ch = c.ch;
+        if (ch == '.' || ch == '_' || ch == QChar(0x2026) || ch == QChar(0xB7) || ch == ' ') continue;
+        r = std::max(r, c.box.right());
+    }
+    return r;
+}
+
 QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const QVector<TextLine>& lines) {
     QVector<Area> out;
     if (img.isNull() || scale <= 0) return out;
@@ -346,11 +357,17 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
             if (t.isEmpty()) continue;
             const double mid = tl.box.center().y();
             double score = 1e9;
-            if (std::abs(mid - (c.line.y() - 5)) < 9 && tl.box.right() <= c.line.left() + 8) score = c.line.left() - tl.box.right();
+            if (std::abs(mid - (c.line.y() - 5)) < 9 && wordsRight(tl) <= c.line.left() + 8) score = std::max(0.0, c.line.left() - wordsRight(tl));
             else if (tl.box.bottom() <= c.line.y() && c.line.y() - tl.box.bottom() < 14 && tl.box.left() < a.rect.right() && tl.box.right() > a.rect.left()) score = 60 + c.line.y() - tl.box.bottom();
             if (score < 200 && score < best) { best = score; bt = t; }
         }
         a.label = bt;
+        // start after the printed words of the label on this row, and do not climb into the text line above
+        for (const TextLine& tl : lines) if (std::abs(tl.box.center().y() - (c.line.y() - 5)) < 9 && wordsRight(tl) > a.rect.left() && wordsRight(tl) < a.rect.right() - 10) { const double nl = wordsRight(tl) + 3; a.rect.setLeft(std::max(a.rect.left(), nl)); }
+        double top = c.line.y() - 16;
+        for (const TextLine& tl : lines)
+            if (tl.box.bottom() < c.line.y() - 4 && tl.box.bottom() > top - 1 && tl.box.right() > a.rect.left() && tl.box.left() < a.rect.right()) top = std::max(top, tl.box.bottom() + 1);
+        a.rect.setTop(std::min(top, c.line.y() - 10));
         a.id = QStringLiteral("p%1-r%2").arg(page + 1).arg(out.size() + 1);
         out << a;
     }
@@ -364,6 +381,8 @@ QVector<Area> detectScan(const PdfDoc& d, int page, const QVector<TextLine>& lin
     for (const Area& l : detectFromLabels(page, lines, d.pageSize(page))) {
         bool covered = false;
         for (const Area& r : a) if (r.rect.adjusted(-2, -6, 2, 6).intersects(l.rect)) { covered = true; break; }
+        // a colon that ends a wrapped line of a paragraph has text right below it: not a blank to fill
+        for (const TextLine& tl : lines) if (!covered && tl.box.top() > l.rect.center().y() && tl.box.top() < l.rect.bottom() + 8 && tl.box.right() > l.rect.left() && tl.box.left() < l.rect.right()) covered = true;
         if (!covered) a << l;
     }
     std::sort(a.begin(), a.end(), [](const Area& x, const Area& y) { return x.rect.top() != y.rect.top() ? x.rect.top() < y.rect.top() : x.rect.left() < y.rect.left(); });
