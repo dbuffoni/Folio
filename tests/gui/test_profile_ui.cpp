@@ -367,13 +367,39 @@ private slots:
         QCOMPARE(g->kind(), QString("scanned"));
         QVERIFY(g->shown() && !g->actionText().isEmpty());
         QVERIFY(x.p->doc()->textLines(0).isEmpty());
-        g->run();                                                    // reads the scan (OCR), then opens the review
+        QVERIFY(g->actionText().contains("Read"));                  // step 1 of 3: read the text
+        QVERIFY(!g->secondaryText().isEmpty());                     // ... or skip it
+        g->run();
         QVERIFY2(!x.p->doc()->textLines(0).isEmpty(), "the recognised text layer is in the document");
+        QCOMPARE(g->kind(), QString("scanned"));
+        QVERIFY2(g->shown() && g->text().contains("Step 2"), qPrintable(g->text()));   // step 2 of 3: find the fields
+        QVERIFY(g->actionText().contains("Find"));
         QStringList labels;
         for (const auto& a : x.c->cover->areas(0)) labels << a.label;
         QVERIFY2(labels.contains("Surname") && labels.contains("City"), qPrintable(labels.join(",")));
-        QCOMPARE(x.p->activeInspector(), QString("fill-autofill"));
+        g->run();                                                    // finds the fields: editable proposals in the panel
+        QVERIFY(!g->shown());
+        QVERIFY(x.c->authoring());
+        QCOMPARE(x.p->activeInspector(), QString("fill-props"));
+        QVERIFY2(x.c->author->proposalList().size() >= 2, "proposed fields for the scan");
+        x.c->author->createChecked();                                // the proposals become real fields
+        x.c->form->refreshNow();
+        QVERIFY(x.c->form->allFields().size() >= 2);
         resetProfiles();
+    }
+    void scanCanSkipReading_FR_FRM_15() {
+        resetProfiles(); makeProfile();
+        QImage im(1650, 700, QImage::Format_RGB32); im.fill(Qt::white);
+        std::unique_ptr<PdfDoc> d0(testpdf::open(testpdf::build({testpdf::PageSpec{}})));
+        QByteArray png; { QBuffer b(&png); b.open(QIODevice::WriteOnly); im.save(&b, "PNG"); }
+        d0->edit("scan", [&] { edit::placeImage(*d0, 0, png, QRectF(0, 100, 595, 248)); });
+        auto x = open(d0->toBytes(), "guide-skip.pdf");
+        auto* g = x.p->findChild<GuideController*>("fill-guide");
+        g->refresh();
+        if (g->secondaryText().isEmpty()) QSKIP("no OCR here: there is no step 1 to skip");
+        g->skip();
+        QVERIFY(g->text().contains("Step 2"));
+        QVERIFY(g->actionText().contains("Find"));
     }
     void noProfileShowsHint_FR_FRM_10() {
         resetProfiles();
