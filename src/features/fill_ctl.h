@@ -250,6 +250,9 @@ class AuthorTool : public Overlay {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool active READ isActive NOTIFY activeChanged)
     Q_PROPERTY(int fieldTool READ fieldToolInt NOTIFY toolChanged)               // -1 = select, else fill::Tool
+    Q_PROPERTY(bool suggestAi READ suggestAi NOTIFY proposalsChanged)            // the local detection found little or only fragments: offer the AI
+    Q_PROPERTY(bool aiReady READ aiReady NOTIFY proposalsChanged)                // an AI service is configured
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 public:
     explicit AuthorTool(DocumentPage* p);
     ~AuthorTool() override;
@@ -266,6 +269,12 @@ public:
     QVector<fill::Area> proposals() const { return m_props; }
     /// Detect fields on the current page; fills the proposals (clickable ghosts) and the panel list.
     Q_INVOKABLE void detect();
+    /// Ask the configured AI service to locate the blanks on this page from its picture (pre-flight and host approval first); the answer
+    /// replaces the proposals. For scans and photos where the local line detection finds little.
+    Q_INVOKABLE void findWithAi();
+    bool suggestAi() const { return m_suggestAi; }
+    bool aiReady() const;
+    bool busy() const { return m_busy; }
     void createProposals(const QList<int>& indexes);
     Q_INVOKABLE void createChecked();
     Q_INVOKABLE void setProposalChecked(int i, bool on);
@@ -294,6 +303,7 @@ signals:
     void errorChanged();
     void activeChanged();
     void toolChanged();
+    void busyChanged();
 private:
     int handleAt(const QRectF& vpRect, const QPointF& vp) const;
     void setError(const QString& e) { if (e != m_error) { m_error = e; emit errorChanged(); } }
@@ -303,7 +313,7 @@ private:
     fill::Tool m_tool = fill::Tool::Text;
     qint64 m_sel = 0;
     int m_selPage = -1;
-    bool m_drag = false, m_resize = false, m_detected = false;
+    bool m_drag = false, m_resize = false, m_detected = false, m_suggestAi = false, m_busy = false;
     int m_handle = -1;
     QPointF m_start, m_cur;
     QRectF m_startRect, m_liveRect;

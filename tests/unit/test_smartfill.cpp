@@ -259,6 +259,35 @@ private slots:
         QCOMPARE(areas[0].label, QString("Name"));
         QCOMPARE(areas[1].label, QString("Surname"));
     }
+    void locateFieldsFromThePicture_FR_AIF_14() {
+        // the model answers in pixels of the picture it was given (1275 x 1650 for a 612 x 792 pt page); the answer is validated and converted
+        const QSize px(1275, 1650); const QSizeF page(612, 792);
+        QJsonArray fields{
+            QJsonObject{{"label", "Name"}, {"kind", "line"}, {"box", QJsonArray{330, 340, 900, 350}}},
+            QJsonObject{{"label", "Class"}, {"kind", "dots"}, {"box", QJsonArray{900, 495, 800, 505}}},          // swapped corners
+            QJsonObject{{"label", "Tiny"}, {"kind", "line"}, {"box", QJsonArray{10, 10, 20, 12}}},               // too small
+            QJsonObject{{"label", "Page"}, {"kind", "box"}, {"box", QJsonArray{0, 0, 1275, 1650}}},              // the whole page
+            QJsonObject{{"label", "Broken"}, {"kind", "line"}, {"box", QJsonArray{1, 2, 3}}},                    // not four numbers
+            QJsonObject{{"label", "Tick"}, {"kind", "weird"}, {"box", QJsonArray{100, 600, 130, 630}}}};
+        const QString content = QString::fromUtf8(QJsonDocument(QJsonObject{{"fields", fields}}).toJson(QJsonDocument::Compact));
+        const QJsonObject env{{"choices", QJsonArray{QJsonObject{{"message", QJsonObject{{"content", content}}}}}}};
+        const QByteArray answer = QJsonDocument(env).toJson(QJsonDocument::Compact);
+        auto r = smartfill::parseLocate(answer, px, page);
+        QVERIFY2(r.error.isEmpty(), qPrintable(r.error));
+        QCOMPARE(r.fields.size(), 3);                                   // Name, Class, Tick
+        QCOMPARE(r.fields[0].label, QString("Name"));
+        QVERIFY(std::abs(r.fields[0].box.left() - 330 * 612.0 / 1275) < 0.01 && std::abs(r.fields[0].box.width() - 570 * 612.0 / 1275) < 0.01);
+        QCOMPARE(r.fields[1].kind, QString("dots"));
+        QVERIFY(r.fields[1].box.width() > 0);                           // corners were swapped
+        QCOMPARE(r.fields[2].kind, QString("line"));                    // unknown kinds become a line
+        QVERIFY(!smartfill::parseLocate("{\"error\":{\"message\":\"nope\"}}", px, page).error.isEmpty());
+        QVERIFY(!smartfill::parseLocate("{\"choices\":[{\"message\":{\"content\":\"not json\"}}]}", px, page).error.isEmpty());
+        // the request carries the picture and nothing else about the user
+        smartfill::AiConfig c; c.baseUrl = "https://example.test/v1"; c.model = "m";
+        const QByteArray req = smartfill::buildLocateRequest(c, QByteArray("PNGDATA"), px);
+        QVERIFY(req.contains("image_url") && req.contains("1275 x 1650") && req.contains(QByteArray("PNGDATA").toBase64()));
+        QVERIFY(!req.contains("profile"));
+    }
     void rememberedMappings_FR_AIF_08() {
         sign::Db db(dir.filePath("m.db")); QVERIFY(db.ok());
         MappingStore s(db);

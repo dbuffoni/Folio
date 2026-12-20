@@ -14,6 +14,7 @@ FDialog {
     property var keys: []
     property bool image: false
     property int count: 0
+    property bool locate: false
     title: qsTr("Send to the AI model?")
     acceptText: qsTr("Send")
     dialogWidth: 520
@@ -25,6 +26,15 @@ FDialog {
                          : qsTr("The request goes to %1 (model %2).").arg(root.host).arg(root.model)
     }
     FSection {
+        visible: root.locate
+        title: qsTr("What is sent")
+        Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; font.pixelSize: Theme.fontSize
+               text: qsTr("The image of the current page is sent, and the model answers where the fields are.") }
+        Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.success; font.pixelSize: Theme.fontSize
+               text: qsTr("Nothing from your profile is sent.") }
+    }
+    FSection {
+        visible: !root.locate
         title: qsTr("What is sent")
         Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: Theme.fontSize
                text: qsTr("%1 field label(s) from this document:").arg(root.count) }
