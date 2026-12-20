@@ -223,7 +223,7 @@ private slots:
             p.setBrush(QColor(30, 30, 30)); p.drawEllipse(QPointF(60 * sc, 90 * sc), 20 * sc, 14 * sc);
         }
         auto line = [](const QString& t, QRectF box) { TextLine l; l.box = box; double x = box.left(); for (QChar c : t) { l.chars.push_back({c, QRectF(x, box.top(), box.width() / t.size(), box.height())}); x += box.width() / t.size(); } return l; };
-        QVector<TextLine> lines{line("appartenente alla classe", QRectF(100, 511, 110, 12)), line("Heading words", QRectF(100, 46, 200, 13)), line("Name", QRectF(100, 138, 36, 12)), line("Class", QRectF(100, 188, 28, 12))};
+        QVector<TextLine> lines{line("appartenente alla classe ..........,", QRectF(100, 511, 175, 12)), line("Heading words", QRectF(100, 46, 200, 13)), line("Name", QRectF(100, 138, 36, 12)), line("Class", QRectF(100, 188, 28, 12))};
         auto areas = fill::detectFromRaster(0, im, sc, lines);
         QCOMPARE(areas.size(), 3);                                   // the heading underline is not a field; the third is the leader after "classe"
         QCOMPARE(areas[0].label, QString("Name"));

@@ -214,12 +214,16 @@ QVector<Area> detectFromLabels(int page, const QVector<TextLine>& lines, const Q
 
 // Right edge of the printed words of a recognised line: the leader characters (dots, underscores) a scan reads after them do not count.
 static double wordsRight(const TextLine& tl) {
-    double r = tl.box.left();
+    // tokens made only of punctuation (what a scan makes of a dotted leader: "..........,") are not words
+    double r = tl.box.left(), tokRight = r;
+    bool alnum = false;
+    auto flush = [&] { if (alnum) r = std::max(r, tokRight); alnum = false; };
     for (const TextChar& c : tl.chars) {
-        const QChar ch = c.ch;
-        if (ch == '.' || ch == '_' || ch == QChar(0x2026) || ch == QChar(0xB7) || ch == ' ') continue;
-        r = std::max(r, c.box.right());
+        if (c.ch.isSpace()) { flush(); continue; }
+        if (c.ch.isLetterOrNumber()) alnum = true;
+        tokRight = c.box.right();
     }
+    flush();
     return r;
 }
 
@@ -353,7 +357,7 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
         // label: text on the same row to the left (nearest), else the text line right above
         double best = 1e9; QString bt;
         for (const TextLine& tl : lines) {
-            QString t = tl.text(); t.remove(QRegularExpression("[_.\\x{2026}\\x{B7}]{2,}")); t.remove(QRegularExpression("[:\\s]+$")); t = t.trimmed();
+            QString t = tl.text(); t.remove(QRegularExpression("[_.\\x{2026}\\x{B7}]{2,}")); t.remove(QRegularExpression("[\\s:;,.\\-_\\x{2026}\\x{B7}]+$")); t = t.trimmed();
             if (t.isEmpty()) continue;
             const double mid = tl.box.center().y();
             double score = 1e9;
@@ -363,7 +367,7 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
         }
         a.label = bt;
         // start after the printed words of the label on this row, and do not climb into the text line above
-        for (const TextLine& tl : lines) if (std::abs(tl.box.center().y() - (c.line.y() - 5)) < 9 && wordsRight(tl) > a.rect.left() && wordsRight(tl) < a.rect.right() - 10) { const double nl = wordsRight(tl) + 3; a.rect.setLeft(std::max(a.rect.left(), nl)); }
+        for (const TextLine& tl : lines) if (std::abs(tl.box.center().y() - (c.line.y() - 5)) < 9 && wordsRight(tl) > a.rect.left() && wordsRight(tl) < a.rect.right() - 10) { const double nl = wordsRight(tl) + 4; a.rect.setLeft(std::max(a.rect.left(), nl)); }
         double top = c.line.y() - 16;
         for (const TextLine& tl : lines)
             if (tl.box.bottom() < c.line.y() - 4 && tl.box.bottom() > top - 1 && tl.box.right() > a.rect.left() && tl.box.left() < a.rect.right()) top = std::max(top, tl.box.bottom() + 1);
