@@ -227,11 +227,48 @@ static double wordsRight(const TextLine& tl) {
     return r;
 }
 
+struct Tok { QString text; double l, r; };
+// The words of a recognised line, each with its horizontal extent. Dotted leaders misread as letters make noise tokens: callers
+// only take tokens that end before the leader starts.
+static QVector<Tok> tokensOf(const TextLine& tl) {
+    QVector<Tok> out; Tok cur{QString(), 0, 0};
+    auto flush = [&] { if (!cur.text.isEmpty()) out << cur; cur = Tok{QString(), 0, 0}; };
+    for (const TextChar& c : tl.chars) {
+        if (c.ch.isSpace()) { flush(); continue; }
+        if (cur.text.isEmpty()) cur.l = c.box.left();
+        cur.text += c.ch; cur.r = c.box.right();
+    }
+    flush();
+    return out;
+}
+static bool hasAlnum(const QString& t) { for (QChar c : t) if (c.isLetterOrNumber()) return true; return false; }
+
+// Estimated tilt of a scan in degrees (the rotation that makes the ink rows sharpest): ruled lines and text baselines line up.
+static double estimateSkew(const QImage& g, int thr) {
+    const int W = g.width(), H = g.height();
+    QVector<QPoint> pts;
+    for (int y = 0; y < H; y += 2) { const uchar* r = g.constScanLine(y); for (int x = 0; x < W; x += 2) if (r[x] < thr) pts << QPoint(x, y); }
+    if (pts.size() < 500) return 0;
+    QVector<int> hist((H + W) / 2 + 8);
+    auto score = [&](double a) {
+        const double sn = std::sin(a * M_PI / 180), cs = std::cos(a * M_PI / 180);
+        std::fill(hist.begin(), hist.end(), 0);
+        for (const QPoint& p : pts) { const int yy = int((p.x() * sn + p.y() * cs + W) / 2.0); if (yy >= 0 && yy < hist.size()) ++hist[yy]; }   // 2 px bins
+        double sc = 0; for (int v : hist) sc += double(v) * v;
+        return sc;
+    };
+    double best = 0, bestScore = score(0);
+    for (double a = -3.0; a <= 3.001; a += 0.25) { const double sc = score(a); if (sc > bestScore * 1.01) { bestScore = sc; best = a; } }
+    const double centre = best;
+    for (double a = centre - 0.2; a <= centre + 0.201; a += 0.05) { const double sc = score(a); if (sc > bestScore) { bestScore = sc; best = a; } }
+    return best;
+}
+
 QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const QVector<TextLine>& lines) {
     QVector<Area> out;
     if (img.isNull() || scale <= 0) return out;
-    const QImage g = img.format() == QImage::Format_Grayscale8 ? img : img.convertToFormat(QImage::Format_Grayscale8);
-    const int W = g.width(), H = g.height();
+    QImage g = img.format() == QImage::Format_Grayscale8 ? img : img.convertToFormat(QImage::Format_Grayscale8);
+    int W = g.width(), H = g.height();
     // paper level = a high percentile of the brightness; "ink" is clearly darker than that
     int hist[256] = {};
     for (int y = 0; y < H; y += 2) { const uchar* r = g.constScanLine(y); for (int x = 0; x < W; x += 2) ++hist[r[x]]; }
@@ -239,6 +276,19 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
     long acc = 0; int paper = 255;
     for (int v = 255; v >= 0; --v) { acc += hist[v]; if (acc > total * 0.35) { paper = v; break; } }   // the brightest third is paper
     const int thr = std::max(60, int(paper * 0.62));
+    // a crooked scan breaks every long line into short pieces: straighten it first, and map the findings back
+    QTransform back;                                           // straightened pixels -> picture pixels
+    const double skew = estimateSkew(g, thr);
+    if (std::abs(skew) >= 0.25) {
+        QTransform rot; rot.translate(W / 2.0, H / 2.0); rot.rotate(skew); rot.translate(-W / 2.0, -H / 2.0);
+        const QTransform tm = QImage::trueMatrix(rot, W, H);
+        QImage straight = g.transformed(rot, Qt::SmoothTransformation).convertToFormat(QImage::Format_Grayscale8);
+        // transformed() fills the corners with black: make them paper
+        QImage mask(g.size(), QImage::Format_Grayscale8); mask.fill(255);
+        const QImage maskT = mask.transformed(rot, Qt::FastTransformation).convertToFormat(QImage::Format_Grayscale8);
+        for (int y = 0; y < straight.height(); ++y) { uchar* r = straight.scanLine(y); const uchar* m = maskT.constScanLine(y); for (int x = 0; x < straight.width(); ++x) if (m[x] < 128) r[x] = uchar(paper); }
+        g = straight; W = g.width(); H = g.height(); back = tm.inverted();
+    }
     auto dark = [&](const uchar* row, int x) { return row[x] < thr; };
     struct Seg { int x0, x1, y0, y1; bool dotted; };
     QVector<Seg> segs;
@@ -331,7 +381,8 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
     struct Cand { QRectF line; bool dotted; };
     QVector<Cand> cands;
     for (const Seg& s : lineSegs) {
-        const double x0 = s.x0 / scale, x1 = s.x1 / scale, y = (s.y0 + s.y1) / 2.0 / scale;
+        const QPointF q0 = back.map(QPointF(s.x0, (s.y0 + s.y1) / 2.0)), q1 = back.map(QPointF(s.x1, (s.y0 + s.y1) / 2.0));
+        const double x0 = std::min(q0.x(), q1.x()) / scale, x1 = std::max(q0.x(), q1.x()) / scale, y = (q0.y() + q1.y()) / 2.0 / scale;
         bool underlinesText = false;
         for (const TextLine& tl : lines) {
             if (tl.box.bottom() > y + 1.5 || tl.box.bottom() < y - 5) continue;
@@ -345,7 +396,9 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
         for (int j = i + 1; j < cands.size();) {
             const QRectF &a = cands[i].line, &b = cands[j].line;
             const double ov = std::min(a.right(), b.right()) - std::max(a.left(), b.left());
-            if (std::abs(a.y() - b.y()) < 3 && ov > 0.5 * std::min(a.width(), b.width())) {
+            const double gapX = std::max(a.left(), b.left()) - std::min(a.right(), b.right());          // > 0: apart
+            const bool joinable = cands[i].dotted == cands[j].dotted && std::abs(a.y() - b.y()) < 2.5 && gapX > 0 && gapX < (cands[i].dotted ? 14 : 8);   // one line broken by noise
+            if (joinable || (std::abs(a.y() - b.y()) < 3 && ov > 0.5 * std::min(a.width(), b.width()))) {
                 cands[i].line = QRectF(std::min(a.left(), b.left()), a.y(), std::max(a.right(), b.right()) - std::min(a.left(), b.left()), 0);
                 cands.remove(j);
             } else ++j;
@@ -357,17 +410,26 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
         // label: text on the same row to the left (nearest), else the text line right above
         double best = 1e9; QString bt;
         for (const TextLine& tl : lines) {
-            QString t = tl.text(); t.remove(QRegularExpression("[_.\\x{2026}\\x{B7}]{2,}")); t.remove(QRegularExpression("[\\s:;,.\\-_\\x{2026}\\x{B7}]+$")); t = t.trimmed();
-            if (t.isEmpty()) continue;
             const double mid = tl.box.center().y();
-            double score = 1e9;
-            if (std::abs(mid - (c.line.y() - 5)) < 9 && wordsRight(tl) <= c.line.left() + 8) score = std::max(0.0, c.line.left() - wordsRight(tl));
-            else if (tl.box.bottom() <= c.line.y() && c.line.y() - tl.box.bottom() < 14 && tl.box.left() < a.rect.right() && tl.box.right() > a.rect.left()) score = 60 + c.line.y() - tl.box.bottom();
+            double score = 1e9; QString t;
+            if (std::abs(mid - (c.line.y() - 5)) < 9) {
+                // the words of this row that end where the line starts (what the scan read over the dots is noise)
+                double right = -1;
+                for (const Tok& k : tokensOf(tl)) if (k.r <= c.line.left() + 8 && k.l < c.line.left() && hasAlnum(k.text)) { t += (t.isEmpty() ? "" : " ") + k.text; right = std::max(right, k.r); }
+                if (right >= 0) score = std::max(0.0, c.line.left() - right);
+            }
+            if (score >= 1e9) {
+                t = tl.text(); t.remove(QRegularExpression("[_.\\x{2026}\\x{B7}]{2,}"));
+                if (tl.box.bottom() <= c.line.y() && c.line.y() - tl.box.bottom() < 14 && tl.box.left() < a.rect.right() && tl.box.right() > a.rect.left()) score = 60 + c.line.y() - tl.box.bottom();
+            }
+            t.remove(QRegularExpression("[\\s:;,.\\-_\\x{2026}\\x{B7}]+$")); t = t.trimmed();
+            if (t.isEmpty()) continue;
             if (score < 200 && score < best) { best = score; bt = t; }
         }
         a.label = bt;
         // start after the printed words of the label on this row, and do not climb into the text line above
-        for (const TextLine& tl : lines) if (std::abs(tl.box.center().y() - (c.line.y() - 5)) < 9 && wordsRight(tl) > a.rect.left() && wordsRight(tl) < a.rect.right() - 10) { const double nl = wordsRight(tl) + 4; a.rect.setLeft(std::max(a.rect.left(), nl)); }
+        for (const TextLine& tl : lines) if (std::abs(tl.box.center().y() - (c.line.y() - 5)) < 9)
+            for (const Tok& k : tokensOf(tl)) if (hasAlnum(k.text) && k.l < a.rect.left() - 0.5 && k.r > a.rect.left() && k.r < a.rect.left() + 12) a.rect.setLeft(k.r + 4);
         double top = c.line.y() - 16;
         for (const TextLine& tl : lines)
             if (tl.box.bottom() < c.line.y() - 4 && tl.box.bottom() > top - 1 && tl.box.right() > a.rect.left() && tl.box.left() < a.rect.right()) top = std::max(top, tl.box.bottom() + 1);

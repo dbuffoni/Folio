@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QPainter>
+#include <QRandomGenerator>
 #include <QTemporaryDir>
 #include <QtTest>
 using namespace folio;
@@ -234,6 +235,29 @@ private slots:
         QVERIFY(areas[1].rect.width() > 40 && areas[1].rect.width() < 60);
         QCOMPARE(areas[2].label, QString("appartenente alla classe"));
         QVERIFY(areas[2].leader && areas[2].rect.left() > 200 && areas[2].rect.width() > 30 && areas[2].rect.width() < 50);   // only the dots, not the words before them
+    }
+    void crookedNoisyScan_FR_FRM_15() {
+        // the same kind of page, turned by one degree, grey paper and grain: long lines must stay whole
+        const double sc = 3;
+        QImage im(int(595 * sc), int(842 * sc), QImage::Format_Grayscale8); im.fill(250);
+        {
+            QPainter p(&im); p.setPen(QPen(QColor(30, 30, 30), 2));
+            p.drawLine(QPointF(150 * sc, 150 * sc), QPointF(500 * sc, 150 * sc));
+            p.drawLine(QPointF(150 * sc, 200 * sc), QPointF(500 * sc, 200 * sc));
+            QFont f("DejaVu Sans"); f.setPixelSize(int(11 * sc)); p.setFont(f);
+            for (int row = 0; row < 12; ++row) p.drawText(QPointF(100 * sc, (260 + row * 14) * sc), "Il presente modulo, compilato in ogni sua parte, va consegnato entro il 22 ottobre");
+        }
+        QImage rot(im.size(), QImage::Format_Grayscale8); rot.fill(250);
+        { QPainter p(&rot); p.translate(rot.width() / 2.0, rot.height() / 2.0); p.rotate(1.0); p.translate(-rot.width() / 2.0, -rot.height() / 2.0); p.setRenderHint(QPainter::SmoothPixmapTransform); p.drawImage(0, 0, im); }
+        QRandomGenerator rng(7);
+        for (int y = 0; y < rot.height(); ++y) { uchar* r = rot.scanLine(y); for (int x = 0; x < rot.width(); ++x) r[x] = uchar(std::clamp(int(r[x] * 0.9) + int(rng.bounded(21)) - 10, 0, 255)); }
+        auto line = [](const QString& t, QRectF box) { TextLine l; l.box = box; double x = box.left(); for (QChar c : t) { l.chars.push_back({c, QRectF(x, box.top(), box.width() / t.size(), box.height())}); x += box.width() / t.size(); } return l; };
+        QVector<TextLine> lines{line("Name", QRectF(100, 138, 36, 12)), line("Surname", QRectF(100, 188, 50, 12))};
+        auto areas = fill::detectFromRaster(0, rot, sc, lines);
+        QCOMPARE(areas.size(), 2);                                   // two lines, not a handful of fragments
+        for (const auto& a : areas) QVERIFY2(a.rect.width() > 330, qPrintable(QString::number(a.rect.width())));
+        QCOMPARE(areas[0].label, QString("Name"));
+        QCOMPARE(areas[1].label, QString("Surname"));
     }
     void rememberedMappings_FR_AIF_08() {
         sign::Db db(dir.filePath("m.db")); QVERIFY(db.ok());
