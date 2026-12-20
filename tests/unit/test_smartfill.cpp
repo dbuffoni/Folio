@@ -214,19 +214,26 @@ private slots:
             // body text and a logo: real glyphs, which must never read as rules or dotted leaders
             QFont f("DejaVu Sans"); f.setPixelSize(int(11 * sc)); p.setFont(f); p.setPen(QColor(30, 30, 30));
             for (int row = 0; row < 12; ++row) p.drawText(QPointF(100 * sc, (260 + row * 14) * sc), "Il presente modulo, compilato in ogni sua parte, va consegnato entro il 22 ottobre");
+            // a dotted leader on the same row as a sentence, as in "appartenente alla classe ........"
+            f.setPixelSize(int(11 * sc)); f.setBold(false); p.setFont(f);
+            p.drawText(QPointF(100 * sc, 520 * sc), "appartenente alla classe");
+            const double dx0 = 100 + QFontMetricsF(f).horizontalAdvance("appartenente alla classe ") / sc;
+            for (double x = dx0; x < dx0 + 40; x += 2.8) p.drawPoint(QPointF(x * sc, 520 * sc));
             f.setBold(true); f.setPixelSize(int(20 * sc)); p.setFont(f); p.drawText(QPointF(100 * sc, 440 * sc), "CentroStudiPitagora");
             p.setBrush(QColor(30, 30, 30)); p.drawEllipse(QPointF(60 * sc, 90 * sc), 20 * sc, 14 * sc);
         }
         auto line = [](const QString& t, QRectF box) { TextLine l; l.box = box; double x = box.left(); for (QChar c : t) { l.chars.push_back({c, QRectF(x, box.top(), box.width() / t.size(), box.height())}); x += box.width() / t.size(); } return l; };
-        QVector<TextLine> lines{line("Heading words", QRectF(100, 46, 200, 13)), line("Name", QRectF(100, 138, 36, 12)), line("Class", QRectF(100, 188, 28, 12))};
+        QVector<TextLine> lines{line("appartenente alla classe", QRectF(100, 511, 110, 12)), line("Heading words", QRectF(100, 46, 200, 13)), line("Name", QRectF(100, 138, 36, 12)), line("Class", QRectF(100, 188, 28, 12))};
         auto areas = fill::detectFromRaster(0, im, sc, lines);
-        QCOMPARE(areas.size(), 2);                                   // the heading underline is not a field
+        QCOMPARE(areas.size(), 3);                                   // the heading underline is not a field; the third is the leader after "classe"
         QCOMPARE(areas[0].label, QString("Name"));
         QVERIFY(areas[0].rect.width() > 340 && areas[0].rect.left() < 152);   // the whole line, not just the dots
         QVERIFY(!areas[0].leader);
         QCOMPARE(areas[1].label, QString("Class"));
         QVERIFY(areas[1].leader);
         QVERIFY(areas[1].rect.width() > 40 && areas[1].rect.width() < 60);
+        QCOMPARE(areas[2].label, QString("appartenente alla classe"));
+        QVERIFY(areas[2].leader && areas[2].rect.left() > 200 && areas[2].rect.width() > 30 && areas[2].rect.width() < 50);   // only the dots, not the words before them
     }
     void rememberedMappings_FR_AIF_08() {
         sign::Db db(dir.filePath("m.db")); QVERIFY(db.ok());

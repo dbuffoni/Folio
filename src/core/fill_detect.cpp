@@ -237,7 +237,7 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
             if (x >= W) break;
             // one chain: runs of ink separated by small gaps (solid, gap <= gapOk) or by regular dot gaps
             int start = x, lastEnd = x, runs = 0, solid = 0, curSolid = 0, shortRuns = 0, cur = x;
-            QVector<int> gaps;
+            QVector<QPair<int,int>> runPos;
             while (cur < W) {
                 int rs = cur; while (cur < W && dark(row, cur)) ++cur;
                 const int len = cur - rs;
@@ -246,7 +246,7 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
                 int ge = cur; while (ge < W && !dark(row, ge)) ++ge;
                 const int gap = ge - cur;
                 curSolid += len;
-                if (ge < W && gap <= maxDotGap) gaps << gap;
+                runPos << qMakePair(rs, cur);
                 if (ge >= W || gap > maxDotGap) { solid = std::max(solid, curSolid); cur = ge; break; }
                 if (gap <= gapOk) curSolid += gap;
                 else { solid = std::max(solid, curSolid); curSolid = 0; if (len > maxDotLen * 2) { cur = ge; break; } }
@@ -254,13 +254,26 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
             }
             const int span = lastEnd - start;
             const bool isSolid = solid >= minSolid * 0.9 && span >= minSolid && solid >= span * 0.85;
-            bool regular = false;
-            if (!isSolid && runs >= 8 && shortRuns >= runs * 0.9 && gaps.size() >= 6) {
-                double m = 0; for (int gp : gaps) m += gp; m /= gaps.size();
-                double v = 0; for (int gp : gaps) v += (gp - m) * (gp - m); v = std::sqrt(v / gaps.size());
-                regular = m >= 1.5 * scale && v <= 0.3 * m;          // evenly spaced, not letter shapes
+            // dots: the longest stretch of tiny, evenly spaced marks (the chain may also hold the letters of the word before them)
+            int dStart = 0, dEnd = 0;
+            if (!isSolid) {
+                const int n = runPos.size();
+                int bestLen = 0;
+                for (int i = 0; i < n; ++i) {
+                    if (runPos[i].second - runPos[i].first > maxDotLen) continue;
+                    double mean = 0; int cnt = 0, j = i;
+                    while (j + 1 < n && runPos[j + 1].second - runPos[j + 1].first <= maxDotLen) {
+                        const int gp = runPos[j + 1].first - runPos[j].second;
+                        if (cnt >= 2 && (gp < mean * 0.6 || gp > mean * 1.5)) break;
+                        if (gp > maxDotGap || gp < int(1.2 * scale)) break;
+                        mean = (mean * cnt + gp) / (cnt + 1); ++cnt; ++j;
+                    }
+                    if (j - i + 1 > bestLen) { bestLen = j - i + 1; dStart = runPos[i].first; dEnd = runPos[j].second; }
+                }
+                if (bestLen < 8) dStart = dEnd = 0;
             }
-            const bool isDots = !isSolid && span >= minDots && regular;
+            const bool isDots = !isSolid && dEnd - dStart >= minDots;
+            if (isDots) { start = dStart; lastEnd = dEnd; }
             if (isSolid || isDots) segs.append({start, lastEnd, y, y, isDots});
             x = std::max(cur, lastEnd + 1);
         }
@@ -296,7 +309,7 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
         const int gapPx = std::max(2, int(1.2 * scale)), bandPx = std::max(3, int(2.5 * scale));
         const double below = density(s.y1 + gapPx, s.y1 + gapPx + bandPx);
         const double above = density(s.y0 - gapPx - bandPx, s.y0 - gapPx);
-        if (below > 0.12 || (s.dotted && above > 0.12) || (!s.dotted && above > 0.4)) continue;
+        if (below > 0.12 || above > 0.15) continue;
         lineSegs << s;
     }
     // to page space; skip underlines of printed words (heading underline) and keep the rest
@@ -313,6 +326,15 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
         if (!underlinesText) cands << Cand{QRectF(x0, y, x1 - x0, 0), s.dotted};
     }
     std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.line.y() != b.line.y() ? a.line.y() < b.line.y() : a.line.x() < b.line.x(); });
+    for (int i = 0; i < cands.size(); ++i)                       // two chains on one row that overlap are one line
+        for (int j = i + 1; j < cands.size();) {
+            const QRectF &a = cands[i].line, &b = cands[j].line;
+            const double ov = std::min(a.right(), b.right()) - std::max(a.left(), b.left());
+            if (std::abs(a.y() - b.y()) < 3 && ov > 0.5 * std::min(a.width(), b.width())) {
+                cands[i].line = QRectF(std::min(a.left(), b.left()), a.y(), std::max(a.right(), b.right()) - std::min(a.left(), b.left()), 0);
+                cands.remove(j);
+            } else ++j;
+        }
     for (const Cand& c : cands) {
         Area a; a.page = page; a.kind = AreaKind::Text; a.leader = c.dotted; a.confidence = 0.7; a.lineY = c.line.y();
         const double h = 16;
