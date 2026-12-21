@@ -421,6 +421,43 @@ private slots:
         MainWindow::setDialogHook(nullptr);
         resetProfiles();
     }
+    void proposalLabelAndSizeAreChosenBeforeCreate_FR_FRM_15() {
+        resetProfiles(); makeProfile(); configureAi();
+        QImage im(1275, 825, QImage::Format_RGB32); im.fill(Qt::white);
+        QByteArray png; { QBuffer b(&png); b.open(QIODevice::WriteOnly); im.save(&b, "PNG"); }
+        std::unique_ptr<PdfDoc> d0(testpdf::open(testpdf::build({testpdf::PageSpec{}})));
+        d0->edit("scan", [&] { edit::placeImage(*d0, 0, png, QRectF(0, 0, 595, 385)); });
+        auto x = open(d0->toBytes(), "label-size.pdf");
+        net::setOverride([&](const net::Request&) {
+            QJsonArray fields{QJsonObject{{"label", "FIMmMa"}, {"kind", "line"}, {"box", QJsonArray{300, 200, 900, 208}}},
+                              QJsonObject{{"label", "City"}, {"kind", "line"}, {"box", QJsonArray{300, 400, 900, 408}}}};
+            net::Response a; a.status = 200; a.body = envelope(QJsonObject{{"fields", fields}});
+            return a;
+        });
+        MainWindow::setDialogHook([&](const QString& n, const QVariantMap&, QVariantMap& res) {
+            if (n == "fillsign/FillSmartPreflight") { res["accepted"] = true; res["remember"] = false; return true; }
+            return false;
+        });
+        x.c->author->findWithAi();
+        QCOMPARE(x.c->author->proposalList().size(), 2);
+        x.c->author->setProposalLabel(0, "Cognome");                     // the user fixes the label
+        x.c->author->setFieldSize(0);
+        auto heightOf = [&](int size) {
+            x.c->author->setFieldSize(size);
+            return x.c->author->proposals()[1].rect.height();
+        };
+        QVERIFY(heightOf(0) > 0);
+        x.c->author->setFieldSize(2);
+        QCOMPARE(x.c->author->fieldSize(), 2);
+        x.c->author->createChecked();
+        x.c->form->refreshNow();
+        QStringList names; for (auto& f : x.c->form->allFields()) names << f.name;
+        QVERIFY2(names.contains("Cognome"), qPrintable(names.join(",")));
+        x.c->author->setFieldSize(1);
+        net::setOverride({});
+        MainWindow::setDialogHook(nullptr);
+        resetProfiles();
+    }
     void scanCanSkipReading_FR_FRM_15() {
         resetProfiles(); makeProfile();
         QImage im(1650, 700, QImage::Format_RGB32); im.fill(Qt::white);

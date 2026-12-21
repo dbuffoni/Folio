@@ -244,7 +244,14 @@ FPanel {
                 width: props.width; height: 32
                 spacing: Theme.s2
                 FCheckBox { checked: modelData.checked; onToggled: root.author.setProposalChecked(index, checked); Accessible.name: modelData.label }
-                Text { Layout.fillWidth: true; text: modelData.label; color: Theme.text; font.pixelSize: Theme.fontSize; elide: Text.ElideRight }
+                FTextField {
+                    objectName: "fill-proposal-label-" + index
+                    Layout.fillWidth: true; implicitHeight: 28
+                    text: modelData.label === qsTr("(no label)") ? "" : modelData.label
+                    placeholderText: qsTr("(no label)")
+                    onTextEdited: root.author.setProposalLabel(index, text)
+                    Accessible.name: qsTr("Label of the field")
+                }
                 Text { text: modelData.kind; color: Theme.textMuted; font.pixelSize: Theme.fontSmall }
             }
         }
@@ -254,6 +261,23 @@ FPanel {
             Layout.fillWidth: true
             text: qsTr("Nothing that looks like a field was found.")
             color: Theme.textMuted; font.pixelSize: Theme.fontSize; wrapMode: Text.Wrap
+        }
+        RowLayout {
+            visible: root.author && root.author.detected && props.count > 0
+            Layout.fillWidth: true; spacing: Theme.s1
+            Text { text: qsTr("Field size"); color: Theme.textMuted; font.pixelSize: Theme.fontSmall }
+            Repeater {
+                model: [qsTr("Compact"), qsTr("Normal"), qsTr("Large")]
+                delegate: FButton {
+                    required property string modelData
+                    required property int index
+                    objectName: "fill-field-size-" + index
+                    Layout.fillWidth: true
+                    text: modelData; outlined: true
+                    checkable: true; checked: root.author && root.author.fieldSize === index
+                    onClicked: root.author.fieldSize = index
+                }
+            }
         }
         FButton {
             objectName: "fill-create-checked"

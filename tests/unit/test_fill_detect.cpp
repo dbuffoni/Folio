@@ -54,6 +54,19 @@ private slots:
         std::unique_ptr<PdfDoc> d(testpdf::open(testpdf::simple(1, 10)));
         QVERIFY(detectPage(*d, 0).isEmpty());
     }
+    void garbledLabelsAreRepairedFromThePage_FR_FRM_15() {
+        const QStringList vocab{"Firma", "Data", "Numero", "telefono", "FIMmMa"};
+        QCOMPARE(fixGarbledLabel("FIMmMa", vocab), QString("Firma"));
+        QCOMPARE(fixGarbledLabel("Data", vocab), QString("Data"));                 // already fine
+        QCOMPARE(fixGarbledLabel("Numero di tel3fono", vocab), QString("Numero di telefono"));
+        QCOMPARE(fixGarbledLabel("XyZqW", vocab), QString("XyZqW"));               // nothing close: left alone
+        QCOMPARE(fixGarbledLabel("iPhone", vocab), QString("iPhone"));            // no near word on the page: left alone
+    }
+    void flatAreasShareOneTypeSize_FR_FRM_07() {
+        QVector<Area> v; Area a; a.rect = QRectF(10, 10, 100, 14); v << a; a.rect = QRectF(10, 40, 100, 11); v << a;
+        uniformFontSize(v);
+        QVERIFY(v[0].fontSize > 0 && qFuzzyCompare(v[0].fontSize, v[1].fontSize));
+    }
 };
 QTEST_GUILESS_MAIN(TestFillDetect)
 #include "test_fill_detect.moc"

@@ -448,7 +448,7 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
 void uniformFieldHeight(QVector<Area>& a, const QVector<TextLine>& lines) {
     auto base = [](const Area& x) { return x.lineY > 0 ? x.lineY : x.rect.bottom(); };
     auto standing = [&](const Area& x) { return x.kind == AreaKind::Text && x.lineY > 0; };
-    double h = 16;
+    double h = 18;
     for (int i = 0; i < a.size(); ++i) {
         if (!standing(a[i])) continue;
         for (int j = i + 1; j < a.size(); ++j) {
@@ -462,11 +462,70 @@ void uniformFieldHeight(QVector<Area>& a, const QVector<TextLine>& lines) {
             if (clear > 3 && clear < 16 && tl.box.right() > a[i].rect.left() + 2 && tl.box.left() < a[i].rect.right() - 2) h = std::min(h, clear - 0.5);
         }
     }
+    const double room = std::clamp(h, 11.0, 18.0);
     h = std::clamp(h, 11.0, 16.0);
     for (Area& x : a) {
         if (!standing(x)) continue;
+        x.room = room;
         x.rect = QRectF(x.rect.left(), base(x) - h, x.rect.width(), h);
         x.fontSize = std::clamp(std::floor(h * 0.85), 9.0, 12.0);
+    }
+}
+
+void uniformFontSize(QVector<Area>& a) {
+    double minH = 1e9;
+    for (const Area& x : a) if (x.kind == AreaKind::Text && x.fontSize <= 0) minH = std::min(minH, x.rect.height());
+    if (minH > 1e8) return;
+    const double fs = std::clamp(std::floor(minH * 0.85), 8.0, 12.0);
+    for (Area& x : a) if (x.kind == AreaKind::Text && x.fontSize <= 0) x.fontSize = fs;
+}
+
+static bool garbledWord(const QString& w) {
+    if (w.size() < 4) return false;
+    bool lower = false, letters = false, digits = false;
+    for (int i = 0; i < w.size(); ++i) {
+        const QChar c = w[i];
+        if (c.isDigit()) digits = true;
+        if (c.isLetter()) letters = true;
+        if (c.isLower()) lower = true;
+        else if (c.isUpper() && i > 0 && lower && !w[i - 1].isUpper()) return true;     // a capital after lower case inside a word
+    }
+    return letters && digits;
+}
+static int editDistance(const QString& a, const QString& b) {
+    QVector<int> prev(b.size() + 1), cur(b.size() + 1);
+    for (int j = 0; j <= b.size(); ++j) prev[j] = j;
+    for (int i = 1; i <= a.size(); ++i) {
+        cur[0] = i;
+        for (int j = 1; j <= b.size(); ++j) cur[j] = std::min({prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1)});
+        std::swap(prev, cur);
+    }
+    return prev[b.size()];
+}
+QString fixGarbledLabel(const QString& label, const QStringList& vocab) {
+    QStringList out;
+    for (const QString& w : label.split(' ', Qt::SkipEmptyParts)) {
+        if (!garbledWord(w)) { out << w; continue; }
+        QString best; int bd = 3;
+        for (const QString& v : vocab) {
+            if (garbledWord(v) || std::abs(v.size() - w.size()) > 2) continue;
+            const int d = editDistance(w.toLower(), v.toLower());
+            if (d < bd) { bd = d; best = v; }
+        }
+        if (!best.isEmpty() && bd <= 2 && bd * 2 < w.size()) {
+            if (w.at(0).isUpper() && best.at(0).isLower()) best[0] = best.at(0).toUpper();
+            out << best;
+        } else out << w;
+    }
+    return out.join(' ');
+}
+void cleanLabels(QVector<Area>& a, const QVector<TextLine>& lines) {
+    QStringList vocab;
+    for (const TextLine& tl : lines) for (const QString& w : tl.text().split(QRegularExpression("[^\\p{L}\\p{N}]+"), Qt::SkipEmptyParts)) if (w.size() >= 3 && !vocab.contains(w)) vocab << w;
+    for (Area& x : a) if (!x.label.isEmpty()) {
+        QString t = x.label; t.replace(QRegularExpression("[^\\p{L}\\p{N}\\s]"), " ");
+        const QString fixed = fixGarbledLabel(t.simplified(), vocab);
+        if (fixed != t.simplified()) x.label = fixed;
     }
 }
 
@@ -482,6 +541,7 @@ QVector<Area> detectScan(const PdfDoc& d, int page, const QVector<TextLine>& lin
         if (!covered) a << l;
     }
     uniformFieldHeight(a, lines);
+    cleanLabels(a, lines);
     std::sort(a.begin(), a.end(), [](const Area& x, const Area& y) { return x.rect.top() != y.rect.top() ? x.rect.top() < y.rect.top() : x.rect.left() < y.rect.left(); });
     for (int i = 0; i < a.size(); ++i) a[i].id = QStringLiteral("p%1-s%2").arg(page + 1).arg(i + 1);
     return a;
@@ -505,7 +565,11 @@ bool isPictureOnly(const PdfDoc& d, int page) {
 QVector<Area> detectPage(const PdfDoc& d, int page) {
     const QVector<TextLine> lines = d.textLines(page);
     if (isPictureOnly(d, page)) return detectScan(d, page, lines);   // scans: lines and dotted leaders from the picture, plus the recognised labels
-    return detectAreas(page, pagePaths(d, page), lines);
+    QVector<Area> a = detectAreas(page, pagePaths(d, page), lines);
+    uniformFieldHeight(a, lines);                                       // areas standing on a line (dot/underscore leaders) line up with each other
+    uniformFontSize(a);                                                 // and every field of the page gets the same type size
+    cleanLabels(a, lines);
+    return a;
 }
 
 } // namespace folio::fill

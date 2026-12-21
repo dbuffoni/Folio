@@ -253,6 +253,7 @@ class AuthorTool : public Overlay {
     Q_PROPERTY(bool suggestAi READ suggestAi NOTIFY proposalsChanged)            // the local detection found little or only fragments: offer the AI
     Q_PROPERTY(bool aiReady READ aiReady NOTIFY proposalsChanged)                // an AI service is configured
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(int fieldSize READ fieldSize WRITE setFieldSize NOTIFY fieldSizeChanged)   // 0 compact, 1 normal, 2 large: type size of the fields made from proposals
 public:
     explicit AuthorTool(DocumentPage* p);
     ~AuthorTool() override;
@@ -278,6 +279,10 @@ public:
     void createProposals(const QList<int>& indexes);
     Q_INVOKABLE void createChecked();
     Q_INVOKABLE void setProposalChecked(int i, bool on);
+    /// The user fixes a label before Create: it names the field and becomes its tooltip.
+    Q_INVOKABLE void setProposalLabel(int i, const QString& text);
+    int fieldSize() const;
+    void setFieldSize(int s);
     void clearProposals();
     qint64 createAt(int page, const QRectF& rect, fill::Tool t);
     void refreshPanel();
@@ -304,6 +309,7 @@ signals:
     void activeChanged();
     void toolChanged();
     void busyChanged();
+    void fieldSizeChanged();
 private:
     int handleAt(const QRectF& vpRect, const QPointF& vp) const;
     void setError(const QString& e) { if (e != m_error) { m_error = e; emit errorChanged(); } }
