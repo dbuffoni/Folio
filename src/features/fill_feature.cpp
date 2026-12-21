@@ -95,6 +95,8 @@ public:
         ActionList* signMenu = tb->addMenu(QObject::tr("Sign"), "signature");
         ActionList* dateMenu = tb->addMenu(QObject::tr("Date"), "calendar-days");
         ActionList* addMenu = tb->addMenu(QObject::tr("Add"), "plus");
+        // the three menus keep their labels longest (Add is the rightmost, so it would be the first to lose it)
+        for (ActionList* m : {signMenu, dateMenu, addMenu}) m->setProperty("labelPriority", 7);
         for (QAction* a : {ctext, ccheck, ccross, areas}) addMenu->addAction(a);
         addMenu->addSeparator();
         installSignActions(w, signMenu, dateMenu, addMenu);

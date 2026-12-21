@@ -14,6 +14,14 @@ Item {
         anchors.margins: Theme.s4
         anchors.topMargin: Theme.s2
         spacing: Theme.s3
+        // the profile is what Auto-fill reads, so it sits at the top where it is seen first (highlighted until one exists)
+        FButton {
+            objectName: "autofill-profile"; Layout.fillWidth: true
+            text: root.controller && root.controller.hasProfile ? qsTr("Edit profile\u2026") : qsTr("Create your profile\u2026")
+            iconName: "id-card"; outlined: root.controller && root.controller.hasProfile
+            primary: root.controller && !root.controller.hasProfile
+            onClicked: root.controller.editProfile()
+        }
         Text {
             objectName: "autofill-status"
             Layout.fillWidth: true
@@ -92,7 +100,6 @@ Item {
                 onClicked: root.controller.smartScan()
             }
             FButton { objectName: "autofill-reanalyse"; Layout.fillWidth: true; Layout.columnSpan: 2; visible: root.controller.source === "remembered"; text: qsTr("Re-analyse"); iconName: "refresh-cw"; outlined: true; onClicked: root.controller.reanalyse() }
-            FButton { objectName: "autofill-profile"; Layout.fillWidth: true; text: qsTr("Profile\u2026"); iconName: "id-card"; outlined: true; onClicked: root.controller.editProfile() }
             FButton { objectName: "autofill-ai"; Layout.fillWidth: true; text: qsTr("AI settings\u2026"); iconName: "settings"; outlined: true; onClicked: root.controller.aiSettings() }
         }
     }

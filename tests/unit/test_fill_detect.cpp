@@ -2,6 +2,9 @@
 #include "fill_fixtures.h"
 #include "testpdf.h"
 #include <QtTest>
+#include <QBuffer>
+#include <QGuiApplication>
+#include <QPainter>
 using namespace folio;
 using namespace folio::fill;
 
@@ -67,6 +70,44 @@ private slots:
         QVector<Area> crowd; for (int i = 0; i < 28; ++i) crowd << mk(200, "x");
         QVERIFY(looksFragmented(crowd));
     }
+    // ---- scans built in the test (no binary fixtures): a blank form picture, then crooked / noisy / photographed copies of it
+    static QImage blankFormPicture() {
+        const double sc = 3;
+        QImage im(int(595 * sc), int(842 * sc), QImage::Format_RGB32); im.fill(Qt::white);
+        QPainter p(&im); p.setRenderHint(QPainter::Antialiasing); p.scale(sc, sc);
+        QFont f("DejaVu Sans"); f.setPixelSize(11); p.setFont(f); p.setPen(QPen(Qt::black, 1.1));
+        for (int i = 0; i < 6; ++i) { const double y = 140 + i * 38; p.drawText(QPointF(60, y - 3), QStringLiteral("Label %1").arg(i + 1)); p.drawLine(QPointF(140, y), QPointF(520, y)); }
+        for (int i = 0; i < 3; ++i) { const double y = 400 + i * 30; p.drawRect(QRectF(62, y, 9, 9)); p.drawText(QPointF(78, y + 8.5), QStringLiteral("Option %1 OK").arg(i + 1)); }
+        p.drawText(QPointF(60, 560), QStringLiteral("Dodo OOO DDD 000 and more ordinary text so that letters are around"));
+        return im;
+    }
+    static QImage degrade(const QImage& src, double deg, int jpegQuality, bool gradient) {
+        QImage im = src;
+        if (gradient) { QPainter p(&im); QLinearGradient g(0, 0, im.width(), im.height()); g.setColorAt(0, QColor(0, 0, 0, 0)); g.setColorAt(1, QColor(0, 0, 0, 70)); p.fillRect(im.rect(), g); }
+        if (deg != 0) { QTransform t; t.translate(im.width() / 2.0, im.height() / 2.0); t.rotate(deg); t.translate(-im.width() / 2.0, -im.height() / 2.0); im = im.transformed(t, Qt::SmoothTransformation); im = im.copy(0, 0, src.width(), src.height()); }
+        QByteArray ba; QBuffer b(&ba); b.open(QIODevice::WriteOnly); im.save(&b, "JPG", jpegQuality);
+        QImage out; out.loadFromData(ba, "JPG"); return out;
+    }
+    static int count(const QVector<Area>& v, AreaKind k) { int n = 0; for (const Area& a : v) if (a.kind == k) ++n; return n; }
+    void scanKeepsItsFieldsWhenCrooked_FR_FRM_15() {
+        const QImage clean = blankFormPicture();
+        const QVector<Area> a0 = detectFromRaster(0, clean, 3, {});
+        QCOMPARE(count(a0, AreaKind::Text), 6);
+        const QVector<Area> a1 = detectFromRaster(0, degrade(clean, 1.0, 40, false), 3, {});          // slightly crooked, heavy JPEG
+        QCOMPARE(count(a1, AreaKind::Text), 6);
+        const QVector<Area> a2 = detectFromRaster(0, degrade(clean, 2.5, 60, true), 3, {});           // photographed: tilt, shadow
+        QVERIFY2(count(a2, AreaKind::Text) >= 5 && count(a2, AreaKind::Text) <= 7, qPrintable(QString::number(count(a2, AreaKind::Text))));
+    }
+    void scanCheckBoxesAreFound_FR_FRM_15() {
+        const QImage clean = blankFormPicture();
+        int k = 0;
+        for (const QImage& im : {clean, degrade(clean, 1.0, 40, false), degrade(clean, 2.5, 60, true)}) {
+            const QVector<Area> a = detectFromRaster(0, im, 3, {});
+            const bool exact = k++ == 0;                                       // the tilted copies are rotated about the page centre, so only the clean one keeps its place
+            QCOMPARE(count(a, AreaKind::Checkbox), 3);                         // the letters O and D, the digits 0 are not boxes
+            for (const Area& c : a) if (c.kind == AreaKind::Checkbox) { QVERIFY(c.rect.width() > 7 && c.rect.width() < 12); if (exact) QVERIFY(std::abs(c.rect.left() - 62) < 2); }
+        }
+    }
     void garbledLabelsAreRepairedFromThePage_FR_FRM_15() {
         const QStringList vocab{"Firma", "Data", "Numero", "telefono", "FIMmMa"};
         QCOMPARE(fixGarbledLabel("FIMmMa", vocab), QString("Firma"));
@@ -81,5 +122,6 @@ private slots:
         QVERIFY(v[0].fontSize > 0 && qFuzzyCompare(v[0].fontSize, v[1].fontSize));
     }
 };
-QTEST_GUILESS_MAIN(TestFillDetect)
+// a GUI application (not guiless): the scan fixtures draw text with QPainter
+int main(int argc, char** argv) { qputenv("QT_QPA_PLATFORM", "offscreen"); QGuiApplication app(argc, argv); TestFillDetect t; return QTest::qExec(&t, argc, argv); }
 #include "test_fill_detect.moc"

@@ -192,7 +192,7 @@ QVariant ActionList::data(const QModelIndex& idx, int role) const {
         if (t.isEmpty() || t == a->text()) { t = plainText(a->text()); t.remove(QStringLiteral("…")); if (!a->shortcut().isEmpty()) t += QStringLiteral(" (%1)").arg(a->shortcut().toString(QKeySequence::NativeText)); }
         return t;
     }
-    case PriorityRole: { QVariant v = a ? a->property("labelPriority") : QVariant(); return v.isValid() ? v.toInt() : 5; }
+    case PriorityRole: { QVariant v = a ? a->property("labelPriority") : (it.sub ? it.sub->property("labelPriority") : QVariant()); return v.isValid() ? v.toInt() : 5; }
     case IconOnlyRole: return a && a->property("iconOnly").toBool();
     case PrimaryRole: return a && a->property("primary").toBool();
     case ActionRole: return QVariant::fromValue<QObject*>(a);
