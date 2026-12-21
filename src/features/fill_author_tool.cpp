@@ -5,6 +5,7 @@
 #include "ui/settings.h"
 #include "ui/perf.h"
 #include <QBuffer>
+#include <QCoreApplication>
 #include <QEventLoop>
 #include <QKeyEvent>
 #include <QThread>
@@ -130,29 +131,50 @@ qint64 AuthorTool::createAt(int page, const QRectF& rect, Tool t) {
     return id;
 }
 
+int AuthorTool::pageCount() const { return m_page->doc()->pageCount(); }
+
 void AuthorTool::detect() {
     PdfDoc* d = m_page->doc();
-    int page = m_view->currentPage();
+    QList<int> pages{m_view->currentPage()};
+    if (m_allPages) { pages.clear(); for (int i = 0; i < d->pageCount(); ++i) pages << i; }
     m_props.clear();
-    QVector<fill::Area> found;
-    try { found = fill::detectPage(*d, page); } catch (...) {}
     auto* c = controller(m_page);
-    for (const auto& a : found) {
-        bool covered = false;
-        if (c) for (const auto& f : c->form->pageFields(page)) if (f.rect.intersects(a.rect)) { covered = true; break; }
-        if (!covered) m_props << a;
+    ProgressTask* task = nullptr;
+    if (pages.size() > 1) { task = m_page->window()->beginProgress(tr("Detect fields"), tr("Page 1 of %1").arg(pages.size()), true); task->setValue(0); }
+    for (int k = 0; k < pages.size(); ++k) {
+        const int page = pages[k];
+        if (task) {
+            QCoreApplication::processEvents();                       // keeps the window alive and lets Cancel through
+            if (task->cancelled()) break;
+            task->setText(tr("Page %1 of %2").arg(k + 1).arg(pages.size())); task->setValue(double(k) / pages.size());
+        }
+        QVector<fill::Area> found;
+        try { found = fill::detectPage(*d, page); } catch (...) {}
+        for (const auto& a : found) {
+            bool covered = false;
+            if (c) for (const auto& f : c->form->pageFields(page)) if (f.rect.intersects(a.rect)) { covered = true; break; }
+            if (!covered) m_props << a;
+        }
     }
+    if (task) m_page->window()->endProgress(task);
     m_propChecked.clear();
     for (const auto& a : m_props) m_propChecked << !a.label.isEmpty();     // unlabeled proposals are less certain
     m_detected = true;
-    // little found, or only short pieces (a crooked or uneven picture): the AI is worth offering
-    QList<double> widths; for (const auto& a : m_props) widths << a.rect.width();
-    std::sort(widths.begin(), widths.end());
-    m_suggestAi = m_props.size() < 3 || (m_props.size() >= 6 && widths[widths.size() / 2] < 45);
+    m_suggestAi = fill::looksFragmented(m_props);                         // little found, or only pieces: the AI is worth offering
     emit proposalsChanged();
     m_view->update();
 }
 bool AuthorTool::aiReady() const { return smartfill::loadConfig().configured(); }
+
+namespace {
+// What the model costs per page, as measured in our own tests (0 = unknown model).
+double costPerPage(const QString& model) {
+    const QString m = model.toLower();
+    if (m.contains("haiku")) return 0.0008;
+    if (m.contains("sonnet")) return 0.01;
+    return 0;
+}
+}
 
 void AuthorTool::findWithAi() {
     if (m_busy) return;
@@ -160,63 +182,81 @@ void AuthorTool::findWithAi() {
     smartfill::AiConfig cfg = smartfill::loadConfig();
     if (!cfg.configured()) { showAiSettings(w); cfg = smartfill::loadConfig(); if (!cfg.configured()) return; }
     PdfDoc* d = m_page->doc();
-    const int page = m_view->currentPage();
-    const QSizeF ps = d->pageSize(page);
-    RenderOptions ro; ro.scale = std::min(150.0 / 72.0, 1700.0 / std::max(ps.width(), ps.height())); ro.annotations = false;
-    const QImage im = d->render(page, ro);
-    QByteArray png; { QBuffer b(&png); b.open(QIODevice::WriteOnly); im.save(&b, "PNG"); }
+    QList<int> pages{m_view->currentPage()};
+    if (m_allPages) { pages.clear(); for (int i = 0; i < d->pageCount(); ++i) pages << i; }
     // what leaves the computer is shown first, and the server is approved once
     const QString mode = cfg.baseUrl + "|" + cfg.model + "|locate";
     auto& st = settings::store();
     if (st.value("ai/preflightOk").toString() != mode) {
+        const double per = costPerPage(cfg.model);
+        const QString estimate = per > 0 ? tr("About %1 USD for %n page(s), going by our tests with this model.", "", int(pages.size())).arg(per * pages.size(), 0, 'f', 4)
+                                         : tr("The cost depends on your service and model.");
         const QVariantMap res = w.execDialog("fillsign/FillSmartPreflight",
-            {{"host", QUrl(cfg.baseUrl).host()}, {"model", cfg.model}, {"local", cfg.local()}, {"labels", QStringList{}}, {"keys", QStringList{}}, {"image", true}, {"count", 0}, {"locate", true}});
+            {{"host", QUrl(cfg.baseUrl).host()}, {"model", cfg.model}, {"local", cfg.local()}, {"labels", QStringList{}}, {"keys", QStringList{}}, {"image", true}, {"count", 0}, {"locate", true},
+             {"pages", int(pages.size())}, {"estimate", estimate}});
         if (!res.value("accepted").toBool()) return;
         if (res.value("remember").toBool()) { st.setValue("ai/preflightOk", mode); st.sync(); }
     }
-    if (!ensureHostsApproved(w, {cfg.endpoint()}, tr("ask your AI service to find the fields on this page"))) return;
+    if (!ensureHostsApproved(w, {cfg.endpoint()}, pages.size() > 1 ? tr("ask your AI service to find the fields on the pages of this document") : tr("ask your AI service to find the fields on this page"))) return;
 
-    auto out = std::make_shared<smartfill::Located>();
     ProgressTask* task = w.beginProgress(tr("Find fields with AI"), tr("Asking %1…").arg(QUrl(cfg.baseUrl).host()), true);
     task->setObjectName("smartfill-progress");
     auto cancelled = std::make_shared<std::atomic<bool>>(false);
     QObject::connect(task, &ProgressTask::cancelRequested, task, [cancelled] { cancelled->store(true); });
     m_busy = true; emit busyChanged();
-    const QSize px = im.size();
-    QThread* th = QThread::create([=] { *out = smartfill::locateFields(cfg, png, px, ps); });
-    QEventLoop loop;
-    QObject::connect(th, &QThread::finished, &loop, &QEventLoop::quit);
-    QObject::connect(task, &ProgressTask::cancelRequested, &loop, &QEventLoop::quit);
-    th->start();
-    loop.exec();
-    const bool wasCancelled = cancelled->load();
-    if (wasCancelled) QObject::connect(th, &QThread::finished, th, &QObject::deleteLater);   // the request ends on its own; its answer is dropped
-    else { th->wait(); delete th; }
+    auto* c = controller(m_page);
+    QVector<fill::Area> found;
+    QString firstError;
+    int done = 0;
+    for (int page : pages) {
+        if (cancelled->load()) break;
+        if (pages.size() > 1) { task->setText(tr("Page %1 of %2 · asking %3…").arg(done + 1).arg(pages.size()).arg(QUrl(cfg.baseUrl).host())); task->setValue(double(done) / pages.size()); }
+        const QSizeF ps = d->pageSize(page);
+        RenderOptions ro; ro.scale = std::min(150.0 / 72.0, 1700.0 / std::max(ps.width(), ps.height())); ro.annotations = false;
+        const QImage im = d->render(page, ro);
+        QByteArray png; { QBuffer b(&png); b.open(QIODevice::WriteOnly); im.save(&b, "PNG"); }
+        auto out = std::make_shared<smartfill::Located>();
+        const QSize px = im.size();
+        QThread* th = QThread::create([=] { *out = smartfill::locateFields(cfg, png, px, ps); });
+        QEventLoop loop;
+        QObject::connect(th, &QThread::finished, &loop, &QEventLoop::quit);
+        QObject::connect(task, &ProgressTask::cancelRequested, &loop, &QEventLoop::quit);
+        th->start();
+        loop.exec();
+        if (cancelled->load()) { QObject::connect(th, &QThread::finished, th, &QObject::deleteLater); break; }   // the request ends on its own; its answer is dropped
+        th->wait(); delete th;
+        if (!out->error.isEmpty()) { firstError = out->error; break; }
+        ++done;
+        const QVector<TextLine> lines = d->textLines(page);
+        QVector<fill::Area> mine;
+        int n = 0;
+        for (const auto& f : out->fields) {
+            fill::Area a;
+            if (f.kind == "line" || f.kind == "dots") {
+                a = fill::areaFromLine(page, QRectF(f.box.left(), f.box.center().y(), f.box.width(), 0), f.kind == "dots", lines);
+            } else {
+                a.page = page; a.rect = f.box; a.kind = f.kind == "checkbox" ? fill::AreaKind::Checkbox : fill::AreaKind::Text; a.lineY = f.box.bottom();
+            }
+            if (!f.label.isEmpty()) a.label = f.label;                      // the model read the whole label; the OCR may not have
+            a.confidence = 0.65;
+            a.id = QStringLiteral("p%1-ai%2").arg(page + 1).arg(++n);
+            bool covered = false;
+            if (c) for (const auto& ef : c->form->pageFields(page)) if (ef.rect.intersects(a.rect)) { covered = true; break; }
+            if (!covered) mine << a;
+        }
+        fill::uniformFieldHeight(mine, lines);                              // the model gives thin bands: same height and font as local findings
+        fill::cleanLabels(mine, lines);
+        found += mine;
+    }
     m_busy = false; emit busyChanged();
     w.endProgress(task);
-    if (wasCancelled) return;
-    if (!out->error.isEmpty()) { setError(out->error); w.error(tr("The AI could not find the fields."), out->error); return; }
-    setError({});
-    const QVector<TextLine> lines = d->textLines(page);
-    auto* c = controller(m_page);
-    m_props.clear();
-    int n = 0;
-    for (const auto& f : out->fields) {
-        fill::Area a;
-        if (f.kind == "line" || f.kind == "dots") {
-            a = fill::areaFromLine(page, QRectF(f.box.left(), f.box.center().y(), f.box.width(), 0), f.kind == "dots", lines);
-        } else {
-            a.page = page; a.rect = f.box; a.kind = f.kind == "checkbox" ? fill::AreaKind::Checkbox : fill::AreaKind::Text; a.lineY = f.box.bottom();
-        }
-        if (!f.label.isEmpty()) a.label = f.label;                      // the model read the whole label; the OCR may not have
-        a.confidence = 0.65;
-        a.id = QStringLiteral("p%1-ai%2").arg(page + 1).arg(++n);
-        bool covered = false;
-        if (c) for (const auto& ef : c->form->pageFields(page)) if (ef.rect.intersects(a.rect)) { covered = true; break; }
-        if (!covered) m_props << a;
-    }
-    fill::uniformFieldHeight(m_props, lines);                            // the model gives thin bands: same height and font as local findings
-    fill::cleanLabels(m_props, lines);
+    if (cancelled->load()) return;
+    if (!firstError.isEmpty()) {
+        setError(firstError);
+        w.error(done > 0 ? tr("The AI answered for %n page(s) and then stopped.", "", done) : tr("The AI could not find the fields."), firstError);
+        if (done == 0) return;
+    } else setError({});
+    m_props = found;
     m_propChecked.clear();
     for (const auto& a : m_props) m_propChecked << true;
     m_detected = true; m_suggestAi = false;

@@ -562,6 +562,17 @@ bool isPictureOnly(const PdfDoc& d, int page) {
     return true;
 }
 
+bool looksFragmented(const QVector<Area>& a) {
+    const int n = a.size();
+    if (n < 3) return true;
+    if (n > 25) return true;
+    if (n < 6) return false;
+    QList<double> w; int shortOnes = 0, unlabeled = 0;
+    for (const Area& x : a) { w << x.rect.width(); if (x.rect.width() < 45) ++shortOnes; if (x.label.isEmpty()) ++unlabeled; }
+    std::sort(w.begin(), w.end());
+    return w[w.size() / 2] < 45 || shortOnes * 10 >= n * 4 || unlabeled * 2 >= n;
+}
+
 QVector<Area> detectPage(const PdfDoc& d, int page) {
     const QVector<TextLine> lines = d.textLines(page);
     if (isPictureOnly(d, page)) return detectScan(d, page, lines);   // scans: lines and dotted leaders from the picture, plus the recognised labels

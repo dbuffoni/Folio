@@ -15,6 +15,8 @@ FDialog {
     property bool image: false
     property int count: 0
     property bool locate: false
+    property int pages: 1
+    property string estimate: ""
     title: qsTr("Send to the AI model?")
     acceptText: qsTr("Send")
     dialogWidth: 520
@@ -29,7 +31,9 @@ FDialog {
         visible: root.locate
         title: qsTr("What is sent")
         Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; font.pixelSize: Theme.fontSize
-               text: qsTr("The image of the current page is sent, and the model answers where the fields are.") }
+               text: root.pages > 1 ? qsTr("The image of each of the %1 pages is sent, one request per page, and the model answers where the fields are.").arg(root.pages)
+                                    : qsTr("The image of the current page is sent, and the model answers where the fields are.") }
+        Text { visible: root.estimate !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.textMuted; font.pixelSize: Theme.fontSize; text: root.estimate }
         Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.success; font.pixelSize: Theme.fontSize
                text: qsTr("Nothing from your profile is sent.") }
     }

@@ -51,6 +51,9 @@ QString fixGarbledLabel(const QString& label, const QStringList& vocab);
 void cleanLabels(QVector<Area>& areas, const QVector<TextLine>& lines);
 /// Everything we can tell about a picture-only page: the raster lines first, the colon labels for what they did not cover.
 QVector<Area> detectScan(const PdfDoc& d, int page, const QVector<TextLine>& lines);
+/// Detection that found little, or only pieces (a crooked or uneven picture): worth offering the AI. Fewer than 3 areas; or 6 or more
+/// with short median or many short ones (< 45 pt), half without a label, or an implausible crowd (> 25).
+bool looksFragmented(const QVector<Area>& areas);
 /// Detect on one page of an open document. GUI thread; run it off the paint path (cache per generation).
 QVector<Area> detectPage(const PdfDoc& d, int page);
 

@@ -19,6 +19,7 @@ FDialog {
         function test(a, b, k) {} function removeKey() {} }
     readonly property bool isLocal: /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:\/]|$)/i.test(url.text.trim())
     readonly property var presets: [
+        { name: "OpenRouter (Claude Haiku 5.5, recommended)", url: "https://openrouter.ai/api/v1", model: "anthropic/claude-haiku-5.5" },
         { name: "OpenAI", url: "https://api.openai.com/v1" },
         { name: "Ollama (this computer)", url: "http://localhost:11434/v1" },
         { name: "LM Studio (this computer)", url: "http://localhost:1234/v1" },
@@ -36,11 +37,21 @@ FDialog {
             id: preset; objectName: "ai-preset"; Layout.fillWidth: true
             model: root.presets.map(function (p) { return p.name })
             currentIndex: { for (var i = 0; i < root.presets.length - 1; ++i) if (root.presets[i].url === root.baseUrl) return i; return root.presets.length - 1 }
-            onActivated: if (root.presets[currentIndex].url !== "") url.text = root.presets[currentIndex].url
+            onActivated: {
+                const p = root.presets[currentIndex]
+                if (p.url !== "") url.text = p.url
+                if (p.model) modelField.text = p.model
+            }
         }
     }
     FField { label: qsTr("Address"); FTextField { id: url; objectName: "ai-url"; Layout.fillWidth: true; text: root.baseUrl; placeholderText: "https://api.openai.com/v1" } }
     FField { label: qsTr("Model"); FTextField { id: modelField; objectName: "ai-model"; Layout.fillWidth: true; text: root.model; placeholderText: qsTr("e.g. gpt-4o-mini, llama3.1") } }
+    Text {
+        objectName: "ai-openrouter-hint"
+        visible: url.text.indexOf("openrouter.ai") >= 0
+        Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.textMuted; font.pixelSize: Theme.fontSmall
+        text: qsTr("Recommended: anthropic/claude-haiku-5.5, about 0.0008 USD per page when it finds fields on a scan. You need an OpenRouter key.")
+    }
     FField {
         label: root.isLocal ? qsTr("Key (not needed for a server on this computer)") : qsTr("Key")
         RowLayout {
