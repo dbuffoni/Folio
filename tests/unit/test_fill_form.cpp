@@ -117,6 +117,18 @@ private slots:
         QVERIFY(f.rect.width() < f.rect.height() + 1 || f.rect.height() < f.rect.width());
         QCOMPARE(qRound(f.rect.height()), 180);
     }
+    void fixedFontSizeOnCreatedTextFields_FR_FRM_08() {
+        std::unique_ptr<PdfDoc> d(testpdf::open(testpdf::simple(1, 5)));
+        auto mk = [&](const QString& nm, QRectF r, double fs) { FieldSpec s; s.tool = Tool::Text; s.page = 0; s.rect = r; s.name = nm; s.fontSize = fs; return s; };
+        createField(*d, mk("Fixed", {100, 100, 200, 13}, 10));
+        createField(*d, mk("Auto", {100, 130, 200, 13}, 0));
+        const QString out = QDir::tempPath() + "/fill-fixed-font.pdf";
+        QString err; QVERIFY(d->save(out, {}, &err));
+        QProcess q; q.start("qpdf", {"--qdf", "--object-streams=disable", out, "-"}); QVERIFY(q.waitForFinished());
+        const QByteArray bytes = q.readAllStandardOutput();
+        QVERIFY(bytes.contains("/Helv 10 Tf"));                                // the fixed one keeps its size whatever the box height
+        QVERIFY(bytes.contains("/Helv 0 Tf"));                                 // the other still follows the box
+    }
     void authoringAllTools_FR_FRM_08_11_16() {
         std::unique_ptr<PdfDoc> d(testpdf::open(testpdf::simple(1, 5)));
         QSet<QString> taken;

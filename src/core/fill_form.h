@@ -80,6 +80,7 @@ struct FieldSpec {
     QString tooltip;
     bool required = false, readOnly = false, comb = false;
     int maxLen = 0;
+    double fontSize = 0;            // text fields: fixed size in pt (0 = automatic, follows the height of the box)
     QVector<Option> options;
     QString caption;                // push buttons
     QString exportValue;            // radio / checkbox on-state (default "Yes", radio "Choice1"...)
