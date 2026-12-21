@@ -216,6 +216,7 @@ void AuthorTool::findWithAi() {
         if (!covered) m_props << a;
     }
     fill::uniformFieldHeight(m_props, lines);                            // the model gives thin bands: same height and font as local findings
+    fill::cleanLabels(m_props, lines);
     m_propChecked.clear();
     for (const auto& a : m_props) m_propChecked << true;
     m_detected = true; m_suggestAi = false;
@@ -232,6 +233,17 @@ QVariantList AuthorTool::proposalList() const {
     return out;
 }
 void AuthorTool::setProposalChecked(int i, bool on) { if (i >= 0 && i < m_propChecked.size()) { m_propChecked[i] = on; emit proposalsChanged(); } }
+void AuthorTool::setProposalLabel(int i, const QString& text) {
+    if (i < 0 || i >= m_props.size()) return;
+    m_props[i].label = text.simplified();
+}
+int AuthorTool::fieldSize() const { return std::clamp(settings::store().value("fill/fieldSize", 1).toInt(), 0, 2); }
+void AuthorTool::setFieldSize(int s) {
+    s = std::clamp(s, 0, 2);
+    if (s == fieldSize()) return;
+    settings::store().setValue("fill/fieldSize", s);
+    emit fieldSizeChanged();
+}
 void AuthorTool::createChecked() {
     QList<int> idx;
     for (int i = 0; i < m_propChecked.size(); ++i) if (m_propChecked[i]) idx << i;
@@ -247,6 +259,12 @@ void AuthorTool::createProposals(const QList<int>& idx) {
         if (i < 0 || i >= m_props.size()) continue;
         const auto& a = m_props[i];
         fill::FieldSpec s; s.page = a.page; s.rect = a.rect; s.fontSize = a.fontSize;
+        if (a.kind == fill::AreaKind::Text && a.lineY > 0 && fieldSize() > 0) {            // Normal / Large: bigger type, the box rises over the free space above its line
+            const double target = fieldSize() == 1 ? 10.0 : 12.0;
+            const double h = std::clamp(target * 1.4, a.rect.height(), std::max(a.rect.height(), a.room));
+            s.rect = QRectF(a.rect.left(), a.rect.bottom() - h, a.rect.width(), h);
+            s.fontSize = std::max(a.fontSize, std::min(target, std::floor(h * 0.95 * 2) / 2));
+        }
         s.tool = a.kind == fill::AreaKind::Checkbox ? Tool::Checkbox : Tool::Text;
         if (a.kind == fill::AreaKind::Comb) { s.comb = true; s.maxLen = a.cells; }
         s.name = fill::autoName(s.tool, a.label, taken);

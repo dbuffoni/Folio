@@ -20,6 +20,7 @@ struct Area {
     double lineY = -1;        // y of the printed line the text should stand on (-1 = none)
     double confidence = 0.8;
     double fontSize = 0;      // pt for the field made from this area (0 = automatic)
+    double room = 0;          // tallest the box may grow without touching its neighbours (pt, 0 = unknown)
     QString id;               // p{page+1}-a{n}
 };
 
@@ -41,6 +42,13 @@ Area areaFromLine(int page, const QRectF& line, bool dotted, const QVector<TextL
 /// Scans: gives every text area standing on a line the same height and a fixed font size, bottom edge on the line, so the fields made
 /// from them look alike, do not overlap each other and do not climb into the text above (page space).
 void uniformFieldHeight(QVector<Area>& areas, const QVector<TextLine>& lines);
+/// Flat pages: every text area that has no type size yet gets the same one, from the shortest box (fields from one page look alike).
+void uniformFontSize(QVector<Area>& areas);
+/// A label read by OCR with garbled words ("FIMmMa"): a word with capitals inside or letters mixed with digits is replaced by the closest
+/// word the page prints elsewhere (`vocab`, edit distance up to 2), otherwise left as it is.
+QString fixGarbledLabel(const QString& label, const QStringList& vocab);
+/// Applies fixGarbledLabel to every area, with the words of the page's text as vocabulary.
+void cleanLabels(QVector<Area>& areas, const QVector<TextLine>& lines);
 /// Everything we can tell about a picture-only page: the raster lines first, the colon labels for what they did not cover.
 QVector<Area> detectScan(const PdfDoc& d, int page, const QVector<TextLine>& lines);
 /// Detect on one page of an open document. GUI thread; run it off the paint path (cache per generation).
