@@ -37,6 +37,18 @@ Rectangle {
             }
         }
     }
+    // The sidebar's own handle: hides the panel and brings it back (the rail stays, so it is always at the page's left edge). F4 does the same.
+    FButton {
+        id: handle
+        objectName: "sidebar-toggle"
+        readonly property bool open: root.narrow ? root.overlayOpen : root.page.sidebarVisible
+        anchors.horizontalCenter: rail.horizontalCenter
+        anchors.bottom: parent.bottom; anchors.bottomMargin: Theme.s3
+        width: 36; height: 36
+        iconName: open ? "panel-left-close" : "panel-left-open"; text: open ? qsTr("Hide sidebar") : qsTr("Show sidebar"); showText: false
+        tip: (open ? qsTr("Hide sidebar") : qsTr("Show sidebar")) + "  (F4)"
+        onClicked: { if (root.narrow) root.overlayToggled(); else root.page.sidebarVisible = !root.page.sidebarVisible }
+    }
     Rectangle { x: rail.width; width: 1; height: parent.height; color: Theme.border }
     SidebarPanel { id: panel; visible: root.panelOpen; x: rail.width + 1; width: 250; height: parent.height; page: root.page }
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.border }
