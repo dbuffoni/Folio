@@ -253,6 +253,8 @@ class AuthorTool : public Overlay {
     Q_PROPERTY(bool suggestAi READ suggestAi NOTIFY proposalsChanged)            // the local detection found little or only fragments: offer the AI
     Q_PROPERTY(bool aiReady READ aiReady NOTIFY proposalsChanged)                // an AI service is configured
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(bool allPages READ allPages WRITE setAllPages NOTIFY allPagesChanged)         // Detect fields / Find with AI on every page of the document
+    Q_PROPERTY(int pageCount READ pageCount CONSTANT)
     Q_PROPERTY(int fieldSize READ fieldSize WRITE setFieldSize NOTIFY fieldSizeChanged)   // 0 compact, 1 normal, 2 large: type size of the fields made from proposals
 public:
     explicit AuthorTool(DocumentPage* p);
@@ -281,6 +283,9 @@ public:
     Q_INVOKABLE void setProposalChecked(int i, bool on);
     /// The user fixes a label before Create: it names the field and becomes its tooltip.
     Q_INVOKABLE void setProposalLabel(int i, const QString& text);
+    bool allPages() const { return m_allPages; }
+    void setAllPages(bool on) { if (on != m_allPages) { m_allPages = on; emit allPagesChanged(); } }
+    int pageCount() const;
     int fieldSize() const;
     void setFieldSize(int s);
     void clearProposals();
@@ -310,6 +315,7 @@ signals:
     void toolChanged();
     void busyChanged();
     void fieldSizeChanged();
+    void allPagesChanged();
 private:
     int handleAt(const QRectF& vpRect, const QPointF& vp) const;
     void setError(const QString& e) { if (e != m_error) { m_error = e; emit errorChanged(); } }
@@ -319,7 +325,7 @@ private:
     fill::Tool m_tool = fill::Tool::Text;
     qint64 m_sel = 0;
     int m_selPage = -1;
-    bool m_drag = false, m_resize = false, m_detected = false, m_suggestAi = false, m_busy = false;
+    bool m_drag = false, m_resize = false, m_detected = false, m_suggestAi = false, m_busy = false, m_allPages = false;
     int m_handle = -1;
     QPointF m_start, m_cur;
     QRectF m_startRect, m_liveRect;

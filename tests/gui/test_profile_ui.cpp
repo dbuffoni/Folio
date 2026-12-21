@@ -458,6 +458,40 @@ private slots:
         MainWindow::setDialogHook(nullptr);
         resetProfiles();
     }
+    void detectAndFindWithAiOnAllPages_FR_AIF_14() {
+        resetProfiles(); makeProfile(); configureAi();
+        QImage im(1275, 825, QImage::Format_RGB32); im.fill(Qt::white);
+        QByteArray png; { QBuffer b(&png); b.open(QIODevice::WriteOnly); im.save(&b, "PNG"); }
+        std::unique_ptr<PdfDoc> d0(testpdf::open(testpdf::build({testpdf::PageSpec{}, testpdf::PageSpec{}})));
+        d0->edit("scan", [&] { edit::placeImage(*d0, 0, png, QRectF(0, 0, 595, 385)); edit::placeImage(*d0, 1, png, QRectF(0, 0, 595, 385)); });
+        auto x = open(d0->toBytes(), "allpages.pdf");
+        QCOMPARE(x.c->author->pageCount(), 2);
+        int calls = 0;
+        net::setOverride([&](const net::Request&) {
+            ++calls;
+            QJsonArray fields{QJsonObject{{"label", QString("Name %1").arg(calls)}, {"kind", "line"}, {"box", QJsonArray{300, 200, 900, 208}}}};
+            net::Response a; a.status = 200; a.body = envelope(QJsonObject{{"fields", fields}});
+            return a;
+        });
+        QVariantMap seenProps;
+        MainWindow::setDialogHook([&](const QString& n, const QVariantMap& props, QVariantMap& res) {
+            if (n == "fillsign/FillSmartPreflight") { seenProps = props; res["accepted"] = true; res["remember"] = false; return true; }
+            return false;
+        });
+        x.c->author->setAllPages(true);
+        x.c->author->findWithAi();
+        QCOMPARE(calls, 2);                                                  // one request per page
+        QCOMPARE(seenProps.value("pages").toInt(), 2);
+        QVERIFY(!seenProps.value("estimate").toString().isEmpty());
+        QSet<int> pagesSeen; for (const auto& a : x.c->author->proposals()) pagesSeen << a.page;
+        QCOMPARE(pagesSeen, QSet<int>({0, 1}));
+        x.c->author->detect();                                               // local detection over every page too (nothing to find on blank pictures)
+        QVERIFY(x.c->author->detected());
+        x.c->author->setAllPages(false);
+        net::setOverride({});
+        MainWindow::setDialogHook(nullptr);
+        resetProfiles();
+    }
     void scanCanSkipReading_FR_FRM_15() {
         resetProfiles(); makeProfile();
         QImage im(1650, 700, QImage::Format_RGB32); im.fill(Qt::white);

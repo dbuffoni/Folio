@@ -54,6 +54,19 @@ private slots:
         std::unique_ptr<PdfDoc> d(testpdf::open(testpdf::simple(1, 10)));
         QVERIFY(detectPage(*d, 0).isEmpty());
     }
+    void fragmentedDetectionIsRecognised_FR_FRM_15() {
+        auto mk = [](double w, const QString& label) { Area a; a.rect = QRectF(0, 0, w, 12); a.label = label; return a; };
+        QVERIFY(looksFragmented({}));                                          // nothing found
+        QVERIFY(looksFragmented({mk(200, "a"), mk(200, "b")}));                // fewer than 3
+        QVector<Area> good; for (int i = 0; i < 8; ++i) good << mk(200, "label");
+        QVERIFY(!looksFragmented(good));
+        QVector<Area> pieces = good; for (int i = 0; i < 4; ++i) pieces[i].rect.setWidth(20);   // short pieces, though the median is long
+        QVERIFY(looksFragmented(pieces));
+        QVector<Area> blind = good; for (int i = 0; i < 4; ++i) blind[i].label.clear();           // half without a label
+        QVERIFY(looksFragmented(blind));
+        QVector<Area> crowd; for (int i = 0; i < 28; ++i) crowd << mk(200, "x");
+        QVERIFY(looksFragmented(crowd));
+    }
     void garbledLabelsAreRepairedFromThePage_FR_FRM_15() {
         const QStringList vocab{"Firma", "Data", "Numero", "telefono", "FIMmMa"};
         QCOMPARE(fixGarbledLabel("FIMmMa", vocab), QString("Firma"));

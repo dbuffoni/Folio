@@ -209,6 +209,13 @@ FPanel {
             text: qsTr("Suggest fields for this page from lines, boxes and underscores.")
             color: Theme.textMuted; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
         }
+        FCheckBox {
+            objectName: "fill-all-pages"
+            visible: root.author && root.author.pageCount > 1
+            text: qsTr("All %1 pages").arg(root.author ? root.author.pageCount : 0)
+            checked: root.author && root.author.allPages
+            onToggled: root.author.allPages = checked
+        }
         FButton {
             objectName: "fill-detect"
             text: qsTr("Detect fields"); iconName: "wand-sparkles"; outlined: true
