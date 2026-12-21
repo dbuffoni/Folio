@@ -445,6 +445,23 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
     return out;
 }
 
+void tidyAreas(QVector<Area>& areas) {
+    std::sort(areas.begin(), areas.end(), [](const Area& x, const Area& y) { return x.rect.bottom() != y.rect.bottom() ? x.rect.bottom() < y.rect.bottom() : x.rect.left() < y.rect.left(); });
+    for (int i = 0; i < areas.size(); ++i) {
+        Area& a = areas[i];
+        if (a.kind != AreaKind::Text || a.lineY < 0) continue;
+        const double bottom = a.lineY + 1;
+        double top = std::max(a.rect.top(), bottom - 12.5);        // what areaFromLine kept clear of the printed text above
+        for (int j = 0; j < areas.size(); ++j) {                    // and of the area above, when they stand over each other
+            if (j == i) continue;
+            const Area& o = areas[j];
+            if (o.rect.bottom() <= bottom - 6 && o.rect.right() > a.rect.left() && o.rect.left() < a.rect.right()) top = std::max(top, o.rect.bottom() + 0.5);
+        }
+        top = std::min(top, bottom - 9);
+        a.rect.setTop(top); a.rect.setBottom(bottom);
+    }
+}
+
 QVector<Area> detectScan(const PdfDoc& d, int page, const QVector<TextLine>& lines) {
     RenderOptions ro; ro.scale = 3; ro.annotations = false;
     const QImage im = const_cast<PdfDoc&>(d).render(page, ro);
@@ -456,6 +473,7 @@ QVector<Area> detectScan(const PdfDoc& d, int page, const QVector<TextLine>& lin
         for (const TextLine& tl : lines) if (!covered && tl.box.top() > l.rect.center().y() && tl.box.top() < l.rect.bottom() + 8 && tl.box.right() > l.rect.left() && tl.box.left() < l.rect.right()) covered = true;
         if (!covered) a << l;
     }
+    tidyAreas(a);
     std::sort(a.begin(), a.end(), [](const Area& x, const Area& y) { return x.rect.top() != y.rect.top() ? x.rect.top() < y.rect.top() : x.rect.left() < y.rect.left(); });
     for (int i = 0; i < a.size(); ++i) a[i].id = QStringLiteral("p%1-s%2").arg(page + 1).arg(i + 1);
     return a;

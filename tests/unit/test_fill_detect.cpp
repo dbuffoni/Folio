@@ -36,6 +36,16 @@ private slots:
         std::unique_ptr<PdfDoc> d(testpdf::open(testpdf::simple(1, 10)));
         QVERIFY(detectPage(*d, 0).isEmpty());
     }
+    void tidyAreasStandOnTheirLines_FR_FRM_15() {
+        // lines 12 and 17 pt apart with ragged heights: each box ends 1 pt under its line, none climbs into the one above
+        auto mk = [](double left, double w, double lineY, double h) { Area a; a.rect = QRectF(left, lineY - h, w, h + 1); a.lineY = lineY; return a; };
+        QVector<Area> v{mk(150, 280, 100, 16), mk(150, 280, 112, 16), mk(80, 280, 129, 12), mk(200, 40, 129, 16)};
+        tidyAreas(v);
+        for (const Area& a : v) { QVERIFY(qFuzzyCompare(a.rect.bottom(), a.lineY + 1)); QVERIFY(a.rect.height() >= 9 && a.rect.height() <= 12.6); }
+        std::sort(v.begin(), v.end(), [](const Area& x, const Area& y) { return x.rect.top() < y.rect.top(); });
+        QVERIFY(v[0].rect.bottom() <= v[1].rect.top() + 0.01 || v[0].rect.right() < v[1].rect.left());
+        QVERIFY2(v[1].rect.top() >= 100 + 1 + 0.4, "the second box starts below the first line");
+    }
 };
 QTEST_GUILESS_MAIN(TestFillDetect)
 #include "test_fill_detect.moc"

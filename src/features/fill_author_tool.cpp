@@ -242,12 +242,16 @@ void AuthorTool::createProposals(const QList<int>& idx) {
     PdfDoc* d = m_page->doc();
     QSet<QString> taken = fill::takenNames(*d);
     QVector<fill::FieldSpec> specs;
+    double minH = 1e9;                                              // one type size for the whole batch: the smallest box decides
+    for (int i : idx) if (i >= 0 && i < m_props.size() && m_props[i].kind == fill::AreaKind::Text) minH = std::min(minH, m_props[i].rect.height());
+    const double fontSize = minH < 1e8 ? std::clamp(minH - 2.5, 8.0, 10.0) : 0.0;
     for (int i : idx) {
         if (i < 0 || i >= m_props.size()) continue;
         const auto& a = m_props[i];
         fill::FieldSpec s; s.page = a.page; s.rect = a.rect;
         s.tool = a.kind == fill::AreaKind::Checkbox ? Tool::Checkbox : Tool::Text;
         if (a.kind == fill::AreaKind::Comb) { s.comb = true; s.maxLen = a.cells; }
+        if (s.tool == Tool::Text && !s.comb) s.fontSize = fontSize;
         s.name = fill::autoName(s.tool, a.label, taken);
         taken.insert(s.name);
         if (!a.label.isEmpty()) s.tooltip = a.label;
