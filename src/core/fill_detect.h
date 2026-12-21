@@ -19,6 +19,7 @@ struct Area {
     bool leader = false;      // run of dots/underscores in the text
     double lineY = -1;        // y of the printed line the text should stand on (-1 = none)
     double confidence = 0.8;
+    double fontSize = 0;      // pt for the field made from this area (0 = automatic)
     QString id;               // p{page+1}-a{n}
 };
 
@@ -37,6 +38,9 @@ QVector<Area> detectFromRaster(int page, const QImage& gray, double scale, const
 /// A text area standing on a printed line (page space; `line` has its left end, y and width): labelled from the recognised words before it
 /// (or the line above), starting after them and staying below the text line above.
 Area areaFromLine(int page, const QRectF& line, bool dotted, const QVector<TextLine>& lines);
+/// Scans: gives every text area standing on a line the same height and a fixed font size, bottom edge on the line, so the fields made
+/// from them look alike, do not overlap each other and do not climb into the text above (page space).
+void uniformFieldHeight(QVector<Area>& areas, const QVector<TextLine>& lines);
 /// Everything we can tell about a picture-only page: the raster lines first, the colon labels for what they did not cover.
 QVector<Area> detectScan(const PdfDoc& d, int page, const QVector<TextLine>& lines);
 /// Detect on one page of an open document. GUI thread; run it off the paint path (cache per generation).

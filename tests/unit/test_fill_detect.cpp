@@ -32,6 +32,24 @@ private slots:
         // geometry in page space: the surname leader sits near the top (y small), above First name
         QVERIFY(sur->rect.top() < fn->rect.top());
     }
+    void scanFieldsShareHeightAndFontAndDoNotOverlap_FR_FRM_15() {
+        // the lines of test_form_pic.pdf, page 1: rows 13 pt apart; the fields made from them must look alike
+        auto text = [](double x, double y, double w) { Area a; a.kind = AreaKind::Text; a.lineY = y; a.rect = QRectF(x, y - 17 + (int(y) % 3), w, 14 + (int(y) % 4)); return a; };   // uneven heights, as the detector found them
+        QVector<Area> v{text(159, 182, 271), text(150, 195, 282), text(81, 221, 282), text(260, 234, 282), text(203, 245, 48), text(112, 324, 127)};
+        auto line = [](const QString& t, QRectF box) { TextLine l; l.box = box; double x = box.left(); for (QChar c : t) { l.chars.push_back({c, QRectF(x, box.top(), box.width() / t.size(), box.height())}); x += box.width() / t.size(); } return l; };
+        QVector<TextLine> lines{line("indirizzo di residenza (comune, via e cap)", QRectF(81, 198, 230, 12))};
+        uniformFieldHeight(v, lines);
+        for (const Area& a : v) {
+            QCOMPARE(a.rect.height(), v[0].rect.height());
+            QCOMPARE(a.fontSize, v[0].fontSize);
+            QCOMPARE(a.rect.bottom(), a.lineY);                        // standing on its line
+        }
+        QVERIFY(v[0].rect.height() >= 11 && v[0].rect.height() <= 16);
+        QVERIFY(v[0].fontSize >= 9 && v[0].fontSize <= 12);
+        for (int i = 0; i < v.size(); ++i) for (int j = i + 1; j < v.size(); ++j)
+            QVERIFY2(!v[i].rect.adjusted(0, 0.01, 0, -0.01).intersects(v[j].rect.adjusted(0, 0.01, 0, -0.01)), qPrintable(QString("%1 overlaps %2").arg(i).arg(j)));
+        QVERIFY(v[2].rect.top() >= 210);                               // does not climb into the label row above the address line
+    }
     void pageWithoutShapesYieldsNothing_FR_FRM_07() {
         std::unique_ptr<PdfDoc> d(testpdf::open(testpdf::simple(1, 10)));
         QVERIFY(detectPage(*d, 0).isEmpty());

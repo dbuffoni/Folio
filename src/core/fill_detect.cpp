@@ -445,6 +445,31 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
     return out;
 }
 
+void uniformFieldHeight(QVector<Area>& a, const QVector<TextLine>& lines) {
+    auto base = [](const Area& x) { return x.lineY > 0 ? x.lineY : x.rect.bottom(); };
+    auto standing = [&](const Area& x) { return x.kind == AreaKind::Text && x.lineY > 0; };
+    double h = 16;
+    for (int i = 0; i < a.size(); ++i) {
+        if (!standing(a[i])) continue;
+        for (int j = i + 1; j < a.size(); ++j) {
+            if (!standing(a[j]) || a[i].page != a[j].page) continue;
+            const double ov = std::min(a[i].rect.right(), a[j].rect.right()) - std::max(a[i].rect.left(), a[j].rect.left());
+            const double d = std::abs(base(a[i]) - base(a[j]));
+            if (ov > 4 && d > 3) h = std::min(h, d - 1);         // two boxes one above the other must not touch
+        }
+        for (const TextLine& tl : lines) {                          // nor climb into the text row above
+            const double clear = base(a[i]) - tl.box.bottom();
+            if (clear > 3 && clear < 16 && tl.box.right() > a[i].rect.left() + 2 && tl.box.left() < a[i].rect.right() - 2) h = std::min(h, clear - 0.5);
+        }
+    }
+    h = std::clamp(h, 11.0, 16.0);
+    for (Area& x : a) {
+        if (!standing(x)) continue;
+        x.rect = QRectF(x.rect.left(), base(x) - h, x.rect.width(), h);
+        x.fontSize = std::clamp(std::floor(h * 0.85), 9.0, 12.0);
+    }
+}
+
 QVector<Area> detectScan(const PdfDoc& d, int page, const QVector<TextLine>& lines) {
     RenderOptions ro; ro.scale = 3; ro.annotations = false;
     const QImage im = const_cast<PdfDoc&>(d).render(page, ro);
@@ -456,6 +481,7 @@ QVector<Area> detectScan(const PdfDoc& d, int page, const QVector<TextLine>& lin
         for (const TextLine& tl : lines) if (!covered && tl.box.top() > l.rect.center().y() && tl.box.top() < l.rect.bottom() + 8 && tl.box.right() > l.rect.left() && tl.box.left() < l.rect.right()) covered = true;
         if (!covered) a << l;
     }
+    uniformFieldHeight(a, lines);
     std::sort(a.begin(), a.end(), [](const Area& x, const Area& y) { return x.rect.top() != y.rect.top() ? x.rect.top() < y.rect.top() : x.rect.left() < y.rect.left(); });
     for (int i = 0; i < a.size(); ++i) a[i].id = QStringLiteral("p%1-s%2").arg(page + 1).arg(i + 1);
     return a;

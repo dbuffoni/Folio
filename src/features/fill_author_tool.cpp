@@ -215,6 +215,7 @@ void AuthorTool::findWithAi() {
         if (c) for (const auto& ef : c->form->pageFields(page)) if (ef.rect.intersects(a.rect)) { covered = true; break; }
         if (!covered) m_props << a;
     }
+    fill::uniformFieldHeight(m_props, lines);                            // the model gives thin bands: same height and font as local findings
     m_propChecked.clear();
     for (const auto& a : m_props) m_propChecked << true;
     m_detected = true; m_suggestAi = false;
@@ -245,7 +246,7 @@ void AuthorTool::createProposals(const QList<int>& idx) {
     for (int i : idx) {
         if (i < 0 || i >= m_props.size()) continue;
         const auto& a = m_props[i];
-        fill::FieldSpec s; s.page = a.page; s.rect = a.rect;
+        fill::FieldSpec s; s.page = a.page; s.rect = a.rect; s.fontSize = a.fontSize;
         s.tool = a.kind == fill::AreaKind::Checkbox ? Tool::Checkbox : Tool::Text;
         if (a.kind == fill::AreaKind::Comb) { s.comb = true; s.maxLen = a.cells; }
         s.name = fill::autoName(s.tool, a.label, taken);

@@ -728,7 +728,7 @@ qint64 createOne(PdfDoc& d, const FieldSpec& s) {
         switch (s.tool) {
         case Tool::Text: case Tool::Multiline:
             pdf_dict_put_name(ctx, w, PDF_NAME(FT), "Tx");
-            pdf_dict_put_text_string(ctx, w, PDF_NAME(DA), s.tool == Tool::Multiline ? "/Helv 10 Tf 0 g" : "/Helv 0 Tf 0 g");
+            pdf_dict_put_text_string(ctx, w, PDF_NAME(DA), s.tool == Tool::Multiline ? "/Helv 10 Tf 0 g" : s.fontSize > 0 ? QByteArray("/Helv " + QByteArray::number(s.fontSize, 'g', 4) + " Tf 0 g").constData() : "/Helv 0 Tf 0 g");
             if (s.maxLen > 0) pdf_dict_put_int(ctx, w, PDF_NAME(MaxLen), s.maxLen);
             putNameArray(ctx, mk, PDF_NAME(BC), {0.45f, 0.45f, 0.45f});
             break;
