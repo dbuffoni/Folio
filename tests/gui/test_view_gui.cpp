@@ -600,7 +600,7 @@ private slots:
 
     void viewMenuAndToolbarContents_FR_VIEW_01() {
         MainWindow w; open(w);
-        // every command of the old View menu exists and the View toolbar has find, sidebar, zoom and the layout dropdown
+        // every command of the old View menu exists and the View toolbar has find, zoom and the layout dropdown
         for (const char* id : {"view.zoomin", "view.zoomout", "view.fitwidth", "view.fitpage", "view.actual", "view.layout.continuous", "view.layout.single",
                                "view.layout.two", "view.invert", "view.nextpage", "view.prevpage", "view.firstpage", "view.lastpage", "view.sidebar",
                                "view.reading.normal", "view.reading.dark", "view.reading.sepia", "view.reading.contrast", "edit.find", "edit.findnext",
@@ -612,7 +612,8 @@ private slots:
         ActionList* tb = w.toolbar(Mode::View);
         QStringList have;
         for (QAction* a : tb->actions()) have << a->text().remove('&');
-        QVERIFY2(tb->actions().contains(w.action("edit.find")) && tb->actions().contains(w.action("view.sidebar")) && tb->actions().contains(w.action("view.zoomin")), qPrintable(have.join("|")));
+        QVERIFY2(tb->actions().contains(w.action("edit.find")) && tb->actions().contains(w.action("view.zoomin")), qPrintable(have.join("|")));
+        QVERIFY2(!tb->actions().contains(w.action("view.sidebar")), "the sidebar toggle lives in the sidebar, not in the toolbar");
         int menus = 0;
         for (int r = 0; r < tb->rowCount(); ++r) if (tb->data(tb->index(r), ActionList::KindRole).toString() == "menu") ++menus;
         QVERIFY(menus >= 1);
@@ -625,6 +626,15 @@ private slots:
         QTest::keyClick(w.window(), Qt::Key_F4);
         QVERIFY(!p->sidebarVisible());
         w.action("view.sidebar")->trigger();
+        QVERIFY(p->sidebarVisible());
+        // the handle in the sidebar itself does the same with the mouse, and stays at the edge when the panel is hidden
+        QTest::qWait(150);
+        QVERIFY(vfind(w, "sidebar-toggle") && vfind(w, "sidebar-toggle")->isVisible());
+        QVERIFY(clickItem(w, "sidebar-toggle"));
+        QVERIFY(!p->sidebarVisible());
+        QTest::qWait(150);
+        QVERIFY2(vfind(w, "sidebar-toggle")->isVisible(), "the handle stays visible when the panel is hidden");
+        QVERIFY(clickItem(w, "sidebar-toggle"));
         QVERIFY(p->sidebarVisible());
         w.closeDocument(p, false);
     }
