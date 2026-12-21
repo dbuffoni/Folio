@@ -442,6 +442,70 @@ QVector<Area> detectFromRaster(int page, const QImage& img, double scale, const 
         a.id = QStringLiteral("p%1-r%2").arg(page + 1).arg(out.size() + 1);
         out << a;
     }
+    // ---- check boxes: small hollow squares (a closed outline with nothing inside), labelled by the words to their right
+    {
+        const int minSide = std::max(5, int(6.5 * scale)), maxSide = int(16 * scale);
+        QVector<uchar> seen(size_t(W) * H, 0);
+        QVector<int> stack;
+        auto isDark = [&](int x, int y) { return x >= 0 && y >= 0 && x < W && y < H && g.constScanLine(y)[x] < thr; };
+        auto darkNear = [&](int x, int y, int r) { for (int dy = -r; dy <= r; ++dy) for (int dx = -r; dx <= r; ++dx) if (isDark(x + dx, y + dy)) return true; return false; };
+        for (int y0 = 0; y0 < H; ++y0) {
+            const uchar* row = g.constScanLine(y0);
+            for (int x0 = 0; x0 < W; ++x0) {
+                if (row[x0] >= thr || seen[size_t(y0) * W + x0]) continue;
+                int minX = x0, maxX = x0, minY = y0, maxY = y0; long n = 0;
+                stack.clear(); stack << (y0 * W + x0); seen[size_t(y0) * W + x0] = 1;
+                while (!stack.isEmpty()) {
+                    const int v = stack.takeLast(); const int x = v % W, y = v / W; ++n;
+                    minX = std::min(minX, x); maxX = std::max(maxX, x); minY = std::min(minY, y); maxY = std::max(maxY, y);
+                    const int nx[4] = {x - 1, x + 1, x, x}, ny[4] = {y, y, y - 1, y + 1};
+                    for (int k = 0; k < 4; ++k) if (isDark(nx[k], ny[k]) && !seen[size_t(ny[k]) * W + nx[k]]) { seen[size_t(ny[k]) * W + nx[k]] = 1; stack << (ny[k] * W + nx[k]); }
+                }
+                const int bw = maxX - minX + 1, bh = maxY - minY + 1;
+                if (bw < minSide || bh < minSide || bw > maxSide || bh > maxSide) continue;
+                const double ratio = double(bw) / bh;
+                if (ratio < 0.75 || ratio > 1.33) continue;
+                // sharp corners (a letter "O" has none), a closed outline on every side, and an empty inside
+                const int cin = 1;
+                if (!darkNear(minX + cin, minY + cin, 1) || !darkNear(maxX - cin, minY + cin, 1) || !darkNear(minX + cin, maxY - cin, 1) || !darkNear(maxX - cin, maxY - cin, 1)) continue;
+                const int band = std::max(2, int(0.18 * std::min(bw, bh)));
+                int good = 0, total = 0;
+                for (int i = int(0.2 * bw); i <= int(0.8 * bw); ++i) {
+                    ++total; bool t = false, b = false;
+                    for (int k = 0; k < band && !(t && b); ++k) { t = t || isDark(minX + i, minY + k); b = b || isDark(minX + i, maxY - k); }
+                    good += t && b ? 1 : 0;
+                }
+                for (int j = int(0.2 * bh); j <= int(0.8 * bh); ++j) {
+                    ++total; bool l = false, r = false;
+                    for (int k = 0; k < band && !(l && r); ++k) { l = l || isDark(minX + k, minY + j); r = r || isDark(maxX - k, minY + j); }
+                    good += l && r ? 1 : 0;
+                }
+                if (good < total * 0.9) continue;
+                long inner = 0, innerN = 0;
+                for (int y = minY + int(0.3 * bh); y <= maxY - int(0.3 * bh); ++y) for (int x = minX + int(0.3 * bw); x <= maxX - int(0.3 * bw); ++x) { ++innerN; if (isDark(x, y)) ++inner; }
+                if (innerN == 0 || double(inner) / innerN > 0.1) continue;
+                const QPointF c = back.map(QPointF((minX + maxX + 1) / 2.0, (minY + maxY + 1) / 2.0));
+                Area a; a.page = page; a.kind = AreaKind::Checkbox; a.confidence = 0.7;
+                const double side = (bw + bh) / 2.0 / scale;
+                a.rect = QRectF(c.x() / scale - side / 2, c.y() / scale - side / 2, side, side);
+                // label: the words on the same row that start just right of the box
+                QString label; double edge = a.rect.right();
+                for (const TextLine& tl : lines) {
+                    if (std::abs(tl.box.center().y() - a.rect.center().y()) > 8) continue;
+                    for (const Tok& k : tokensOf(tl)) {
+                        if (!hasAlnum(k.text) || k.l < a.rect.right() - 1) continue;
+                        if (label.isEmpty() ? k.l - a.rect.right() > 18 : k.l - edge > 8) continue;
+                        label += (label.isEmpty() ? "" : " ") + k.text; edge = k.r;
+                    }
+                }
+                a.label = label.trimmed();
+                bool dup = false; for (const Area& o : out) if (o.kind == AreaKind::Checkbox && o.rect.intersects(a.rect)) { dup = true; break; }
+                if (dup) continue;
+                a.id = QStringLiteral("p%1-c%2").arg(page + 1).arg(out.size() + 1);
+                out << a;
+            }
+        }
+    }
     return out;
 }
 
