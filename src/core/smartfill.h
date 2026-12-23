@@ -17,8 +17,10 @@ namespace folio::smartfill {
 
 // ---- configuration (key in the keyring, the rest in settings) ----
 struct AiConfig {
-    QString baseUrl = QStringLiteral("https://api.openai.com/v1");
-    QString model;
+    // Defaults offered before anything is saved: Claude Haiku 5.5 through OpenRouter (as good as Sonnet 5.5 at finding fields, about a twelfth of the cost).
+    // Nothing is contacted until the person adds a key and approves the server.
+    QString baseUrl = QStringLiteral("https://openrouter.ai/api/v1");
+    QString model = QStringLiteral("anthropic/claude-haiku-5.5");
     bool includeImage = false;      // send the page image (scans): off by default
     QString apiKey;                 // not stored with the rest
     bool local() const;             // loopback host: no key needed, data stays on this computer

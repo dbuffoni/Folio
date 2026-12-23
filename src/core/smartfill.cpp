@@ -55,7 +55,8 @@ AiConfig loadConfig() {
     AiConfig c;
     auto& s = settings::store();
     c.baseUrl = s.value("ai/baseUrl", c.baseUrl).toString();
-    c.model = s.value("ai/model").toString();
+    // a saved address keeps its own model (empty when none was chosen); the Haiku default belongs to the default address only
+    c.model = s.value("ai/model", s.contains("ai/baseUrl") ? QString() : c.model).toString();
     c.includeImage = s.value("ai/includeImage", false).toBool();
     if (auto k = secrets::load(kKeyService, kKeyName)) c.apiKey = QString::fromUtf8(*k);
     return c;
