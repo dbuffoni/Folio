@@ -46,13 +46,35 @@ bool runOcr(MainWindow& w, DocumentPage* page, const QList<int>& pages, const QS
     return true;
 }
 
+// Runs detectLanguage on a worker thread behind an indeterminate progress card, so the window stays responsive.
+static QString detectLanguageAsync(MainWindow& w, DocumentPage* page, const QStringList& installed) {
+    if (installed.size() < 2) return installed.value(0);
+    PdfDoc* doc = page->doc();
+    const int pg = page->view()->currentPage();
+    auto out = std::make_shared<QString>();
+    ProgressTask* task = w.beginProgress(QObject::tr("Detecting the language…"), QString(), false);
+    task->setObjectName("ocr-detect-progress");
+    QThread* th = QThread::create([=] { *out = detectLanguage(*doc, pg, installed); });
+    QEventLoop loop;
+    QObject::connect(th, &QThread::finished, &loop, &QEventLoop::quit);
+    th->start();
+    loop.exec();
+    th->wait(); delete th;
+    w.endProgress(task);
+    return *out;
+}
+
 void showOcr(MainWindow& w) {
     DocumentPage* page = w.current();
     if (!page) return;
     if (!ocrAvailable()) { w.message(QObject::tr("Recognise text (OCR)"), QObject::tr("Text recognition is not available: no OCR engine or language data was found."), QMessageBox::Ok, QMessageBox::Ok, "info"); return; }
+    const QStringList installed = ocrLanguages();
+    // preselect the language the current page is written in (the person can still change it)
+    QString guess = detectLanguageAsync(w, page, installed);
+    if (guess.isEmpty()) guess = installed.contains("eng") ? "eng" : installed.value(0);
     QVariantList langs;
-    for (const QString& l : ocrLanguages())
-        langs << QVariantMap{{"code", l}, {"label", l == "eng" ? QObject::tr("English") : l == "ita" ? QObject::tr("Italian") : l}, {"checked", l == "eng"}};
+    for (const QString& l : installed)
+        langs << QVariantMap{{"code", l}, {"label", l == "eng" ? QObject::tr("English") : l == "ita" ? QObject::tr("Italian") : l}, {"checked", l == guess}};
     const QVariantMap res = w.execDialog("app/AppOcrDialog", {{"languages", langs}, {"dataFolder", QDir::toNativeSeparators(userTessdataDir())}});
     if (!res.value("accepted").toBool()) return;
     const QStringList sel = res.value("langs").toStringList();

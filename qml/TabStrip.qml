@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Folio.Ui
 
-// App menu (top left), document tabs: Home, one tab per open PDF, "+", and the command palette (right).
+// App menu (top left), one tab per open PDF, "Open PDF", and the command palette (right). With no document open the Home page shows and no tab is current.
 Rectangle {
     id: root
     signal menuRequested(Item anchor)
@@ -17,26 +17,22 @@ Rectangle {
         x: menuBtn.x + menuBtn.width + Theme.s3
         height: parent.height
         spacing: 2
-        TabItem {
-            iconName: "house"; title: qsTr("Home"); closable: false
-            current: shell.currentIndex === 0
-            onClicked: shell.currentIndex = 0
-        }
         Repeater {
             model: shell.tabs
             delegate: TabItem {
                 required property var modelData
                 required property int index
                 iconName: "file-text"; title: modelData.title; dirty: modelData.dirty; locked: modelData.locked; signedDoc: modelData.signed; tip: modelData.locked ? modelData.path + "\n" + modelData.lockText : modelData.path
-                maxWidth: Math.max(110, Math.min(220, (root.width - 370) / Math.max(1, shell.tabs.length)))
+                maxWidth: Math.max(110, Math.min(220, (root.width - 430) / Math.max(1, shell.tabs.length)))
                 current: shell.currentIndex === index + 1
                 onClicked: shell.currentIndex = index + 1
-                onCloseRequested: shell.closeTab(index + 1)
+                // closing removes this very delegate: do it after the signal handler returns (destroying the object that is emitting aborts the app)
+                onCloseRequested: { const i = index + 1; Qt.callLater(function () { shell.closeTab(i) }) }
             }
         }
         FButton {
             anchors.verticalCenter: parent.verticalCenter
-            iconName: "plus"; tip: qsTr("Open a PDF (Ctrl+O)"); objectName: "new-tab"
+            iconName: "folder-open"; text: qsTr("Open PDF"); tip: qsTr("Open a PDF (Ctrl+O)"); objectName: "open-pdf-button"
             onClicked: shell.triggerCommand("file.open")
         }
     }

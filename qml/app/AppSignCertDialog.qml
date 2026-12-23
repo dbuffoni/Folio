@@ -38,7 +38,7 @@ FDialog {
     Flickable {
         id: flick
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.min(form.implicitHeight, Math.max(160, (root.parent ? root.parent.height : 600) - 270))
+        Layout.preferredHeight: Math.min(form.implicitHeight, Math.max(160, (root.parent ? root.parent.height : 600) - 340))
         contentWidth: width; contentHeight: form.implicitHeight
         clip: true; boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: flick.contentHeight > flick.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
@@ -93,11 +93,6 @@ FDialog {
                         model: [qsTr("None")].concat(root.pictures.map(function (p) { return p.name })) }
                 }
             }
-            FField {
-                label: qsTr("Save")
-                FComboBox { id: output; objectName: "sign-cert-output"; Layout.fillWidth: true; enabled: root.canReplace
-                    model: [qsTr("As a copy (name-signed.pdf)"), qsTr("Replace this file (a backup is kept)")] }
-            }
             FButton {
                 id: onlineToggle; objectName: "sign-cert-online"
                 text: online.visible ? qsTr("Hide online services") : qsTr("Online services (timestamp, revocation)…")
@@ -123,5 +118,11 @@ FDialog {
             }
 
         }
+    }
+    // where the signed file goes stays outside the scrolling form: it is always visible, also in short windows
+    FField {
+        label: qsTr("Save")
+        FComboBox { id: output; objectName: "sign-cert-output"; Layout.fillWidth: true; enabled: root.canReplace
+            model: [qsTr("As a copy (name-signed.pdf)"), qsTr("Replace this file (a backup is kept)")] }
     }
 }

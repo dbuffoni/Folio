@@ -63,7 +63,7 @@ public:
             if (auto* p = w.current()) if (auto* b = qobject_cast<BookmarkModel*>(p->sidebarController("edit-bookmarks"))) {
                 p->setSidebarVisible(true); p->showSidebarTab("edit-bookmarks"); b->addAtCurrentPage(); } }, false, 5);
         tools->addSeparator();
-        // dropdown "More": bookmarks plus the dialogs of the security / optimise areas (filled when it opens)
+        // dropdown "More": the dialogs of the security / optimise areas (filled when it opens)
         m_more = tb->addMenu(QObject::tr("More"), "ellipsis");
         QObject::connect(m_more, &ActionList::aboutToShow, &w, [this] { fillMore(); });
         QObject::connect(&w, &MainWindow::currentChanged, &w, [this](DocumentPage*) { sync(); });
@@ -98,7 +98,7 @@ private:
     void fillMore() {
         // sec_/opt_ features register commands with these ids; list them in the More menu when present
         m_more->clear();
-        for (const char* id : {"edit.bookmarks", "edit.addbookmark", "sec.metadata", "sec.removemetadata", "sec.hidden", "sec.password", "sec.removepassword", "sec.applyredactions", "opt.compress", "ocr.run"})
+        for (const char* id : {"sec.metadata", "sec.removemetadata", "sec.hidden", "sec.password", "sec.removepassword", "sec.applyredactions", "opt.compress", "ocr.run"})
             if (QAction* a = m_win->action(id)) m_more->addAction(a);
     }
     void choose(Kind k) {

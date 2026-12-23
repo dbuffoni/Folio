@@ -57,6 +57,26 @@ private slots:
         std::unique_ptr<PdfDoc> d(testpdf::open(testpdf::simple(1, 10)));
         QVERIFY(detectPage(*d, 0).isEmpty());
     }
+    void modelBoxSnapsOnlyToWholeLocalLines_FR_FRM_15() {
+        auto mk = [](double x, double y, double w, const QString& label) { Area a; a.rect = QRectF(x, y - 16, w, 17); a.lineY = y; a.label = label; a.id = "m"; return a; };
+        Area model = mk(140, 200, 380, "Surname");
+        QVector<Area> whole{mk(142, 201.5, 376, "")};
+        whole[0].confidence = 0.9;
+        Area m1 = model;
+        QVERIFY(snapToWholeCandidate(m1, whole));
+        QCOMPARE(m1.rect, whole[0].rect);                                      // geometry from the local line
+        QCOMPARE(m1.label, QString("Surname"));                                // label from the model
+        QCOMPARE(m1.id, QString("m"));
+        QVector<Area> pieces{mk(142, 201, 90, ""), mk(240, 201, 85, ""), mk(340, 201, 100, "")};   // a crooked line found in pieces
+        Area m2 = model;
+        QVERIFY(!snapToWholeCandidate(m2, pieces));
+        QCOMPARE(m2.rect, model.rect);                                         // the model's box stays as drawn
+        QVector<Area> other{mk(142, 230, 376, "")};                            // whole, but on another row
+        Area m3 = model;
+        QVERIFY(!snapToWholeCandidate(m3, other));
+        Area chk = model; chk.kind = AreaKind::Checkbox;
+        QVERIFY(!snapToWholeCandidate(chk, whole));
+    }
     void fragmentedDetectionIsRecognised_FR_FRM_15() {
         auto mk = [](double w, const QString& label) { Area a; a.rect = QRectF(0, 0, w, 12); a.label = label; return a; };
         QVERIFY(looksFragmented({}));                                          // nothing found

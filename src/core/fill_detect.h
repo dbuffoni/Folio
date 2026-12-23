@@ -42,6 +42,10 @@ Area areaFromLine(int page, const QRectF& line, bool dotted, const QVector<TextL
 /// Scans: gives every text area standing on a line the same height and a fixed font size, bottom edge on the line, so the fields made
 /// from them look alike, do not overlap each other and do not climb into the text above (page space).
 void uniformFieldHeight(QVector<Area>& areas, const QVector<TextLine>& lines);
+/// Find with AI: a box the model drew is snapped to the local detector's line when that line is whole and sits where the model put it
+/// (same row within 6 pt, about the same length, same start). Geometry comes from the local candidate, the label from the model.
+/// Fragmented local pieces never catch a box: it stays as the model drew it. Returns true when it snapped.
+bool snapToWholeCandidate(Area& modelArea, const QVector<Area>& local);
 /// Flat pages: every text area that has no type size yet gets the same one, from the shortest box (fields from one page look alike).
 void uniformFontSize(QVector<Area>& areas);
 /// A label read by OCR with garbled words ("FIMmMa"): a word with capitals inside or letters mixed with digits is replaced by the closest

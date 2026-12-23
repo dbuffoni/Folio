@@ -1,6 +1,8 @@
 // FR-OCR-02: language data is found in the user folder, TESSDATA_PREFIX and the bundled folder, and combined in one run.
 #include "core/opt_ocr.h"
+#include "testpdf.h"
 #include <QGuiApplication>
+#include <memory>
 #include <QPainter>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -43,6 +45,28 @@ private slots:
         QVERIFY2(!words.isEmpty(), qPrintable(err));
         QString all; for (const auto& w : words) all += w.text + " ";
         QVERIFY2(all.contains("Folio", Qt::CaseInsensitive), qPrintable(all));
+#endif
+    }
+    // card 310: the OCR dialog preselects the language the page is written in
+    void detectsThePageLanguage_FR_OCR_02() {
+#ifndef FOLIO_HAVE_TESSERACT
+        QSKIP("built without Tesseract");
+#else
+        const QStringList have = ocrLanguages();
+        if (!have.contains("eng") || !have.contains("ita")) QSKIP("needs eng and ita language data");
+        auto page = [](const QStringList& lines, const char* name) {
+            testpdf::PageSpec ps; ps.lines = lines;
+            QString err; bool needPw = false;
+            return std::unique_ptr<folio::PdfDoc>(folio::PdfDoc::open(testpdf::writeTemp(testpdf::build({ps}), name), {}, &err, &needPw));
+        };
+        auto it = page({"Il presente modulo deve essere compilato con attenzione", "e consegnato entro la fine del mese presso la segreteria",
+                        "Cognome e nome dello studente della scuola", "Luogo e data di nascita della persona"}, "ocr-ita.pdf");
+        auto en = page({"This form must be completed with care and handed in", "before the end of the month at the front office",
+                        "Surname and first name of the student at school", "Place and date of birth of the person"}, "ocr-eng.pdf");
+        QVERIFY(it && en);
+        QCOMPARE(detectLanguage(*it, 0, have), QString("ita"));
+        QCOMPARE(detectLanguage(*en, 0, have), QString("eng"));
+        QCOMPARE(detectLanguage(*it, 5, have), QString());                        // no such page: no opinion
 #endif
     }
 };

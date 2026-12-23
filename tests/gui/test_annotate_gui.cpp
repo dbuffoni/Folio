@@ -73,7 +73,7 @@ private slots:
 
     void commandsAndPanes_FR_ANN_all() {
         openDoc();
-        for (const char* id : {"select", "highlight", "underline", "strikeout", "squiggly", "note", "textbox", "rect", "ellipse", "line", "arrow", "polyline", "pen", "marker", "link", "cut", "paste", "duplicate", "delete", "front", "forward", "backward", "back", "rotate", "flatten", "exportflat", "author", "list", "options"})
+        for (const char* id : {"select", "highlight", "underline", "strikeout", "squiggly", "note", "textbox", "rect", "ellipse", "line", "arrow", "polyline", "pen", "marker", "eraser", "link", "cut", "paste", "duplicate", "delete", "front", "forward", "backward", "back", "rotate", "flatten", "exportflat", "author", "list", "options", "align-left", "align-hcenter", "align-right", "align-top", "align-vcenter", "align-bottom", "distribute-h", "distribute-v"})
             QVERIFY2(w->action(QString("annotate.") + id), id);
         QCOMPARE(pg->activeInspector(), QString("annotate"));
         bool hasTab = false;
@@ -82,11 +82,11 @@ private slots:
         QVERIFY(!w->action("annotate.rect")->shortcut().isEmpty());
         QVERIFY(!w->action("annotate.rect")->toolTip().isEmpty());
         QVERIFY(v->tool());
-        // the toolbar groups the shape / markup / draw tools in dropdowns
+        // the toolbar groups the markup tools and the shape + pen tools (Draw) in dropdowns
         int menus = 0;
         auto* tb = w->toolbar(Mode::Annotate);
         for (int i = 0; i < tb->rowCount(); ++i) if (tb->data(tb->index(i), ActionList::KindRole).toString() == "menu") ++menus;
-        QCOMPARE(menus, 3);
+        QCOMPARE(menus, 2);                                                    // Markup and Draw (shapes + pens)
         w->setMode(Mode::View);
         QVERIFY(!v->tool());
         QVERIFY(pg->activeInspector().isEmpty());
@@ -140,6 +140,50 @@ private slots:
         QCOMPARE(l[1].type, Type::Ink);
         QVERIFY(l[3].opacity < 0.9);
         QVERIFY(qAbs(l[3].width - 14) < 0.5);
+    }
+    void eraserRemovesOnlyFreehandStrokes_FR_ANN_05() {
+        openDoc();
+        tool("rect"); drag(0, {300, 200}, {400, 260});
+        tool("pen");
+        drag(0, {100, 400}, {200, 400}, {}, 20);
+        drag(0, {100, 440}, {200, 440}, {}, 20);
+        QCOMPARE(all().size(), 3);
+        tool("eraser");
+        click(0, {150, 400});                                            // a click on a stroke removes it
+        QCOMPARE(all().size(), 2);
+        click(0, {350, 230});                                            // the rectangle is not a freehand stroke: it stays
+        QCOMPARE(all().size(), 2);
+        drag(0, {100, 440}, {200, 440}, {}, 10);                         // dragging over a stroke removes it too
+        auto l = all();
+        QCOMPARE(l.size(), 1);
+        QCOMPARE(l[0].type, Type::Square);
+        pg->doc()->undo();                                               // each removal is an undo step
+        QCOMPARE(all().size(), 2);
+    }
+    void alignAndDistribute_FR_ANN_06() {
+        openDoc();
+        tool("rect"); drag(0, {100, 100}, {140, 130});
+        tool("rect"); drag(0, {200, 160}, {260, 200});
+        tool("rect"); drag(0, {400, 300}, {430, 350});
+        QCOMPARE(all().size(), 3);
+        c->setSelection({refOf(all()[0])});
+        QVERIFY(!c->alignSelected(Align::Left));                         // one annotation: nothing to align to
+        c->selectAll(0);
+        QVERIFY(c->alignSelected(Align::Left));
+        for (const Spec& s : all()) QVERIFY2(qAbs(s.rect.left() - 100) < 1.5, "left edges aligned");
+        c->selectAll(0);
+        QVERIFY(c->alignSelected(Align::Bottom));
+        const double bottom = all()[0].rect.bottom();
+        for (const Spec& s : all()) QVERIFY(qAbs(s.rect.bottom() - bottom) < 1.5);
+        c->selectAll(0);
+        QVERIFY(c->alignSelected(Align::DistributeV));                   // the vertical gaps become equal
+        auto l = all();
+        std::sort(l.begin(), l.end(), [](const Spec& a, const Spec& b) { return a.rect.top() < b.rect.top(); });
+        QVERIFY(qAbs((l[1].rect.top() - l[0].rect.bottom()) - (l[2].rect.top() - l[1].rect.bottom())) < 1.5);
+        pg->doc()->undo();
+        pg->doc()->undo();
+        pg->doc()->undo();
+        QVERIFY(qAbs(all()[0].rect.left() - 100) < 1.5 && qAbs(all()[1].rect.left() - 200) < 1.5);   // undone back to the drawn positions
     }
     void selectMoveResizeDelete_FR_ANN_06() {
         openDoc();
@@ -490,7 +534,7 @@ private slots:
         tool("ellipse");
         auto* tb = w->toolbar(Mode::Annotate);
         QString icon;
-        for (int i = 0; i < tb->rowCount(); ++i) if (tb->data(tb->index(i), ActionList::KindRole).toString() == "menu" && tb->data(tb->index(i), ActionList::TextRole).toString() == "Shapes") icon = tb->data(tb->index(i), ActionList::IconRole).toString();
+        for (int i = 0; i < tb->rowCount(); ++i) if (tb->data(tb->index(i), ActionList::KindRole).toString() == "menu" && tb->data(tb->index(i), ActionList::TextRole).toString() == "Draw") icon = tb->data(tb->index(i), ActionList::IconRole).toString();
         QCOMPARE(icon, QString("circle"));
     }
     void toolbarColourButton_FR_ANN_01() {

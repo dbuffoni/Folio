@@ -25,8 +25,8 @@ ApplicationWindow {
         }
     }
     Shortcut { sequence: "F10"; context: Qt.WindowShortcut; onActivated: { appMenu.popupAt(tabStrip.menuButton); appMenu.move(1) } }
-    Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; onActivated: shell.currentIndex = (shell.currentIndex + 1) % (shell.tabs.length + 1) }
-    Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; onActivated: shell.currentIndex = (shell.currentIndex + shell.tabs.length) % (shell.tabs.length + 1) }
+    Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; enabled: shell.tabs.length > 1; onActivated: shell.currentIndex = shell.currentIndex % shell.tabs.length + 1 }
+    Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; enabled: shell.tabs.length > 1; onActivated: shell.currentIndex = (shell.currentIndex + shell.tabs.length - 2) % shell.tabs.length + 1 }
 
     ColumnLayout {
         anchors.fill: parent

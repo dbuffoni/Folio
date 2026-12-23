@@ -21,6 +21,7 @@ enum class Type {
 };
 enum class Dash { Solid, Dashed, Dotted };
 enum class ZOrder { ToFront, Forward, Backward, ToBack };
+enum class Align { Left, HCenter, Right, Top, VCenter, Bottom, DistributeH, DistributeV };
 
 bool isMarkup(Type t);                           // text markup (quad based)
 bool isShape(Type t);                            // square circle line polyline polygon

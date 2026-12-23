@@ -626,6 +626,31 @@ bool isPictureOnly(const PdfDoc& d, int page) {
     return true;
 }
 
+bool snapToWholeCandidate(Area& m, const QVector<Area>& local) {
+    if (m.kind != AreaKind::Text && m.kind != AreaKind::Comb) return false;
+    const double mw = m.rect.width();
+    if (mw <= 0) return false;
+    const Area* best = nullptr; double bestScore = 1e9;
+    for (const Area& l : local) {
+        if (l.page != m.page || (l.kind != AreaKind::Text && l.kind != AreaKind::Comb)) continue;
+        const double ly = l.lineY >= 0 ? l.lineY : l.rect.bottom(), my = m.lineY >= 0 ? m.lineY : m.rect.bottom();
+        const double dy = std::abs(ly - my), dx = std::abs(l.rect.left() - m.rect.left());
+        const double ratio = l.rect.width() / mw;
+        if (dy > 6 || dx > 12 || ratio < 0.8 || ratio > 1.25) continue;    // not the same line, or only a piece of it / a longer run
+        const double score = dy + dx;
+        if (score < bestScore) { bestScore = score; best = &l; }
+    }
+    if (!best) return false;
+    const QString label = m.label;
+    const double conf = m.confidence;
+    const QString id = m.id;
+    m = *best;
+    if (!label.isEmpty()) m.label = label;                              // the model read the whole label
+    m.confidence = std::max(conf, best->confidence);
+    m.id = id;
+    return true;
+}
+
 bool looksFragmented(const QVector<Area>& a) {
     const int n = a.size();
     if (n < 3) return true;

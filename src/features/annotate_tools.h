@@ -6,7 +6,7 @@
 
 namespace folio::annot {
 
-enum class Tool { Select, Highlight, Underline, StrikeOut, Squiggly, Note, TextBox, Rect, Ellipse, Line, Arrow, PolyLine, Pen, Marker, Link };
+enum class Tool { Select, Highlight, Underline, StrikeOut, Squiggly, Note, TextBox, Rect, Ellipse, Line, Arrow, PolyLine, Pen, Marker, Link, Eraser };
 inline bool isMarkupTool(Tool t) { return t == Tool::Highlight || t == Tool::Underline || t == Tool::StrikeOut || t == Tool::Squiggly; }
 Type markupType(Tool t);
 
@@ -36,7 +36,8 @@ signals:
     void kindChanged(Tool t);
 
 private:
-    enum class State { Idle, Moving, Resizing, Rubber, Shape, Stroke, Poly };
+    enum class State { Idle, Moving, Resizing, Rubber, Shape, Stroke, Poly, Erase };
+    void eraseAt(int page, const QPointF& pt, double tol);   // deletes the freehand stroke under the pointer (own pen / highlighter strokes)
     int handleAt(const QRectF& r, const QPointF& pagePt, double tol) const;
     QRectF resized(const QRectF& r, int handle, const QPointF& delta, bool keepAspect) const;
     void finishShape(bool shift);

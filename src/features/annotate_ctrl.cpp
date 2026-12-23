@@ -238,6 +238,52 @@ void AnnotController::reorderSelected(ZOrder op) {
     ++m_serial;
 }
 
+bool AnnotController::alignSelected(Align op) {
+    QVector<Spec> sel;
+    int page = -1;
+    for (const Spec& s : selectedSpecs()) {                       // movable annotations of the first selected page
+        if (s.locked || isMarkup(s.type)) continue;
+        if (page < 0) page = s.page;
+        if (s.page == page) sel << s;
+    }
+    const bool distribute = op == Align::DistributeH || op == Align::DistributeV;
+    if (sel.size() < (distribute ? 3 : 2)) return false;
+    QRectF all;
+    for (const Spec& s : sel) all = all.united(s.rect);
+    QVector<Spec> out;
+    if (!distribute) {
+        for (const Spec& s : sel) {
+            double dx = 0, dy = 0;
+            switch (op) {
+            case Align::Left: dx = all.left() - s.rect.left(); break;
+            case Align::HCenter: dx = all.center().x() - s.rect.center().x(); break;
+            case Align::Right: dx = all.right() - s.rect.right(); break;
+            case Align::Top: dy = all.top() - s.rect.top(); break;
+            case Align::VCenter: dy = all.center().y() - s.rect.center().y(); break;
+            case Align::Bottom: dy = all.bottom() - s.rect.bottom(); break;
+            default: break;
+            }
+            out << s.translated(dx, dy);
+        }
+        replace(out, tr("Align annotations"));
+        return true;
+    }
+    // equal gaps between neighbours; the first and the last stay where they are
+    const bool horiz = op == Align::DistributeH;
+    std::sort(sel.begin(), sel.end(), [horiz](const Spec& a, const Spec& b) { return horiz ? a.rect.center().x() < b.rect.center().x() : a.rect.center().y() < b.rect.center().y(); });
+    double total = 0;
+    for (const Spec& s : sel) total += horiz ? s.rect.width() : s.rect.height();
+    const double gap = ((horiz ? all.width() : all.height()) - total) / (sel.size() - 1);
+    double pos = horiz ? all.left() : all.top();
+    for (const Spec& s : sel) {
+        const double cur = horiz ? s.rect.left() : s.rect.top();
+        out << (horiz ? s.translated(pos - cur, 0) : s.translated(0, pos - cur));
+        pos += (horiz ? s.rect.width() : s.rect.height()) + gap;
+    }
+    replace(out, tr("Distribute annotations"));
+    return true;
+}
+
 void AnnotController::rotateSelected() {
     QVector<Spec> l = selectedSpecs(), out;
     for (Spec s : l) {

@@ -27,6 +27,8 @@ int main(int argc, char** argv) {
     cli.addOption(selftest);
     QCommandLineOption newInstance(QStringLiteral("new-instance"), QStringLiteral("Do not forward the files to a running Folio."));
     cli.addOption(newInstance);
+    QCommandLineOption autoFill(QStringLiteral("autofill"), QStringLiteral("Open the files and start Auto-fill (used by the file manager action)."));
+    cli.addOption(autoFill);
     cli.process(app);
 
     folio::registerQmlTypes();
@@ -35,6 +37,9 @@ int main(int argc, char** argv) {
     // Files are forwarded as absolute paths: the running instance has another working directory.
     QStringList files;
     for (const QString& f : cli.positionalArguments()) files << QDir::current().absoluteFilePath(f);
+    // the --autofill request travels with the file list (a marker entry), also when a running Folio takes it over
+    static const QString kAutoFill = QStringLiteral("--autofill");
+    if (cli.isSet(autoFill)) files.prepend(kAutoFill);
 
     folio::SingleInstance single(qEnvironmentVariable("FOLIO_INSTANCE_KEY"));
     if (!cli.isSet(newInstance) && !single.listen()) {
@@ -44,11 +49,16 @@ int main(int argc, char** argv) {
     folio::prefs::applyTheme();
     folio::registerQmlTypes();
     folio::MainWindow w;
-    QObject::connect(&single, &folio::SingleInstance::openRequested, &w, [&w](const QStringList& list) {
-        for (const QString& f : list) w.openFile(f);
+    auto openAll = [&w](const QStringList& list) {
+        bool fill = false, opened = false;
+        for (const QString& f : list) { if (f == kAutoFill) fill = true; else opened = w.openFile(f) || opened; }
+        if (fill && opened) w.triggerCommand(QStringLiteral("profile.autofill"));
+    };
+    QObject::connect(&single, &folio::SingleInstance::openRequested, &w, [&w, openAll](const QStringList& list) {
+        openAll(list);
         w.activate();
     });
     w.show();
-    for (const QString& f : files) w.openFile(f);
+    openAll(files);
     return app.exec();
 }

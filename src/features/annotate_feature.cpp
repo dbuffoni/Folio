@@ -64,7 +64,8 @@ public:
             bar->addAction(a);
             return a;
         };
-        tool(Tool::Select, "select", QObject::tr("Select"), "mouse-pointer-2", Qt::Key_S, QObject::tr("Select, move and resize annotations"), tb);
+        tool(Tool::Select, "select", QObject::tr("Select annotation"), "mouse-pointer-2", Qt::Key_S, QObject::tr("Select, move and resize annotations"), tb);
+        if (QAction* sa = w.action("annotate.select")) sa->setIconText(QObject::tr("Select"));   // short toolbar label; the command keeps its full name
         tb->addSeparator();
         tool(Tool::Highlight, "highlight", QObject::tr("Highlight"), "highlighter", Qt::Key_D, QObject::tr("Highlight text (stays on while selecting)"), tb);
         markup = tb->addMenu(QObject::tr("Markup"), "underline");
@@ -74,18 +75,26 @@ public:
         tb->addSeparator();
         tool(Tool::Note, "note", QObject::tr("Sticky note"), "message-square", Qt::Key_N, QObject::tr("Add a sticky note"), tb);
         tool(Tool::TextBox, "textbox", QObject::tr("Text box"), "type", Qt::Key_X, QObject::tr("Add a text box"), tb);
-        shapes = tb->addMenu(QObject::tr("Shapes"), "square");
+        // shapes and the freehand pens share one labelled "Draw" dropdown (card 268: fewer icon-only buttons at 1024 px)
+        draw = tb->addMenu(QObject::tr("Draw"), "pencil");
+        shapes = draw;
         tool(Tool::Rect, "rect", QObject::tr("Rectangle"), "square", Qt::Key_R, QObject::tr("Draw a rectangle (Shift for a square)"), shapes);
         tool(Tool::Ellipse, "ellipse", QObject::tr("Ellipse"), "circle", Qt::Key_O, QObject::tr("Draw an ellipse (Shift for a circle)"), shapes);
         tool(Tool::Line, "line", QObject::tr("Line"), "minus", Qt::Key_L, QObject::tr("Draw a line (Shift snaps to 45°)"), shapes);
         tool(Tool::Arrow, "arrow", QObject::tr("Arrow"), "arrow-up-right", Qt::Key_A, QObject::tr("Draw an arrow (Shift snaps to 45°)"), shapes);
         tool(Tool::PolyLine, "polyline", QObject::tr("Polyline"), "route", Qt::Key_Y, QObject::tr("Draw a polyline (double-click or Enter to finish)"), shapes);
-        draw = tb->addMenu(QObject::tr("Draw"), "pencil");
+        draw->addSeparator();
         tool(Tool::Pen, "pen", QObject::tr("Pen"), "pencil", Qt::Key_P, QObject::tr("Freehand pen"), draw);
         tool(Tool::Marker, "marker", QObject::tr("Highlighter pen"), "brush", Qt::Key_M, QObject::tr("Freehand highlighter"), draw);
+        {   // Alt+E and Alt+Shift+E belong to Edit text: the eraser takes Alt+Shift+Z
+            QAction* er = tool(Tool::Eraser, "eraser", QObject::tr("Eraser"), "eraser", Qt::Key_E, QObject::tr("Erase freehand strokes: click or drag over a pen or highlighter stroke"), draw);
+            er->setShortcut(QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_Z));
+            er->setToolTip(QObject::tr("Erase freehand strokes: click or drag over a pen or highlighter stroke") + QStringLiteral(" (") + er->shortcut().toString(QKeySequence::NativeText) + QStringLiteral(")"));
+        }
         tool(Tool::Link, "link", QObject::tr("Link"), "link", Qt::Key_J, QObject::tr("Create a link (web address or page)"), tb);
         tb->addSeparator();
-        m_groups = {{markup, {Tool::Underline, Tool::StrikeOut, Tool::Squiggly}}, {shapes, {Tool::Rect, Tool::Ellipse, Tool::Line, Tool::Arrow, Tool::PolyLine}}, {draw, {Tool::Pen, Tool::Marker}}};
+        m_groups = {{markup, {Tool::Underline, Tool::StrikeOut, Tool::Squiggly}}, {draw, {Tool::Rect, Tool::Ellipse, Tool::Line, Tool::Arrow, Tool::PolyLine, Tool::Pen, Tool::Marker, Tool::Eraser}}};
+        draw->setProperty("labelPriority", 9);
         for (auto it = m_groups.begin(); it != m_groups.end(); ++it) m_groupDefault[it.key()] = it.key()->iconName();
         tb->addCustom("annotate-colour", qmlUrl("annotate/AnnotColorButton"), m_toolbarCtl);
 
@@ -107,6 +116,21 @@ public:
         cmd("back", QObject::tr("Send to bac&k"), "send-to-back", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketLeft), edit, [](AnnotController* c) { c->reorderSelected(ZOrder::ToBack); });
         cmd("rotate", QObject::tr("&Rotate annotation 90°"), "rotate-cw", QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_R), edit, [](AnnotController* c) { c->rotateSelected(); });
         cmd("selectall", QObject::tr("Select all annotations on page"), "", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A), edit, [](AnnotController* c) { c->selectAll(c->view()->currentPage()); });
+        {   // align / distribute (Edit menu and the selection's context menu): needs two or more annotations selected
+            ActionList* al = edit->addMenu(QObject::tr("Align annotations"), "align-left");
+            const struct { const char* id; const char* text; const char* icon; Align op; } aligns[] = {
+                {"align-left", "Align left", "align-left", Align::Left}, {"align-hcenter", "Align centres horizontally", "align-center", Align::HCenter},
+                {"align-right", "Align right", "align-right", Align::Right}, {"align-top", "Align top", "", Align::Top},
+                {"align-vcenter", "Align centres vertically", "", Align::VCenter}, {"align-bottom", "Align bottom", "", Align::Bottom},
+                {"distribute-h", "Distribute horizontally", "", Align::DistributeH},
+                {"distribute-v", "Distribute vertically", "", Align::DistributeV}};
+            for (const auto& a : aligns) {
+                QAction* act = cmd(a.id, QObject::tr(a.text), a.icon, QKeySequence(), al, [this, op = a.op](AnnotController* c) {
+                    if (!c->alignSelected(op)) m_win->toast(op == Align::DistributeH || op == Align::DistributeV ? QObject::tr("Select three or more annotations to distribute them.") : QObject::tr("Select two or more annotations to align them."));
+                });
+                Q_UNUSED(act)
+            }
+        }
         tools->addSeparator();
         cmd("flatten", QObject::tr("&Flatten annotations…"), "layers", QKeySequence(), tools, [this](AnnotController* c) { flatten(c); });
         cmd("exportflat", QObject::tr("Export a flattened &copy…"), "file-down", QKeySequence(), tools, [this](AnnotController* c) { exportFlat(c); });
@@ -126,8 +150,8 @@ public:
         tb->addAction(w.action("annotate.flatten"));
         opts->setToolTip(QObject::tr("Show or hide the tool options panel (%1)").arg(opts->shortcut().toString(QKeySequence::NativeText)));
         tb->addAction(opts);
-        const std::pair<const char*, int> prio[] = {{"select", 9}, {"highlight", 9}, {"underline", 8}, {"strikeout", 8}, {"note", 8}, {"textbox", 8}, {"rect", 6}, {"ellipse", 5},
-            {"line", 4}, {"arrow", 5}, {"polyline", 3}, {"squiggly", 3}, {"pen", 7}, {"marker", 5}, {"link", 6}, {"delete", 4}, {"flatten", 3}, {"options", 2}};
+        const std::pair<const char*, int> prio[] = {{"select", 4}, {"highlight", 6}, {"underline", 8}, {"strikeout", 8}, {"note", 8}, {"textbox", 8}, {"rect", 6}, {"ellipse", 5},
+            {"line", 4}, {"arrow", 5}, {"polyline", 3}, {"squiggly", 3}, {"pen", 7}, {"marker", 5}, {"link", 6}, {"delete", 8}, {"flatten", 3}, {"options", 7}};
         for (const auto& pr : prio) if (QAction* a = w.action(QStringLiteral("annotate.") + QLatin1String(pr.first))) a->setProperty("labelPriority", pr.second);
         QObject::connect(&w, &MainWindow::currentChanged, &w, [this](DocumentPage*) { syncActions(); m_toolbarCtl->touch(); });
         QObject::connect(&StyleState::instance(), &StyleState::changed, m_toolbarCtl, &ToolbarController::touch);

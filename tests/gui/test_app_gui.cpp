@@ -28,6 +28,7 @@
 #include <QProcess>
 #include <QQmlContext>
 #include <QQuickImageProvider>
+#include <QQuickItem>
 #include <QtTest>
 using namespace folio;
 
@@ -124,6 +125,30 @@ private slots:
         QCOMPARE(prefs::recoveryInterval(), 30);
         QCOMPARE(c.theme(), QString("system"));
         QCOMPARE(prefs::readingMode(), 0);
+    }
+    // Closing the last document returns to Home (no tab is current) and the application keeps running; the tab bar has no Home tab.
+    void closingLastTabShowsHome() {
+        answer([](const QString&, const QVariantMap&) { return QVariantMap{{"accepted", false}}; });   // the first-run tutorial must not block
+        MainWindow w; w.resize(1000, 700); w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(w.window()));
+        auto* p = w.openFile(tmp(testpdf::simple(2, 5), "lasttab.pdf"));
+        QVERIFY(p);
+        QCOMPARE(w.currentIndex(), 1);
+        QTest::qWait(300);
+        QQuickItem* closeBtn = nullptr;                              // the tab's own close button, clicked like a person would
+        std::function<void(QQuickItem*)> find = [&](QQuickItem* it) { if (it->objectName() == "tab-close" && it->isVisible()) closeBtn = it; for (QQuickItem* c : it->childItems()) find(c); };
+        find(w.window()->contentItem());
+        QVERIFY(closeBtn);
+        QTest::mouseClick(w.window(), Qt::LeftButton, {}, closeBtn->mapToScene(QPointF(closeBtn->width() / 2, closeBtn->height() / 2)).toPoint());
+        QTest::qWait(800);
+        QVERIFY(w.window()->isVisible());
+        QCOMPARE(w.currentIndex(), 0);
+        QVERIFY(w.pages().isEmpty());
+        QVERIFY(w.window()->findChild<QObject*>("open-pdf-button"));   // the only button left in the tab bar
+        // and a document opens again afterwards
+        QVERIFY(w.openFile(tmp(testpdf::simple(1, 5), "again.pdf")));
+        QCOMPARE(w.currentIndex(), 1);
+        for (auto* pg : QList<DocumentPage*>(w.pages())) w.closeDocument(pg, false);
     }
     void settingsCommand() {
         MainWindow w; w.show();

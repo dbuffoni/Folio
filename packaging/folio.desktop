@@ -12,3 +12,9 @@ MimeType=application/pdf;
 StartupNotify=true
 StartupWMClass=folio
 Keywords=PDF;document;annotate;sign;form;merge;split;
+Actions=AutoFill;
+
+[Desktop Action AutoFill]
+Name=Auto-fill with Folio
+Exec=folio --autofill %F
+Icon=folio

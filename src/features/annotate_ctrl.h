@@ -78,6 +78,8 @@ public:
     bool canPaste() const;
     void reorderSelected(ZOrder op);
     void rotateSelected();
+    /// Align the selected annotations to each other (2 or more), or spread them evenly (3 or more). Returns false when not applicable.
+    bool alignSelected(Align op);
     void nudgeSelected(double dx, double dy);
     void applyMarkup(Type t, const QColor& color, double opacity, const QString& contents = {}, QVector<Spec>* created = nullptr);
 
