@@ -34,8 +34,8 @@ private slots:
         Art dup = fromStrokes({{{5, 5}, {5, 5}, {5.1, 5.1}}}, Qt::black, 2.0, 20);  // near-duplicates collapse to a dot
         QVERIFY(dup.shapes[0].fill);
         Art flat = fromStrokes({{{0, 0}, {50, 0}}}, Qt::black, 1.6, 30);              // zero-height ink must not blow up the scale
-        QVERIFY(flat.size.isValid() && flat.size.width() > 0 && qAbs(flat.size.height() - 30) < 1.0);
-        QVERIFY(std::isfinite(flat.size.width()));
+        QVERIFY(flat.size.isValid() && flat.size.width() > 0 && flat.size.height() <= 30.0);
+        QVERIFY(flat.size.width() <= (50 + 1.6) * 4.0 + 4 + 0.01);                                    // scale is capped, not ~800 pt wide
     }
     void svgRoundTrip_FR_STM_03() {
         Art a = fromStrokes(zigzag(), QColor("#336699"), 2.2, 50);

@@ -228,6 +228,8 @@ void AuthorTool::findWithAi() {
         if (!out->error.isEmpty()) { firstError = out->error; break; }
         ++done;
         const QVector<TextLine> lines = d->textLines(page);
+        QVector<fill::Area> local;                                          // what the local detector finds, to snap the model's thin boxes onto whole lines
+        try { local = fill::detectPage(*d, page); } catch (...) {}
         QVector<fill::Area> mine;
         int n = 0;
         for (const auto& f : out->fields) {
@@ -240,6 +242,7 @@ void AuthorTool::findWithAi() {
             if (!f.label.isEmpty()) a.label = f.label;                      // the model read the whole label; the OCR may not have
             a.confidence = 0.65;
             a.id = QStringLiteral("p%1-ai%2").arg(page + 1).arg(++n);
+            fill::snapToWholeCandidate(a, local);                           // whole local line near the model's box: its geometry; else the model's box as drawn
             bool covered = false;
             if (c) for (const auto& ef : c->form->pageFields(page)) if (ef.rect.intersects(a.rect)) { covered = true; break; }
             if (!covered) mine << a;

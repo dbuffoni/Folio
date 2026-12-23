@@ -59,6 +59,8 @@ QStringList handwritingFonts() {
     return l;
 }
 
+constexpr double kMaxStrokeScale = 4.0;
+
 Art fromStrokes(const QVector<QVector<QPointF>>& strokes, const QColor& color, double penWidth, double height) {
     Art a;
     QVector<Shape> shapes;
@@ -83,6 +85,8 @@ Art fromStrokes(const QVector<QVector<QPointF>>& strokes, const QColor& color, d
     double margin = 2;
     double f = height > 0 ? (height - 2 * margin) / std::max(1.0, b.height()) : 1.0;
     if (height > 0 && b.height() < 1) f = 1;
+    // nearly flat ink (a horizontal line): the bounds are only the pen width, so fitting the height would blow the art up
+    f = std::min(f, kMaxStrokeScale);
     QTransform t; t.translate(margin, margin); t.scale(f, f); t.translate(-b.left(), -b.top());
     transformShapes(shapes, t, f);
     a.shapes = shapes;

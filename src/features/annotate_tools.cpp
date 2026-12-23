@@ -218,6 +218,8 @@ bool AnnotTool::mousePress(DocView& v, const PageHit& h, QMouseEvent* e) {
     }
     case Tool::Pen: case Tool::Marker:
         m_state = State::Stroke; m_pts = {h.pt}; return true;
+    case Tool::Eraser:
+        m_state = State::Erase; eraseAt(h.page, h.pt, tol); return true;
     case Tool::PolyLine:
         if (m_state != State::Poly) { m_state = State::Poly; m_pts.clear(); }
         m_pts << constrained(m_pts.isEmpty() ? h.pt : m_pts.last(), h.pt, m_shift);
@@ -240,6 +242,7 @@ bool AnnotTool::mouseMove(DocView& v, const PageHit& h, QMouseEvent* e) {
     QPointF d = (e->position() - m_startVp) / sc;
     switch (m_state) {
     case State::Moving: case State::Resizing: m_delta = d; return true;
+    case State::Erase: if (h.valid()) eraseAt(h.page, h.pt, kTolPx / sc); return true;
     case State::Rubber: if (h.page == m_page) m_rubber = QRectF(m_start, h.pt).normalized(); return true;
     case State::Shape: {
         QPointF p = h.page == m_page ? h.pt : clampToPage(m_page, m_start + d);
@@ -307,6 +310,7 @@ bool AnnotTool::mouseRelease(DocView& v, const PageHit& h, QMouseEvent* e) {
         finishShape(m_shift); return true;
     }
     case State::Stroke: finishStroke(); return true;
+    case State::Erase: m_state = State::Idle; return true;
     case State::Poly: return true;                     // vertices are added on press
     default: return false;
     }
@@ -325,6 +329,12 @@ bool AnnotTool::mouseDoubleClick(DocView& v, const PageHit& h, QMouseEvent* e) {
         }
     }
     return false;
+}
+
+void AnnotTool::eraseAt(int page, const QPointF& pt, double tol) {
+    const Ref r = m_c->hit(page, pt, tol);
+    Spec s;
+    if (r.objNum && m_c->find(r, &s) && s.type == Type::Ink && !s.locked) m_c->deleteRefs({r});
 }
 
 void AnnotTool::finishShape(bool shift) {
@@ -457,6 +467,12 @@ bool AnnotTool::contextMenu(DocView& v, const PageHit& h, const QPointF& viewpor
     add(tr("Bring forward"), "chevrons-up", [this] { m_c->reorderSelected(ZOrder::Forward); });
     add(tr("Send backward"), "chevrons-down", [this] { m_c->reorderSelected(ZOrder::Backward); });
     add(tr("Send to back"), "send-to-back", [this] { m_c->reorderSelected(ZOrder::ToBack); });
+    if (m_c->selectedSpecs().size() > 1) {
+        ActionList* al = m->addMenu(tr("Align"), "align-left");
+        const std::pair<QString, Align> ops[] = {{tr("Left"), Align::Left}, {tr("Centre horizontally"), Align::HCenter}, {tr("Right"), Align::Right}, {tr("Top"), Align::Top},
+                                                  {tr("Centre vertically"), Align::VCenter}, {tr("Bottom"), Align::Bottom}, {tr("Distribute horizontally"), Align::DistributeH}, {tr("Distribute vertically"), Align::DistributeV}};
+        for (const auto& o : ops) al->addAction(o.first, QString(), [this, op = o.second] { m_c->alignSelected(op); });
+    }
     bool canRot = false; for (const Spec& s : m_c->selectedSpecs()) canRot = canRot || s.canRotate();
     add(tr("Rotate 90°"), "rotate-cw", [this] { m_c->rotateSelected(); })->setEnabled(canRot);
     v.showContextMenu(m, viewportPos);

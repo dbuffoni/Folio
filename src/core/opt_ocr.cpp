@@ -91,6 +91,24 @@ bool ocrAvailable() { return false; }
 QVector<OcrWord> recognizeImage(const QImage&, double, const QStringList&, QString* error) { if (error) *error = QObject::tr("OCR is not available in this build."); return {}; }
 #endif
 
+QString detectLanguage(const PdfDoc& d, int page, const QStringList& installed) {
+    if (installed.isEmpty() || page < 0 || page >= d.pageCount()) return {};
+    constexpr double kDpi = 110;
+    RenderOptions ro; ro.scale = kDpi / 72.0; ro.annotations = false;
+    const QImage img = d.render(page, ro);
+    QString best; double bestScore = 0;
+    int tried = 0;
+    for (const QString& l : installed) {
+        if (++tried > 8) break;                                  // keep the pass quick when many languages are installed
+        QString e;
+        double score = 0;
+        for (const OcrWord& w : recognizeImage(img, kDpi, {l}, &e))
+            if (w.text.size() >= 3 && w.confidence >= 40) score += w.confidence / 100.0;
+        if (score > bestScore) { bestScore = score; best = l; }
+    }
+    return bestScore >= 3.0 ? best : QString();                  // fewer than a few readable words: no opinion
+}
+
 OcrResult recognizePages(const PdfDoc& d, const QList<int>& pages, const QStringList& langs, int dpi, const std::function<void(int, int)>& progress,
                          const std::atomic<bool>* cancel, QString* error) {
     OcrResult res;

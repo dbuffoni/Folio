@@ -134,7 +134,7 @@ public:
             });
             return a;
         };
-        QAction* sel = toolAct("author.select", tr("Select"), "mouse-pointer-2", std::nullopt);
+        QAction* sel = toolAct("author.select", tr("Select field"), "mouse-pointer-2", std::nullopt);
         sel->setChecked(true);
         QList<QAction*> toolActs = {
             toolAct("author.text", tr("Text field"), "text-cursor-input", fill::Tool::Text),
