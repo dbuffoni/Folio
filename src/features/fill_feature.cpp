@@ -27,13 +27,6 @@ public:
         auto ks = [](Qt::Key k) { return QKeySequence(Qt::CTRL | Qt::ALT | k); };
 
         // ---- form filling ----
-        QAction* hi = cmd("fill.highlight", tr("Highlight &fields"), "scan-search", ks(Qt::Key_H), tr("Tint the form fields"),
-                          [](FillController* c) { c->form->setHighlight(!c->form->highlight()); }, true);
-        hi->setChecked(true);
-        QObject::disconnect(hi, &QAction::triggered, nullptr, nullptr);
-        QObject::connect(hi, &QAction::toggled, &w, [ctl](bool on) { if (auto* c = ctl()) c->form->setHighlight(on); });
-        QAction* prev = cmd("fill.prevfield", tr("&Previous field"), "chevron-up", QKeySequence(Qt::SHIFT | Qt::Key_F6), tr("Previous form field (Shift+Tab)"), [](FillController* c) { c->form->focusStop(-1); });
-        QAction* next = cmd("fill.nextfield", tr("&Next field"), "chevron-down", QKeySequence(Qt::Key_F6), tr("Next form field (Tab)"), [](FillController* c) { c->form->focusStop(1); });
         QAction* clear = cmd("fill.clearfield", tr("&Clear field"), "eraser", ks(Qt::Key_Delete), tr("Clear the selected field"), [&w](FillController* c) {
             for (const auto& f : c->form->allFields()) if (f.id == c->form->focusId()) { fill::clearField(*c->page->doc(), f); c->form->refreshNow(); return; }
             w.toast(QObject::tr("Click or Tab to a field first."));
@@ -76,28 +69,13 @@ public:
         QAction* ctext = cmd("fill.cover.text", tr("&Type text"), "text-cursor-input", ks(Qt::Key_T), tr("Click anywhere on a flat form to type"), coverMode(CoverTool::Mode::Text), true);
         QAction* ccheck = cmd("fill.cover.check", tr("Check &mark"), "check", ks(Qt::Key_C), tr("Click to add a check mark"), coverMode(CoverTool::Mode::Check), true);
         QAction* ccross = cmd("fill.cover.cross", tr("C&ross mark"), "x", ks(Qt::Key_X), tr("Click to add a cross"), coverMode(CoverTool::Mode::Cross), true);
-        QAction* areas = cmd("fill.areas", tr("Show fillable &areas"), "square-dashed", ks(Qt::Key_W), tr("Suggest fillable areas on flat pages"), [](FillController* c) {
-            bool on = !c->cover->showAreas();
-            if (on && c->page->view()->tool() != c->cover) { c->cover->setMode(CoverTool::Mode::Text); c->useTool(c->cover); }
-            c->cover->setShowAreas(on);
-        }, true);
-        QObject::disconnect(areas, &QAction::triggered, nullptr, nullptr);
-        QObject::connect(areas, &QAction::triggered, &w, [ctl, areas] {
-            auto* c = ctl(); if (!c) return;
-            bool on = areas->isChecked();
-            if (on && c->page->view()->tool() != c->cover) { c->cover->setMode(CoverTool::Mode::Text); c->useTool(c->cover); }
-            c->cover->setShowAreas(on);
-            if (!on && c->page->view()->tool() == c->cover) c->stopTools();
-        });
 
-        tb->addAction(hi); tb->addAction(prev); tb->addAction(next);
-        tb->addSeparator();
         ActionList* signMenu = tb->addMenu(QObject::tr("Sign"), "signature");
         ActionList* dateMenu = tb->addMenu(QObject::tr("Date"), "calendar-days");
         ActionList* addMenu = tb->addMenu(QObject::tr("Add"), "plus");
         // the three menus keep their labels longest (Add is the rightmost, so it would be the first to lose it)
         for (ActionList* m : {signMenu, dateMenu, addMenu}) m->setProperty("labelPriority", 7);
-        for (QAction* a : {ctext, ccheck, ccross, areas}) addMenu->addAction(a);
+        for (QAction* a : {ctext, ccheck, ccross}) addMenu->addAction(a);
         addMenu->addSeparator();
         installSignActions(w, signMenu, dateMenu, addMenu);
         tb->addSeparator();
@@ -105,8 +83,6 @@ public:
         tb->addSeparator();
         ActionList* formMenu = tb->addMenu(QObject::tr("Form"), "form-input");
         for (QAction* a : {clear, reset, flat, imp, exp}) formMenu->addAction(a);
-        // secondary buttons lose their label first when the window is narrow (the tooltip still names them)
-        for (QAction* a : {hi, prev, next}) a->setProperty("iconOnly", true);
                 // the fields list is also useful while filling
         QAction* fl = cmd("fill.fieldslist", tr("Form fields &list"), "list", ks(Qt::Key_I), tr("Show the list of form fields"), [](FillController* c) {
             c->page->activeInspector() == "fill-props" ? c->page->hideInspector() : c->page->showInspector("fill-props");

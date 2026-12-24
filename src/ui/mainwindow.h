@@ -41,6 +41,7 @@ signals:
 class MainWindow : public QObject {
     Q_OBJECT
     Q_PROPERTY(int mode READ modeInt WRITE setModeInt NOTIFY modeChanged)
+    Q_PROPERTY(int modeCount READ modeCount CONSTANT)
     Q_PROPERTY(int currentIndex READ currentIndex WRITE setCurrentIndex NOTIFY currentIndexChanged)   // 0 = Home, n = n-th document
     Q_PROPERTY(QVariantList tabs READ tabs NOTIFY tabsChanged)
     Q_PROPERTY(QObject* current READ currentObject NOTIFY currentIndexChanged)
@@ -98,7 +99,9 @@ public:
     Q_INVOKABLE QObject* menuFor(const QString& id) const { return m_menus.value(id); }
     Q_INVOKABLE QStringList menuIds() const { return {"file", "edit", "view", "tools", "help"}; }
     Q_INVOKABLE QString menuTitle(const QString& id) const;
+    int modeCount() const;
     Q_INVOKABLE QString modeName(int m) const;
+    Q_INVOKABLE QString modeKey(int m) const;     // objectName suffix of the mode's button ("view", "fillsign"...)
     Q_INVOKABLE QString modeIcon(int m) const;
     Q_INVOKABLE bool dark() const;
 

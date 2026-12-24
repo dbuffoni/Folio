@@ -24,6 +24,7 @@ const struct { Mode m; const char* text; const char* icon; } kModes[] = {
     {Mode::FillSign, QT_TRANSLATE_NOOP("MainWindow", "Fill & Sign"), "signature"},
     {Mode::Edit, QT_TRANSLATE_NOOP("MainWindow", "Edit"), "pencil"},
 };
+const char* const kModeKeys[] = {"view", "organise", "annotate", "fillsign", "edit", "editform"};
 }
 void MainWindow::setDialogHook(DialogHook h) { g_dialogHook = std::move(h); }
 void MainWindow::setFileHook(FileHook h) { g_fileHook = std::move(h); }
@@ -78,6 +79,8 @@ QString MainWindow::windowTitle() const {
     return p->title() + (p->dirty() ? QStringLiteral(" *") : QString()) + QStringLiteral(" — Folio");
 }
 bool MainWindow::dark() const { return ThemeState::instance().dark(); }
+int MainWindow::modeCount() const { return int(std::size(kModes)); }
+QString MainWindow::modeKey(int m) const { return m >= 0 && m < int(std::size(kModeKeys)) ? QString::fromLatin1(kModeKeys[m]) : QString(); }
 QString MainWindow::modeName(int m) const { for (const auto& md : kModes) if (int(md.m) == m) return QCoreApplication::translate("MainWindow", md.text); return {}; }
 QString MainWindow::modeIcon(int m) const { for (const auto& md : kModes) if (int(md.m) == m) return QString::fromLatin1(md.icon); return {}; }
 

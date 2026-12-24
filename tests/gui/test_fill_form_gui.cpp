@@ -49,13 +49,17 @@ private slots:
         QVERIFY(bt);
         QVERIFY2(bt->property("text").toString().contains("7"), qPrintable(bt->property("text").toString()));
         QVERIFY(x.w->action("fill.reset")); QVERIFY(x.w->action("fill.flatten")); QVERIFY(x.w->action("fill.export"));
-        // highlight toggle changes the painted pixels over a field
+        // FR-FRM-02 (0.3.5): the tint follows the mode (Fill & Sign tinted, View plain) and View is read-only for forms
         QImage a = x.w->window()->grabWindow();
-        x.c->form->setHighlight(false);
+        x.w->setMode(Mode::View);
         QTest::qWait(60);
         QImage b = x.w->window()->grabWindow();
         QVERIFY(a != b);
-        x.c->form->setHighlight(true);
+        auto nf = byName(x.c, "name");
+        click(x, nf.page, nf.rect.center());
+        QVERIFY2(!vis(x, "fill-editor"), "View does not open form fields");
+        x.w->setMode(Mode::FillSign);
+        QTest::qWait(60);
         // the banner can be dismissed
         QVERIFY(fstest::click(*x.w, "fill-banner-dismiss"));
         QTest::qWait(30);
@@ -231,6 +235,7 @@ private slots:
         keys(x, "12 Main Street");
         key(x, Qt::Key_Return);
         QVERIFY(!vis(x, "fill-cover-edit"));
+        QVERIFY2(x.v->tool() != static_cast<Overlay*>(x.c->cover), "FR-FRM-06: the tool is released after one placement");
         auto items = fill::coverTexts(*x.p->doc(), 0);
         QCOMPARE(items.size(), 1);
         QCOMPARE(items[0].text, QString("12 Main Street"));
@@ -244,19 +249,18 @@ private slots:
         QCOMPARE(st.size(), 1);
         QVERIFY(st[0].rect.center().x() > sq->rect.left() && st[0].rect.center().x() < sq->rect.right());
         QCOMPARE(x.p->doc()->historyPosition(), 2);
-        // Esc ends the tool
+        QVERIFY(x.v->tool() != static_cast<Overlay*>(x.c->cover));
+        // Esc ends a tool that was picked but not used
+        x.w->action("fill.cover.check")->trigger();
+        QCOMPARE(x.v->tool(), static_cast<Overlay*>(x.c->cover));
         key(x, Qt::Key_Escape);
-        QVERIFY(!x.v->tool());
+        QVERIFY(x.v->tool() != static_cast<Overlay*>(x.c->cover));
         QString out = QDir::tempPath() + "/fill-flat-gui.pdf";
         QString err; QVERIFY(x.p->doc()->save(out, {}, &err));
         QProcess t; t.start("pdftotext", {out, "-"}); t.waitForFinished();
         QVERIFY(t.readAllStandardOutput().contains("12 Main Street"));
         QProcess q; q.start("qpdf", {"--check", out}); q.waitForFinished(); QCOMPARE(q.exitCode(), 0);
-        // detected areas toggle
-        x.w->action("fill.areas")->trigger();
-        QVERIFY(x.c->cover->showAreas());
-        x.w->action("fill.areas")->trigger();
-        QVERIFY(!x.c->cover->showAreas());
+        QVERIFY(!x.w->action("fill.areas"));                                  // FR-FRM-07: no switch, the areas show with the tool
     }
     void fieldsInspectorListsAndSearches_FR_FRM_09() {
         auto x = open(fillfx::formPdf(), "form8.pdf");

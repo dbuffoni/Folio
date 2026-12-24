@@ -1,5 +1,6 @@
 // Per-document controller and process-wide data for Fill & Sign.
 #include "features/fill_ctl.h"
+#include "features/annotate_tools.h"
 #include "ui/settings.h"
 #include "ui/themestate.h"
 #include <QAction>
@@ -67,19 +68,25 @@ FillController::FillController(DocumentPage* p, MainWindow* w) : QObject(p), pag
     });
 }
 
+Overlay* FillController::pointerTool() const {
+    if (page->mode() != Mode::FillSign) return nullptr;
+    return page->data<annot::AnnotTool>("annotate-tool");
+}
 void FillController::useTool(Overlay* t) {
     DocView* v = page->view();
-    if (v->tool() == t) return;
+    Overlay* target = t ? t : pointerTool();
+    if (v->tool() == target) return;
     if (v->tool() == cover) cover->cancel();
     if (v->tool() == place) place->cancel();
     form->closeEditor(true);
-    v->setTool(t);
+    v->setTool(target);
     v->update();
     for (const char* id : {"fill.cover.text", "fill.cover.check", "fill.cover.cross"}) if (QAction* a = win->action(id)) { QSignalBlocker b(a); a->setChecked(false); }
     if (t == cover) {
         const char* id = cover->mode() == CoverTool::Mode::Text ? "fill.cover.text" : cover->mode() == CoverTool::Mode::Check ? "fill.cover.check" : "fill.cover.cross";
         if (QAction* a = win->action(id)) { QSignalBlocker b(a); a->setChecked(true); }
     }
+    if (t == cover) cover->toolActivated();
     emit author->activeChanged();
 }
 void FillController::goToField(qint64 id) {

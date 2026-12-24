@@ -1,5 +1,6 @@
 // Cover & type (FR-FRM-06/07/15): click on a flat form to type, add check / cross marks, detected areas as ghosts.
 #include "features/fill_ctl.h"
+#include "features/annotate_ctrl.h"
 #include "ui/perf.h"
 #include <QKeyEvent>
 #include <QPainter>
@@ -17,10 +18,23 @@ CoverTool::CoverTool(DocumentPage* p) : Overlay(p), m_page(p), m_view(p->view())
 }
 CoverTool::~CoverTool() = default;
 
-void CoverTool::setShowAreas(bool on) {
-    m_showAreas = on;
-    if (on) ensureAreas(m_view->currentPage());
+void CoverTool::toolActivated() {
+    m_sticky = false;
+    scheduleAreas(m_view->currentPage());
     m_view->update();
+}
+// detection runs once per page and document state, right after the event that needed it (never inside a paint or mouse handler)
+void CoverTool::scheduleAreas(int page) {
+    if (m_pendingAreas.contains(page)) return;
+    auto it = m_cache.find(page);
+    if (it != m_cache.end() && it->gen == m_page->doc()->generation()) return;
+    m_pendingAreas << page;
+    QTimer::singleShot(0, this, [this, page] {
+        m_pendingAreas.remove(page);
+        if (m_view->tool() != this) return;
+        ensureAreas(page);
+        m_view->update();
+    });
 }
 
 void CoverTool::ensureAreas(int page) {
@@ -42,7 +56,8 @@ void CoverTool::paintPage(QPainter& p, DocView& v, int page) {
     if (v.tool() != this) return;
     auto it = m_cache.find(page);
     QColor hi = accentColor();
-    if (m_showAreas && it != m_cache.end()) {
+    if (it == m_cache.end() || it->gen != m_page->doc()->generation()) scheduleAreas(page);
+    if (it != m_cache.end()) {
         for (const auto& a : it->areas) {
             QColor f = hi; f.setAlpha(a.kind == AreaKind::Checkbox ? 70 : 40);
             p.fillRect(a.rect, f);
@@ -84,10 +99,13 @@ bool CoverTool::mouseMove(DocView&, const PageHit& h, QMouseEvent*) {
 bool CoverTool::mousePress(DocView&, const PageHit& h, QMouseEvent* e) {
     if (m_view->tool() != this || !h.valid() || e->button() != Qt::LeftButton) return false;
     perf::LatencyMeter::instance().begin("mouse");
+    m_sticky = e->modifiers() & Qt::ShiftModifier;            // Shift+click: keep the tool for several placements in a row
     if (m_open) {
-        // click inside the open editor is handled by the editor itself; elsewhere commits
+        // click inside the open editor is handled by the editor itself; elsewhere commits (which may release the tool)
         commit();
+        if (m_view->tool() != this) return true;
     }
+    if (pickPlaced(h.page, h.pt)) return true;                // something placed earlier is under the click: select / edit it, no overlap
     if (m_mode == Mode::Text) { typeAt(h.page, h.pt); return true; }
     PdfDoc* d = m_page->doc();
     ensureAreas(h.page);
@@ -97,7 +115,27 @@ bool CoverTool::mousePress(DocView&, const PageHit& h, QMouseEvent* e) {
     sign::Art art = sign::mark(m_mode == Mode::Check ? "check" : "cross", QColor(17, 17, 17), size);
     sign::Place pl; pl.page = h.page; pl.rect = QRectF(c.x() - size / 2, c.y() - size / 2, size, size);
     try { sign::placeStamp(*d, art, pl, m_mode == Mode::Check ? "Check" : "Cross", m_mode == Mode::Check ? "Check mark" : "Cross mark", tr("Add mark")); }
-    catch (const std::exception& ex) { m_page->window()->error(tr("The mark could not be added."), ex.what()); }
+    catch (const std::exception& ex) { m_page->window()->error(tr("The mark could not be added."), ex.what()); return true; }
+    placed();
+    return true;
+}
+
+void CoverTool::placed() {
+    if (m_sticky) return;
+    if (auto* c = controller(m_page)) c->stopTools();
+}
+
+bool CoverTool::pickPlaced(int page, const QPointF& pt) {
+    auto* ac = annot::AnnotController::of(m_page);
+    if (!ac) return false;
+    const annot::Ref r = ac->hit(page, pt, 4.0 / m_view->pageScale());
+    annot::Spec s;
+    if (!r.objNum || !ac->find(r, &s) || (s.type != annot::Type::Stamp && s.type != annot::Type::FreeText)) return false;
+    // back to the pointer with the item selected; free text opens for editing, so a filled area is never typed over
+    if (auto* c = controller(m_page)) c->stopTools();
+    ac->setSelection({r});
+    m_view->forceActiveFocus();
+    if (s.type == annot::Type::FreeText && m_mode == Mode::Text) emit ac->editTextRequested(s, false);
     return true;
 }
 
@@ -147,6 +185,10 @@ void CoverTool::commit() {
         fill::CoverStyle st; st.fontSize = fill::fitFontSize(text, m_box.rect.width(), m_box.fontSize);
         try { fill::addCoverText(*m_page->doc(), m_editPage, m_box.rect, text, st); }
         catch (const std::exception& ex) { m_page->window()->error(tr("The text could not be added."), ex.what()); }
+        m_view->forceActiveFocus();
+        placed();
+        m_view->update();
+        return;
     }
     m_view->forceActiveFocus();
     m_view->update();

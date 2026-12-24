@@ -58,14 +58,18 @@ FormOverlay::FormOverlay(DocumentPage* p) : Overlay(p), m_page(p), m_view(p->vie
 }
 FormOverlay::~FormOverlay() = default;
 
-bool FormOverlay::interactive() const {
-    return !m_authoring && (m_page->mode() == Mode::View || m_page->mode() == Mode::FillSign);
+// a Fill & Sign placement tool (type, mark, signature...) owns the pointer; the plain pointer of the mode does not
+bool FormOverlay::toolBusy() const {
+    Overlay* t = m_view->tool();
+    return t && t->toolId() != QLatin1String("annotate");
 }
-void FormOverlay::setHighlight(bool on) {
-    if (m_highlight == on) return;
-    m_highlight = on;
-    emit highlightChanged();
-    m_view->update();
+bool FormOverlay::interactive() const {
+    // View is read-only for forms: filling happens in Fill & Sign
+    return !m_authoring && m_page->mode() == Mode::FillSign;
+}
+// Form boxes are tinted by the mode, never by a switch: Fill & Sign and Edit document solid, authoring dashed
+bool FormOverlay::tinted() const {
+    return m_authoring || m_page->mode() == Mode::FillSign || m_page->mode() == Mode::Edit;
 }
 void FormOverlay::setAuthoring(bool on) {
     closeEditor(true);
@@ -131,7 +135,7 @@ void FormOverlay::refreshNow() {
 
 void FormOverlay::updateBanner() {
     m_xfa = m_page->doc()->info().hasXfa;
-    const bool mode = m_page->mode() == Mode::View || m_page->mode() == Mode::FillSign;
+    const bool mode = m_page->mode() == Mode::FillSign;
     int fillable = 0;                         // a signature box alone is not a form worth announcing
     for (const auto& f : m_all) if (f.fillable()) ++fillable;
     m_bannerShown = mode && !m_authoring && !m_bannerDismissed && (m_xfa || fillable > 0);
@@ -149,13 +153,16 @@ std::optional<FormField> FormOverlay::fieldAt(int page, const QPointF& pt) const
 void FormOverlay::paintPage(QPainter& p, DocView&, int page) {
     const auto& v = pageFields(page);
     if (v.isEmpty()) return;
-    const bool show = m_highlight || m_authoring;
+    const bool show = tinted();
     const QColor hi = accentColor();
     for (const auto& f : v) {
         if (show && (f.type != FieldType::Button)) {
             QColor fillc = hi; fillc.setAlpha(m_authoring ? 28 : 46);
-            if (m_authoring || f.fillable()) p.fillRect(f.rect, fillc);
-            if (m_authoring) { QPen pen(hi, 0); pen.setStyle(Qt::DashLine); p.setPen(pen); p.drawRect(f.rect); }
+            if (m_authoring || f.fillable()) {
+                p.fillRect(f.rect, fillc);
+                // a thin outline besides the fill keeps the box visible when the tint is faint (high contrast, dark pages)
+                QPen pen(hi, 0); pen.setStyle(m_authoring ? Qt::DashLine : Qt::SolidLine); p.setPen(pen); p.setBrush(Qt::NoBrush); p.drawRect(f.rect);
+            }
         }
         if (f.id == m_focusId && !hasEditor()) {
             QPen pen(hi, 2.0 / m_view->zoom());
@@ -167,7 +174,7 @@ void FormOverlay::paintPage(QPainter& p, DocView&, int page) {
 
 bool FormOverlay::mousePress(DocView&, const PageHit& h, QMouseEvent* e) {
     if (!interactive() || !h.valid() || e->button() != Qt::LeftButton) return false;
-    if (m_view->tool()) return false;
+    if (toolBusy()) return false;
     perf::LatencyMeter::instance().begin("mouse");
     auto f = fieldAt(h.page, h.pt);
     if (!f) { closeEditor(true); closeChoice(); return false; }
@@ -188,7 +195,7 @@ bool FormOverlay::mouseMove(DocView&, const PageHit& h, QMouseEvent* e) {
     return false;
 }
 QCursor FormOverlay::cursorAt(DocView&, const PageHit& h) {
-    if (!interactive() || !h.valid() || m_view->tool()) return {};
+    if (!interactive() || !h.valid() || toolBusy()) return {};
     auto f = fieldAt(h.page, h.pt);
     if (!f || !f->fillable()) return {};
     if (f->type == FieldType::Text) return QCursor(Qt::IBeamCursor);
@@ -337,7 +344,7 @@ void FormOverlay::focusStop(int dir) {
 }
 
 bool FormOverlay::keyPress(DocView&, QKeyEvent* e) {
-    if (!interactive() || m_all.isEmpty() || m_view->tool()) return false;
+    if (!interactive() || m_all.isEmpty() || toolBusy()) return false;
     perf::LatencyMeter::instance().begin("key");
     if (e->key() == Qt::Key_Escape && m_choiceOpen) { closeChoice(); return true; }
     if (e->key() == Qt::Key_Tab || e->key() == Qt::Key_Backtab) { focusStop(e->key() == Qt::Key_Tab && !(e->modifiers() & Qt::ShiftModifier) ? 1 : -1); return true; }

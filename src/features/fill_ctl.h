@@ -15,6 +15,7 @@
 #include <QHash>
 #include <QPointer>
 #include <QRectF>
+#include <QSet>
 #include <optional>
 
 namespace folio::fillsign {
@@ -64,7 +65,6 @@ private:
 /// Interactive AcroForm layer: highlights fields, edits them in QML editors floated over the canvas, Tab navigation, tooltips.
 class FormOverlay : public Overlay {
     Q_OBJECT
-    Q_PROPERTY(bool highlight READ highlight WRITE setHighlight NOTIFY highlightChanged)
     Q_PROPERTY(bool bannerVisible READ bannerVisible NOTIFY bannerChanged)
     Q_PROPERTY(QString bannerText READ bannerText NOTIFY bannerChanged)
     Q_PROPERTY(bool xfa READ xfa NOTIFY bannerChanged)
@@ -87,8 +87,6 @@ class FormOverlay : public Overlay {
 public:
     explicit FormOverlay(DocumentPage* p);
     ~FormOverlay() override;
-    bool highlight() const { return m_highlight; }
-    void setHighlight(bool on);
     bool authoring() const { return m_authoring; }
     void setAuthoring(bool on);
     /// All fields (cached; refreshed after document changes).
@@ -144,7 +142,6 @@ public:
 signals:
     void fieldsChanged();
     void authoringChanged();
-    void highlightChanged();
     void bannerChanged();
     void editorChanged();
     void editorOpened();                                 // QML: focus the editor and select its text
@@ -159,6 +156,8 @@ private:
     void openChoice(const fill::FormField& f);
     QString suggestionFor(const fill::FormField& f) const;
     bool interactive() const;
+    bool toolBusy() const;
+    bool tinted() const;
     void publishFields();
     DocumentPage* m_page;
     DocView* m_view;
@@ -168,7 +167,6 @@ private:
     QList<int> m_dirtyPages;
     bool m_dirtyAll = true;
     bool m_stepScheduled = false;
-    bool m_highlight = true;
     bool m_authoring = false;
     qint64 m_focusId = 0;
     qint64 m_hoverId = 0;
@@ -197,8 +195,8 @@ public:
     QString toolId() const override { return "fill-cover"; }
     void setMode(Mode m) { m_mode = m; }
     Mode mode() const { return m_mode; }
-    void setShowAreas(bool on);
-    bool showAreas() const { return m_showAreas; }
+    /// The tool was picked: detected areas of flat pages and scans show at once (computed off the paint path, cached per page).
+    void toolActivated();
     const QVector<fill::Area>& areas(int page);          // cached per page+generation (computed lazily, never on paint)
     void typeAt(int page, const QPointF& pt);            // open the editor at a point (also used by tests)
     bool hasEditor() const { return m_open; }
@@ -223,10 +221,14 @@ signals:
 private:
     void ensureAreas(int page);
     void positionEditor();
+    void scheduleAreas(int page);
+    bool pickPlaced(int page, const QPointF& pt);          // click on something this tool placed earlier: select it (text: edit it)
+    void placed();                                         // one element is in: release the tool unless Shift was held
     DocumentPage* m_page;
     DocView* m_view;
     Mode m_mode = Mode::Text;
-    bool m_showAreas = false, m_open = false;
+    bool m_open = false, m_sticky = false;
+    QSet<int> m_pendingAreas;
     struct Cache { quint64 gen = 0; QVector<fill::Area> areas; QVector<TextLine> lines; };
     QHash<int, Cache> m_cache;
     QString m_text, m_placeholder, m_suggestion;
@@ -482,7 +484,8 @@ public:
     bool authoring() const { return form->authoring(); }
     int modeInt() const { return int(page->mode()); }
     Q_INVOKABLE void goToField(qint64 id);               // inspector list: select (authoring) or focus (filling)
-    void useTool(Overlay* t);                             // activates exclusive tool (closes the others), nullptr = none
+    void useTool(Overlay* t);                             // activates exclusive tool (closes the others), nullptr = the plain pointer
+    Overlay* pointerTool() const;                         // the pointer of the mode: picks placed items in Fill & Sign, else none
     void stopTools();
 signals:
     void authoringChanged();

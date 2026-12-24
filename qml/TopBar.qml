@@ -20,10 +20,10 @@ Rectangle {
         spacing: 2
         visible: !root.narrow
         Repeater {
-            model: 5
+            model: shell.modeCount
             delegate: FButton {
                 required property int index
-                objectName: "mode-" + ["view", "organise", "annotate", "fillsign", "edit"][index]
+                objectName: "mode-" + shell.modeKey(index)
                 text: shell.modeName(index); iconName: shell.modeIcon(index)
                 checkable: true; checked: shell.mode === index
                 showText: shell.mode === index
@@ -31,7 +31,12 @@ Rectangle {
                 enabled: !blocked
                 tip: blocked ? qsTr("The owner of this file does not allow changes")
                              : shell.modeName(index) + "  (Alt+" + (index + 1) + ")"
-                onClicked: shell.mode = index
+                // a checkable button flips `checked` itself on every click, which breaks the binding: the selected mode
+                // went grey (or flashed) when it was clicked again. The state belongs to the shell, so put it back.
+                onClicked: {
+                    shell.mode = index
+                    checked = Qt.binding(function () { return shell.mode === index })
+                }
             }
         }
     }
@@ -54,16 +59,19 @@ Rectangle {
             background: Rectangle { color: Theme.surface; border.color: Theme.border; radius: Theme.radius }
             contentItem: Column {
                 Repeater {
-                    model: 5
+                    model: shell.modeCount
                     delegate: MenuRow {
                         required property int index
-                        objectName: "mode-menu-" + ["view", "organise", "annotate", "fillsign", "edit"][index]
+                        objectName: "mode-menu-" + shell.modeKey(index)
                         width: 200
                         text: shell.modeName(index); iconName: shell.modeIcon(index)
                         shortcut: "Alt+" + (index + 1)
                         checkable: true; checked: shell.mode === index
                         enabled: !root.modeBlocked(index)
-                        onActivated: { shell.mode = index; modePopup.close() }
+                        onActivated: {
+                            shell.mode = index; modePopup.close()
+                            checked = Qt.binding(function () { return shell.mode === index })
+                        }
                     }
                 }
             }

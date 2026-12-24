@@ -38,6 +38,14 @@ void AnnotTool::setActive(bool on) {
     m_view->update();
 }
 
+Ref AnnotTool::pick(int page, const QPointF& pt, double tol, bool cacheOnly) {
+    Ref r = m_c->hit(page, pt, tol, cacheOnly);
+    if (!r.objNum || !m_placedOnly) return r;
+    Spec s;
+    if (m_c->find(r, &s) && (s.type == Type::Stamp || s.type == Type::FreeText)) return r;
+    return {};
+}
+
 void AnnotTool::setKind(Tool t) {
     if (t != Tool::Select) m_c->clearSelection();
     m_state = State::Idle;
@@ -185,7 +193,7 @@ bool AnnotTool::mousePress(DocView& v, const PageHit& h, QMouseEvent* e) {
                 if (hd >= 0) { m_handle = hd; m_orig = {s}; m_state = State::Resizing; return true; }
             }
         }
-        Ref r = m_c->hit(h.page, h.pt, tol);
+        Ref r = pick(h.page, h.pt, tol);
         if (r.objNum) {
             QVector<Ref> ns = sel;
             if (e->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier)) { if (ns.contains(r)) ns.removeAll(r); else ns << r; }
@@ -321,7 +329,7 @@ bool AnnotTool::mouseDoubleClick(DocView& v, const PageHit& h, QMouseEvent* e) {
     if (!m_active || !h.valid()) return false;
     if (m_state == State::Poly) { finishPoly(); return true; }
     if (m_kind == Tool::Select) {
-        Ref r = m_c->hit(h.page, h.pt, kTolPx / v.pageScale());
+        Ref r = pick(h.page, h.pt, kTolPx / v.pageScale());
         Spec s;
         if (r.objNum && m_c->find(r, &s)) {
             if (s.type == Type::FreeText) { emit m_c->editTextRequested(s, false); return true; }
@@ -448,7 +456,7 @@ bool AnnotTool::keyPress(DocView&, QKeyEvent* e) {
 
 bool AnnotTool::contextMenu(DocView& v, const PageHit& h, const QPointF& viewportPos) {
     if (!m_active || m_kind != Tool::Select || !h.valid()) return false;
-    Ref r = m_c->hit(h.page, h.pt, kTolPx / v.pageScale());
+    Ref r = pick(h.page, h.pt, kTolPx / v.pageScale());
     if (!r.objNum) return false;
     if (!m_c->isSelected(r)) m_c->setSelection({r});
     auto* m = new ActionList;
@@ -495,7 +503,7 @@ QCursor AnnotTool::cursorAt(DocView& v, const PageHit& h) {
                 if (hd == 3 || hd == 7) return QCursor(Qt::SizeHorCursor);
             }
         }
-        Ref r = m_c->hit(h.page, h.pt, kTolPx / sc, true);
+        Ref r = pick(h.page, h.pt, kTolPx / sc, true);
         if (r.objNum) return QCursor(Qt::PointingHandCursor);
         return {};
     }
