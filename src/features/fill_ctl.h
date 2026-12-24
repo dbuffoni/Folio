@@ -484,6 +484,7 @@ public:
     bool authoring() const { return form->authoring(); }
     int modeInt() const { return int(page->mode()); }
     Q_INVOKABLE void goToField(qint64 id);               // inspector list: select (authoring) or focus (filling)
+    void syncMode(Mode m);                                // authoring exists exactly while the mode is Edit form
     void useTool(Overlay* t);                             // activates exclusive tool (closes the others), nullptr = the plain pointer
     Overlay* pointerTool() const;                         // the pointer of the mode: picks placed items in Fill & Sign, else none
     void stopTools();

@@ -34,7 +34,8 @@ void AnnotTool::setActive(bool on) {
     m_active = on;
     m_state = State::Idle;
     if (!on) m_c->clearSelection();
-    m_view->setTool(on ? this : nullptr);
+    if (on) m_view->setTool(this);
+    else if (m_view->tool() == this) m_view->setTool(nullptr);       // never wipe the tool another mode installed
     m_view->update();
 }
 

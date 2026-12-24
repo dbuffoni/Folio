@@ -42,6 +42,7 @@ void GuideController::refresh() {
             kind = "flat";
             text = tr("This page has no form fields. Folio can find the boxes on it and fill them from your profile.");
             action = tr("Find boxes and auto-fill");
+            secondary = tr("Detect fields");                   // leads into Edit form with the detection running
             break;
         case smartfill::DocKind::Scanned: {
             kind = "scanned";
@@ -52,10 +53,10 @@ void GuideController::refresh() {
                 secondary = tr("Skip");
             } else if (!hasText && !opt::ocrAvailable()) {
                 text = tr("This page is a scan and text recognition is not available here. Folio can still look for the lines to fill.");
-                action = tr("Find fields");
+                action = tr("Detect fields");
             } else {
-                text = tr("This page is a scan. Step 2 of 3: find the fields. You can move, resize, add or delete them before filling.");
-                action = tr("Find fields");
+                text = tr("This page is a scan. Step 2 of 3: detect the fields. You can move, resize, add or delete them in Edit form before filling.");
+                action = tr("Detect fields");
             }
             break;
         }
@@ -82,7 +83,7 @@ void GuideController::run() {
             refresh();                                                          // now step 2
             return;
         }
-        m_dismissed << sp;                                                      // step 2: the fields panel takes over
+        m_dismissed << sp;                                                      // step 2: Edit form takes over
         m_shown = false;
         emit changed();
         m_win->triggerCommand("author.detect");
@@ -107,7 +108,15 @@ void GuideController::run() {
     c->autofill->scan();
 }
 
-void GuideController::skip() { m_skipped << m_page->view()->currentPage(); refresh(); }
+void GuideController::skip() {
+    const int pg = m_page->view()->currentPage();
+    if (m_kind == "flat") {                                     // "Detect fields": switch to Edit form, detection running
+        m_dismissed << pg; m_shown = false; emit changed();
+        m_win->triggerCommand("author.detect");
+        return;
+    }
+    m_skipped << pg; refresh();
+}
 
 void GuideController::dismiss() { m_dismissed << m_page->view()->currentPage(); if (m_shown) { m_shown = false; emit changed(); } }
 

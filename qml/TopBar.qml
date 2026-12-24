@@ -9,8 +9,9 @@ Rectangle {
     implicitHeight: Theme.modeBarHeight
     color: Theme.surface
     readonly property var tools: shell.toolbarFor(shell.mode)
-    // below 700 px only the active mode is shown, as one button that opens the list of modes (the tools get the room)
-    readonly property bool narrow: width < 700
+    // below 900 px only the active mode is shown, as one button that opens the list of modes (the tools get the room);
+    // six modes with the active one expanded need about 600 px, and the tools of Fill & Sign and Edit form need the rest
+    readonly property bool narrow: width < 900
     function modeBlocked(i) { return i > 0 && shell.current !== null && shell.current !== undefined && !shell.current.editAllowed }
 
     Row {

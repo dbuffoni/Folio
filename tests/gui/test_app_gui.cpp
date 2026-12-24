@@ -500,7 +500,7 @@ private slots:
                 if (tip.trimmed().isEmpty() && l->data(ix, ActionList::IconRole).toString() != "" && label.trimmed().isEmpty()) bad << where + " #" + QString::number(i) + ": icon without tooltip";
             }
         };
-        for (Mode m : {Mode::View, Mode::Organise, Mode::Annotate, Mode::FillSign, Mode::Edit}) {
+        for (Mode m : {Mode::View, Mode::Organise, Mode::Annotate, Mode::FillSign, Mode::Edit, Mode::EditForm}) {
             w.setMode(m);
             if (ActionList* tb = w.toolbar(m)) audit(tb, QString("mode %1").arg(int(m)));
         }
