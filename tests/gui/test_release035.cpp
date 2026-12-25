@@ -6,6 +6,8 @@
 #include "fillsign_ui.h"
 #include "testpdf.h"
 #include "ui/qmlregister.h"
+#include "features/fill_guide.h"
+#include "ui/themestate.h"
 #include <QElapsedTimer>
 #include <QtTest>
 using namespace folio;
@@ -93,6 +95,11 @@ private slots:
         QVERIFY(x.v->tool() != static_cast<Overlay*>(x.c->cover));
         QVERIFY(!w->action("fill.cover.check")->isChecked());
         QCOMPARE(sign::stampsOnPage(*x.p->doc(), 0).size(), 1);
+        // switching from one cover tool to another keeps exactly one button pressed
+        w->action("fill.cover.text")->trigger();
+        w->action("fill.cover.check")->trigger();
+        QVERIFY(w->action("fill.cover.check")->isChecked() && !w->action("fill.cover.text")->isChecked() && !w->action("fill.cover.cross")->isChecked());
+        w->action("fill.cover.check")->trigger();
         // pressing the button again returns to the pointer, Esc releases an unused tool
         w->action("fill.cover.cross")->trigger();
         QCOMPARE(x.v->tool(), static_cast<Overlay*>(x.c->cover));
@@ -197,6 +204,149 @@ private slots:
         QTest::qWait(30);
         QImage c = w->window()->grabWindow();
         QVERIFY(c != b);
+    }
+
+    // 329: Edit form is the sixth mode (Alt+6); authoring exists exactly there; Fill & Sign has no authoring controls
+    void editFormMode_329() {
+        auto x = open(fillfx::formPdf(), "t329.pdf");
+        QCOMPARE(w->modeCount(), 6);
+        QCOMPARE(w->modeName(int(Mode::Edit)), QString("Edit document"));
+        QCOMPARE(w->modeName(int(Mode::EditForm)), QString("Edit form"));
+        QVERIFY(!w->action("author.toggle"));
+        QVERIFY(!x.c->form->authoring());
+        QVERIFY(!fstest::vis(*w, "fill-author-toggle"));                 // no "Edit fields" in the Fill & Sign panel
+        QTest::keyClick(w->window(), Qt::Key_6, Qt::AltModifier);
+        QTest::qWait(150);
+        QCOMPARE(w->mode(), Mode::EditForm);
+        QVERIFY(x.c->form->authoring());
+        QCOMPARE(x.v->tool(), static_cast<Overlay*>(x.c->author));
+        QCOMPARE(x.p->activeInspector(), QString("fill-props"));
+        // toolbar: Detect fields first, then the field tools, Delete field and Flatten form last
+        ActionList* tb = w->toolbar(Mode::EditForm);
+        QVERIFY(tb);
+        QStringList ids;
+        for (int i = 0; i < tb->rowCount(); ++i) {
+            const QModelIndex ix = tb->index(i, 0);
+            if (tb->data(ix, ActionList::KindRole).toString() == "action") ids << tb->data(ix, ActionList::TextRole).toString();
+        }
+        QVERIFY2(ids.size() >= 12, qPrintable(ids.join("|")));
+        QCOMPARE(ids.first(), QString("Detect fields"));
+        QCOMPARE(ids.last(), QString("Flatten form"));
+        for (const char* id : {"author.select", "author.text", "author.multiline", "author.checkbox", "author.radio", "author.dropdown", "author.listbox", "author.button", "author.signature", "author.detect", "author.delete", "fill.flatten"})
+            QVERIFY2(w->action(id), id);
+        // a field drawn here is one undo step and stays in the history after leaving the mode
+        const int before = x.c->form->allFields().size();
+        w->action("author.checkbox")->trigger();
+        QCOMPARE(x.c->author->fieldTool(), fill::Tool::Checkbox);
+        const int steps = x.p->doc()->historyPosition();
+        x.c->author->createAt(0, QRectF(60, 60, 14, 14), fill::Tool::Checkbox);
+        x.c->form->refreshNow();
+        QCOMPARE(x.c->form->allFields().size(), before + 1);
+        QCOMPARE(x.p->doc()->historyPosition(), steps + 1);
+        w->setMode(Mode::FillSign);
+        QVERIFY(!x.c->form->authoring());
+        QVERIFY(x.c->author->proposals().isEmpty());
+        QCOMPARE(x.p->doc()->historyPosition(), steps + 1);
+        w->action("edit.undo")->trigger();
+        x.c->form->refreshNow();
+        QCOMPARE(x.c->form->allFields().size(), before);
+        // Flatten form lives on the Edit form toolbar now and still works
+        w->setMode(Mode::EditForm);
+        w->action("fill.flatten")->trigger();
+        x.c->form->refreshNow();
+        QCOMPARE(x.c->form->allFields().size(), 0);
+        w->action("edit.undo")->trigger();
+        // mode switch is quick
+        QVector<double> t;
+        for (int i = 0; i < 10; ++i) {
+            QElapsedTimer tm; tm.start();
+            w->setMode(i % 2 ? Mode::FillSign : Mode::EditForm);
+            QCoreApplication::processEvents();
+            t << tm.nsecsElapsed() / 1e6;
+        }
+        std::sort(t.begin(), t.end());
+        qInfo() << "mode switch p95 ms" << t[int(t.size() * 0.95)];
+        QVERIFY(t[int(t.size() * 0.95)] < 150);
+        w->setMode(Mode::FillSign);
+    }
+
+    // 329 + 328: the flat-page banner leads into Edit form with the detection running
+    void bannerLeadsToEditForm_329() {
+        auto x = open(fillfx::flatFormPdf(), "t329b.pdf");
+        auto* g = x.p->findChild<GuideController*>("fill-guide");
+        QVERIFY(g);
+        g->refresh();
+        QCOMPARE(g->kind(), QString("flat"));
+        QCOMPARE(g->secondaryText(), QString("Detect fields"));
+        g->skip();
+        QCOMPARE(w->mode(), Mode::EditForm);
+        QVERIFY(x.c->form->authoring());
+        QVERIFY(x.c->author->detected());
+        QVERIFY(x.c->author->proposals().size() >= 3);
+        w->setMode(Mode::FillSign);
+    }
+
+    // 328: tint by mode: Fill & Sign and Edit document tinted, Edit form tinted (dashed), the rest plain; View is read-only
+    void tintFollowsMode_328() {
+        auto x = open(fillfx::formPdf(), "t328.pdf", Mode::View);
+        QVERIFY(!w->action("fill.highlight"));
+        QVERIFY(!w->action("fill.prevfield") && !w->action("fill.nextfield"));            // 330
+        QMap<int, QImage> img;
+        for (Mode m : {Mode::View, Mode::Organise, Mode::Annotate, Mode::FillSign, Mode::Edit, Mode::EditForm}) {
+            w->setMode(m);
+            x.v->setFitMode(DocView::FitMode::Width);
+            QTest::qWait(250);
+            img[int(m)] = w->window()->grabWindow();
+        }
+        // sample the canvas pixels over the first text field in each mode: tinted modes differ from View
+        auto f = x.c->form->allFields().first();
+        auto px = [&](Mode m) { return img[int(m)].pixelColor(x.v->mapToScene(x.v->toViewport(f.page, f.rect.center())).toPoint()); };
+        w->setMode(Mode::View);
+        QTest::qWait(100);
+        const QColor plain = px(Mode::View);
+        QVERIFY2(px(Mode::FillSign) != plain, "Fill & Sign tints the boxes");
+        QVERIFY2(px(Mode::Edit) != plain, "Edit document keeps the form coloured");
+        QVERIFY2(px(Mode::EditForm) != plain, "Edit form tints the boxes");
+        w->setMode(Mode::FillSign);
+    }
+
+    // Visual checks (FOLIO_SHOTS_DIR=/tmp/x build/test_release035 screenshots): all six modes, the Fill & Sign tool states and
+    // Edit form, at the four usual sizes, light and dark.
+    void screenshots() {
+        if (uishots::shotsDir().isEmpty()) QSKIP("set FOLIO_SHOTS_DIR to write the screenshots");
+        const QList<QSize> sizes = {{800, 600}, {1024, 700}, {1360, 860}, {1920, 1080}};
+        const char* names[] = {"view", "organise", "annotate", "fillsign", "edit", "editform"};
+        for (bool dark : {false, true}) {
+            ThemeState::instance().setDark(dark);
+            const QString th = dark ? "dark" : "light";
+            for (QSize sz : sizes) {
+                const QString tag = QString("%1x%2-%3").arg(sz.width()).arg(sz.height()).arg(th);
+                auto x = open(fillfx::formPdf(), "shots-form.pdf", Mode::View);
+                for (int m = 0; m < 6; ++m) {
+                    w->setMode(Mode(m));
+                    x.v->setFitMode(DocView::FitMode::Width);
+                    uishots::save(uishots::shoot(*w, sz, 350), QString("mode-%1-%2").arg(names[m], tag));
+                }
+                // Fill & Sign on a flat page: tool picked (areas shown), a placed mark selected
+                auto y = open(fillfx::flatFormPdf(), "shots-flat.pdf", Mode::FillSign);
+                w->resize(sz.width(), sz.height());
+                w->action("fill.cover.text")->trigger();
+                uishots::save(uishots::shoot(*w, sz, 450), QString("fillsign-areas-%1").arg(tag));
+                w->action("fill.cover.check")->trigger();
+                const auto areas = y.c->cover->areas(0);
+                if (const fill::Area* sq = squareOf(areas)) {
+                    click(y, 0, sq->rect.center());
+                    click(y, 0, sq->rect.center());
+                    uishots::save(uishots::shoot(*w, sz, 350), QString("fillsign-selected-%1").arg(tag));
+                }
+                // Edit form on a flat page with proposals
+                w->setMode(Mode::EditForm);
+                w->action("author.detect")->trigger();
+                uishots::save(uishots::shoot(*w, sz, 600), QString("editform-detect-%1").arg(tag));
+            }
+        }
+        ThemeState::instance().setDark(false);
+        w->resize(1300, 900);
     }
 };
 QTEST_MAIN(TestRelease035)

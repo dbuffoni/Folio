@@ -59,7 +59,7 @@ class TestOrganiseGui : public QObject {
     }
 private slots:
     // one window for the whole run: the ThemeState singleton can only be bound to a single QML engine
-    void initTestCase() { registerQmlTypes(); w = new MainWindow; w->resize(1100, 1300); w->show(); QVERIFY(QTest::qWaitForWindowExposed(w->window())); }
+    void initTestCase() { registerQmlTypes(); w = new MainWindow; w->resize(1300, 1300); w->show(); QVERIFY(QTest::qWaitForWindowExposed(w->window())); }
     void cleanupTestCase() { delete w; w = nullptr; }
     void init() { w->setMode(Mode::View); }
     void cleanup() {

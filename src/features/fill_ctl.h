@@ -486,6 +486,7 @@ public:
     Q_INVOKABLE void goToField(qint64 id);               // inspector list: select (authoring) or focus (filling)
     void syncMode(Mode m);                                // authoring exists exactly while the mode is Edit form
     void useTool(Overlay* t);                             // activates exclusive tool (closes the others), nullptr = the plain pointer
+    void syncToolActions();                               // pressed state of the Add text / Check mark / Cross mark buttons
     Overlay* pointerTool() const;                         // the pointer of the mode: picks placed items in Fill & Sign, else none
     void stopTools();
 signals:
@@ -509,7 +510,7 @@ void beginSignature(FillController* c, const QString& sigId);
 void beginStamp(FillController* c, const sign::Art& art, const QString& name, const QString& contents);
 void stampFromImageFile(MainWindow& w, const QString& file);
 bool stampFromSelection(MainWindow& w, FillController* c);
-void installSignActions(MainWindow& w, ActionList* signMenu, ActionList* dateMenu, ActionList* addMenu);
+void installSignActions(MainWindow& w, ActionList* signMenu, ActionList* dateMenu, ActionList* stampsMenu);
 void installProfileActions(MainWindow& w);
 
 } // namespace folio::fillsign

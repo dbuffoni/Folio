@@ -76,3 +76,10 @@ cmake -G Ninja -B build -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && ninja -C build -
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software FOLIO_DATA_DIR=/tmp/<you>-data xvfb-run -a build/folio /tmp/x.pdf   # run the app
 ```
 Sample PDFs: `tests/support/testpdf.h` (`testpdf::simple(pages, lines)`), or `python3 /tmp/work/mkpdf.py out.pdf N`.
+
+## Modes (0.3.5)
+Six modes: View, Organise, Annotate, Fill & Sign, Edit document, Edit form (`Mode` in `ui/documentpage.h`, Alt+1..6). Add a mode in `kModes`
+(`ui/mainwindow.cpp`), `kModeKeys` and the shortcut table in `features/shell_view.cpp`; `qml/TopBar.qml` is driven by `shell.modeCount`, and
+below 900 px the modes collapse into one menu button. Field authoring (`AuthorTool`, `FormOverlay::authoring`) exists exactly while the mode is Edit form
+(`FillController::syncMode`); the Fill & Sign pointer is the Annotate select tool restricted to placed items (`AnnotTool::setPlacedOnly`), and
+Add text / Check mark / Cross mark release after one placement unless Shift is held (`CoverTool::placed`).

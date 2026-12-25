@@ -98,6 +98,13 @@ Overlay* FillController::pointerTool() const {
     if (page->mode() != Mode::FillSign) return nullptr;
     return page->data<annot::AnnotTool>("annotate-tool");
 }
+void FillController::syncToolActions() {
+    for (const char* id : {"fill.cover.text", "fill.cover.check", "fill.cover.cross"}) if (QAction* a = win->action(id)) { QSignalBlocker b(a); a->setChecked(false); }
+    if (page->view()->tool() == cover) {
+        const char* id = cover->mode() == CoverTool::Mode::Text ? "fill.cover.text" : cover->mode() == CoverTool::Mode::Check ? "fill.cover.check" : "fill.cover.cross";
+        if (QAction* a = win->action(id)) { QSignalBlocker b(a); a->setChecked(true); }
+    }
+}
 void FillController::useTool(Overlay* t) {
     DocView* v = page->view();
     Overlay* target = t ? t : pointerTool();
@@ -107,11 +114,7 @@ void FillController::useTool(Overlay* t) {
     form->closeEditor(true);
     v->setTool(target);
     v->update();
-    for (const char* id : {"fill.cover.text", "fill.cover.check", "fill.cover.cross"}) if (QAction* a = win->action(id)) { QSignalBlocker b(a); a->setChecked(false); }
-    if (t == cover) {
-        const char* id = cover->mode() == CoverTool::Mode::Text ? "fill.cover.text" : cover->mode() == CoverTool::Mode::Check ? "fill.cover.check" : "fill.cover.cross";
-        if (QAction* a = win->action(id)) { QSignalBlocker b(a); a->setChecked(true); }
-    }
+    syncToolActions();
     if (t == cover) cover->toolActivated();
     emit author->activeChanged();
 }

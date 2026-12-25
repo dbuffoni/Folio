@@ -56,7 +56,7 @@ pdf_annot* findAnnot(fz_context* ctx, pdf_page* pg, qint64 id) {
 qint64 addCoverText(PdfDoc& d, int page, const QRectF& rect, const QString& text, const CoverStyle& st) {
     qint64 id = 0;
     QRectF box = growToText(rect, text, st.fontSize);
-    d.edit(QObject::tr("Type text"), [&] {
+    d.edit(QObject::tr("Add text"), [&] {
         PdfDoc::PageRef pr(d, page);
         guard(d.ctx(), [&] {
             fz_context* ctx = d.ctx();

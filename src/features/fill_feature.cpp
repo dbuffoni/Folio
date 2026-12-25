@@ -64,24 +64,30 @@ public:
         // ---- cover & type ----
         auto coverMode = [](CoverTool::Mode m) { return [m](FillController* c) {
             if (c->page->view()->tool() == c->cover && c->cover->mode() == m) { c->stopTools(); return; }
-            c->cover->setMode(m); c->useTool(c->cover);
+            c->cover->setMode(m); c->useTool(c->cover); c->syncToolActions();          // switching between the three keeps the tool: refresh the pressed buttons
         }; };
-        QAction* ctext = cmd("fill.cover.text", tr("&Type text"), "text-cursor-input", ks(Qt::Key_T), tr("Click anywhere on a flat form to type"), coverMode(CoverTool::Mode::Text), true);
+        QAction* ctext = cmd("fill.cover.text", tr("Add &text"), "text-cursor-input", ks(Qt::Key_T), tr("Click anywhere on a flat form to add text"), coverMode(CoverTool::Mode::Text), true);
         QAction* ccheck = cmd("fill.cover.check", tr("Check &mark"), "check", ks(Qt::Key_C), tr("Click to add a check mark"), coverMode(CoverTool::Mode::Check), true);
         QAction* ccross = cmd("fill.cover.cross", tr("C&ross mark"), "x", ks(Qt::Key_X), tr("Click to add a cross"), coverMode(CoverTool::Mode::Cross), true);
 
+        // ---- the Fill & Sign toolbar: Auto-fill | Add text, Check mark, Cross mark | Sign, Date, Stamps | Form ----
+        installProfileActions(w);                              // defines profile.autofill (and Profiles in the menus)
+        QAction* af = w.action("profile.autofill");
+        tb->addAction(af);
+        tb->addSeparator();
+        for (QAction* a : {ctext, ccheck, ccross}) tb->addAction(a);
+        tb->addSeparator();
         ActionList* signMenu = tb->addMenu(QObject::tr("Sign"), "signature");
         ActionList* dateMenu = tb->addMenu(QObject::tr("Date"), "calendar-days");
-        ActionList* addMenu = tb->addMenu(QObject::tr("Add"), "plus");
-        // the three menus keep their labels longest (Add is the rightmost, so it would be the first to lose it)
-        for (ActionList* m : {signMenu, dateMenu, addMenu}) m->setProperty("labelPriority", 7);
-        for (QAction* a : {ctext, ccheck, ccross}) addMenu->addAction(a);
-        addMenu->addSeparator();
-        installSignActions(w, signMenu, dateMenu, addMenu);
+        ActionList* stampsMenu = tb->addMenu(QObject::tr("Stamps"), "stamp");
+        installSignActions(w, signMenu, dateMenu, stampsMenu);
         tb->addSeparator();
-        installProfileActions(w);
-        tb->addSeparator();
+        // labels go first from the right; Auto-fill and Sign keep theirs longest
+        for (QAction* a : {af}) a->setProperty("labelPriority", 9);
+        ctext->setProperty("labelPriority", 7); ccheck->setProperty("labelPriority", 6); ccross->setProperty("labelPriority", 5);
+        signMenu->setProperty("labelPriority", 8); dateMenu->setProperty("labelPriority", 4); stampsMenu->setProperty("labelPriority", 3);
         ActionList* formMenu = tb->addMenu(QObject::tr("Form"), "form-input");
+        formMenu->setProperty("labelPriority", 2);
         for (QAction* a : {clear, reset, imp, exp}) formMenu->addAction(a);       // Flatten form is on the Edit form toolbar
                 // the fields list is also useful while filling
         QAction* fl = cmd("fill.fieldslist", tr("Form fields &list"), "list", ks(Qt::Key_I), tr("Show the list of form fields"), [](FillController* c) {
