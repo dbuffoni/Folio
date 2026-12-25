@@ -143,6 +143,7 @@ private slots:
         int steps = x.p->doc()->historyPosition();
         // edit the proposed value of the first row, then Apply selected
         setText(*x.w, "autofill-value-0", "Ada L");
+        QTest::qWait(400);                                                        // the panel has slid in
         QVERIFY(fstest::click(*x.w, "autofill-apply"));
         QCOMPARE(x.p->doc()->historyPosition(), steps + 1);                      // Apply selected = one undo step
         x.c->form->refreshNow();
@@ -152,7 +153,7 @@ private slots:
         x.p->doc()->undo(); x.c->form->refreshNow();
         for (auto& f : x.c->form->allFields()) if (f.name == "name") QCOMPARE(f.value, QString());
         // unticked rows are not applied
-        QVERIFY(fstest::click(*x.w, "autofill-scan"));
+        QVERIFY(fstest::click(*x.w, "autofill-again"));
         QTest::qWait(100);
         QVERIFY(x.c->autofill->rowCount() >= 1);
         for (int r = 0; r < x.c->autofill->rowCount(); ++r) x.c->autofill->setUse(r, false);
@@ -174,6 +175,7 @@ private slots:
         }
         QVERIFY2(vals.join(";").contains("Lovelace"), qPrintable(vals.join(";")));
         int steps = x.p->doc()->historyPosition();
+        QTest::qWait(400);
         QVERIFY(fstest::click(*x.w, "autofill-apply"));
         QCOMPARE(x.p->doc()->historyPosition(), steps + 1);
         auto items = fill::coverTexts(*x.p->doc(), 0);
@@ -409,10 +411,9 @@ private slots:
             return false;
         });
         x.c->author->detect();
-        QVERIFY(x.c->author->suggestAi());                             // nothing found locally on a blank picture
-        x.c->author->findWithAi();
-        QVERIFY(locate);
-        QCOMPARE(calls, 1);
+        QVERIFY(x.c->author->suggestAi());                             // nothing found locally on a blank picture: the AI is asked for on its own
+        QTRY_VERIFY(locate);
+        QTRY_COMPARE(calls, 1);
         QVERIFY2(!QString::fromUtf8(lastBody).contains("Ada"), "no profile value is sent");
         QStringList labels;
         for (const auto& v : x.c->author->proposalList()) labels << v.toMap().value("label").toString();
@@ -485,8 +486,9 @@ private slots:
         QVERIFY(!seenProps.value("estimate").toString().isEmpty());
         QSet<int> pagesSeen; for (const auto& a : x.c->author->proposals()) pagesSeen << a.page;
         QCOMPARE(pagesSeen, QSet<int>({0, 1}));
-        x.c->author->detect();                                               // local detection over every page too (nothing to find on blank pictures)
+        x.c->author->detect();                                               // local detection over every page too (blank pictures: the AI is asked for again)
         QVERIFY(x.c->author->detected());
+        QTRY_COMPARE(calls, 4);
         x.c->author->setAllPages(false);
         net::setOverride({});
         MainWindow::setDialogHook(nullptr);
@@ -510,10 +512,10 @@ private slots:
         resetProfiles();
         auto x = open(fillfx::formPdf(), "prof5.pdf");
         x.w->action("profile.autofill")->trigger();
-        QTRY_VERIFY(fstest::vis(*x.w, "autofill-status"));
-        QVERIFY(fstest::vis(*x.w, "autofill-status")->property("text").toString().contains("profile", Qt::CaseInsensitive));
-        QTRY_VERIFY(fstest::vis(*x.w, "autofill-apply"));
-        QVERIFY(!fstest::vis(*x.w, "autofill-apply")->property("enabled").toBool());
+        QTRY_VERIFY(fstest::vis(*x.w, "autofill-profile"));                       // only "Create your profile…" is offered
+        QVERIFY(fstest::vis(*x.w, "autofill-profile")->property("text").toString().contains("Create", Qt::CaseInsensitive));
+        QVERIFY(!fstest::vis(*x.w, "autofill-apply"));
+        QVERIFY(!fstest::vis(*x.w, "autofill-smart"));
     }
 };
 QTEST_MAIN(TestProfileUi)

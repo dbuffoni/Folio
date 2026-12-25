@@ -29,6 +29,13 @@ const char* kSystem =
 
 QString hashOf(const QByteArray& b) { return QString::fromLatin1(QCryptographicHash::hash(b, QCryptographicHash::Sha256).toHex().left(32)); }
 
+/// The text of the first choice of a chat answer; empty when the answer has none. `QJsonArray::first()` on an empty array dereferences
+/// nothing (a crash in release builds), and a wrong address or a proxy page gives exactly that: no "choices" at all (card 321).
+QString firstChoice(const QJsonObject& env) {
+    const QJsonArray a = env.value("choices").toArray();
+    if (a.isEmpty()) return {};
+    return a.at(0).toObject().value("message").toObject().value("content").toString();
+}
 QByteArray stripFences(QByteArray s) {
     s = s.trimmed();
     if (s.startsWith("```")) {
@@ -122,7 +129,7 @@ Parsed parseResponse(const QByteArray& body, const QSet<QString>& refs, const pr
         if (r.error.isEmpty()) r.error = QObject::tr("The server reported an error.");
         return r;
     }
-    const QString content = env.value("choices").toArray().first().toObject().value("message").toObject().value("content").toString();
+    const QString content = firstChoice(env);
     if (content.isEmpty()) { r.error = QObject::tr("The answer was empty."); return r; }
     QJsonParseError pe;
     const QJsonDocument d = QJsonDocument::fromJson(stripFences(content.toUtf8()), &pe);
@@ -168,6 +175,7 @@ QString explain(const net::Response& a, const AiConfig& c) {
     if (a.status == 429) return QObject::tr("The server is limiting requests. Try again in a moment.");
     if (a.status == 404) return QObject::tr("The server has no model or address called that (%1).").arg(c.model);
     if (a.status == 0) return QObject::tr("%1 did not answer: %2").arg(QUrl(c.baseUrl).host(), a.error);
+    if (a.error.isEmpty()) return QObject::tr("The server answered with an error (%1). Check the address and the model.").arg(a.status);   // never an empty text: empty means "connected"
     return a.error;
 }
 } // namespace
@@ -211,7 +219,7 @@ Located parseLocate(const QByteArray& body, const QSize& px, const QSizeF& page)
         if (r.error.isEmpty()) r.error = QObject::tr("The server reported an error.");
         return r;
     }
-    const QString content = env.value("choices").toArray().first().toObject().value("message").toObject().value("content").toString();
+    const QString content = firstChoice(env);
     if (content.isEmpty()) { r.error = QObject::tr("The answer was empty."); return r; }
     QJsonParseError pe;
     const QJsonDocument d = QJsonDocument::fromJson(stripFences(content.toUtf8()), &pe);
@@ -254,9 +262,19 @@ QString testConnection(const AiConfig& c) {
                      {"messages", QJsonArray{QJsonObject{{"role", "user"}, {"content", "Answer with the JSON object {\"ok\":true} and nothing else."}}}}};
     net::Response a = post(c, QJsonDocument(body).toJson(QJsonDocument::Compact));
     if (!a.ok() && a.body.isEmpty()) return explain(a, c);
-    const QJsonObject env = QJsonDocument::fromJson(a.body).object();
-    if (env.contains("error")) { const QJsonValue e = env.value("error"); return e.isObject() ? e.toObject().value("message").toString() : e.toString(); }
-    const QString content = env.value("choices").toArray().first().toObject().value("message").toObject().value("content").toString();
+    QJsonParseError pe;
+    const QJsonObject env = QJsonDocument::fromJson(a.body, &pe).object();
+    if (env.contains("error")) {
+        const QJsonValue e = env.value("error");
+        const QString m = e.isObject() ? e.toObject().value("message").toString() : e.toString();
+        return m.isEmpty() ? QObject::tr("The server reported an error.") : m;
+    }
+    if (pe.error != QJsonParseError::NoError || env.isEmpty())
+        return a.ok() ? QObject::tr("The server did not answer like an AI service. Check the address (it usually ends in /v1).")
+                      : (explain(a, c).isEmpty() ? QObject::tr("The server answered with an error (%1). Check the address.").arg(a.status) : explain(a, c));
+    if (!a.ok()) return explain(a, c).isEmpty() ? QObject::tr("The server answered with an error (%1).").arg(a.status) : explain(a, c);
+    const QString content = firstChoice(env);
+    if (content.isEmpty()) return QObject::tr("The model answered with nothing. Check the model name.");
     const QJsonDocument d = QJsonDocument::fromJson(stripFences(content.toUtf8()));
     if (!d.isObject()) return QObject::tr("The model answered, but not with JSON. Smart Fill needs a model that supports JSON answers.");
     return {};

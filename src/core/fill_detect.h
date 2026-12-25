@@ -58,6 +58,11 @@ QVector<Area> detectScan(const PdfDoc& d, int page, const QVector<TextLine>& lin
 /// Detection that found little, or only pieces (a crooked or uneven picture): worth offering the AI. Fewer than 3 areas; or 6 or more
 /// with short median or many short ones (< 45 pt), half without a label, or an implausible crowd (> 25).
 bool looksFragmented(const QVector<Area>& areas);
+/// Why the local result is poor and the AI is worth proposing (cards 333 and 336 share this one decision, threshold "Balanced"):
+/// a scan; fewer than 3 results; a fragmented or implausibly crowded result; or, for matched values, more than half with low confidence.
+enum class AiReason { None, Scanned, Few, Fragmented, LowConfidence };
+AiReason aiReasonForAreas(bool pictureOnly, const QVector<Area>& areas);
+AiReason aiReasonForValues(bool pictureOnly, int rows, int lowConfidence);
 /// Detect on one page of an open document. GUI thread; run it off the paint path (cache per generation).
 QVector<Area> detectPage(const PdfDoc& d, int page);
 

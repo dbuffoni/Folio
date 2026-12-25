@@ -272,11 +272,18 @@ public:
     Q_INVOKABLE void select(qint64 id);
     Q_INVOKABLE void deleteSelected();
     QVector<fill::Area> proposals() const { return m_props; }
+    /// The box and type size a proposal gets with the chosen Field size: the page preview and the created field use this one function.
+    struct Sized { QRectF rect; double fontSize; };
+    Sized sizedProposal(int i) const;
+    Q_PROPERTY(QString sizeDescription READ sizeDescription NOTIFY fieldSizeChanged)
+    QString sizeDescription() const;
     /// Detect fields on the current page; fills the proposals (clickable ghosts) and the panel list.
     Q_INVOKABLE void detect();
     /// Ask the configured AI service to locate the blanks on this page from its picture (pre-flight and host approval first); the answer
     /// replaces the proposals. For scans and photos where the local line detection finds little.
     Q_INVOKABLE void findWithAi();
+    /// Why the AI was proposed after the last detection (shown in the permission dialog); empty when it was not.
+    QString aiReasonText() const { return m_aiReason; }
     bool suggestAi() const { return m_suggestAi; }
     bool aiReady() const;
     bool busy() const { return m_busy; }
@@ -327,6 +334,7 @@ private:
     fill::Tool m_tool = fill::Tool::Text;
     qint64 m_sel = 0;
     int m_selPage = -1;
+    QString m_aiReason;
     bool m_drag = false, m_resize = false, m_detected = false, m_suggestAi = false, m_busy = false, m_allPages = false;
     int m_handle = -1;
     QPointF m_start, m_cur;
@@ -407,6 +415,10 @@ class AutofillCtl : public QAbstractListModel {
     Q_PROPERTY(QString source READ source NOTIFY statusChanged)         // "", "local", "ai" or "remembered"
     Q_PROPERTY(bool aiReady READ aiReady NOTIFY statusChanged)          // a model is configured
     Q_PROPERTY(bool busy READ busy NOTIFY statusChanged)
+    Q_PROPERTY(QString aiNotice READ aiNotice NOTIFY statusChanged)     // why the AI is proposed ("" = the local result is good enough)
+    Q_PROPERTY(QStringList profileNames READ profileNames NOTIFY statusChanged)
+    Q_PROPERTY(int profileIndex READ profileIndex NOTIFY statusChanged)
+    Q_PROPERTY(int useCount READ useCount NOTIFY statusChanged)         // rows ticked for Apply
 public:
     enum Role { UseRole = Qt::UserRole + 1, FieldRole, ValueRole, ConfidenceRole, LevelRole, CheckRole };
     explicit AutofillCtl(FillController* c);
@@ -420,6 +432,12 @@ public:
     QString source() const { return m_source; }
     bool aiReady() const;
     bool busy() const { return m_busy; }
+    QString aiNotice() const { return m_aiNotice; }
+    QStringList profileNames() const;
+    int profileIndex() const;
+    int useCount() const;
+    Q_INVOKABLE void selectProfile(int i);
+    Q_INVOKABLE void selectAll(bool on);
     /// Local matching (or the mapping remembered for this form when there is one).
     Q_INVOKABLE void scan();
     /// Ask the configured AI model to map the form's fields to profile keys (pre-flight first); ignores remembered mappings.
@@ -452,7 +470,7 @@ private:
     void present(QList<Row> rows, const QList<profile::Match>& ms, const QString& source, const QString& status);
     FillController* m_c;
     QList<Row> m_rows;
-    QString m_status, m_source, m_fp, m_profileId;
+    QString m_status, m_source, m_fp, m_profileId, m_aiNotice;
     bool m_hasProfile = true, m_busy = false;
     int m_applied = 0;
 };

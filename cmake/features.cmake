@@ -86,4 +86,5 @@ set(FOLIO_GUI_TESTS
   tests/gui/test_app_gui.cpp
   tests/gui/test_app_screens.cpp
   tests/gui/test_release035.cpp
+  tests/gui/test_release036.cpp
 )
