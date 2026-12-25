@@ -6,6 +6,7 @@
 #include "ui/mainwindow.h"
 #include <QPointer>
 #include <QThread>
+#include "core/diag.h"
 #include <QUrl>
 #include <memory>
 
@@ -26,6 +27,8 @@ void AiSettingsController::test(const QString& baseUrl, const QString& model, co
     c.baseUrl = baseUrl.trimmed();
     c.model = model.trimmed();
     if (!key.isEmpty()) c.apiKey = key;
+    diag::addSecret(c.apiKey);   // never in the log
+    diag::log("ai-test", QStringLiteral("button pressed: url %1, model %2, key %3 (%4 characters), local %5").arg(c.baseUrl, c.model, key.isEmpty() ? QStringLiteral("from the keyring") : QStringLiteral("typed")).arg(c.apiKey.size()).arg(c.local()));
     m_ok = false;
     if (c.baseUrl.isEmpty() || c.model.isEmpty()) { m_result = tr("Enter the address and the model first."); emit testChanged(); return; }
     if (QUrl(c.baseUrl).scheme() != "https" && !c.local()) { m_result = tr("A server that is not on this computer must use https."); emit testChanged(); return; }
@@ -33,10 +36,16 @@ void AiSettingsController::test(const QString& baseUrl, const QString& model, co
     if (!ensureHostsApproved(*m_w, {c.endpoint()}, tr("test the connection"))) { m_result = tr("Not tested: the server was not approved."); emit testChanged(); return; }
     m_testing = true; m_result = tr("Testing…"); emit testChanged();
     auto out = std::make_shared<QString>();
-    QThread* th = QThread::create([c, out] { *out = smartfill::testConnection(c); });
+    diag::log("ai-test", QStringLiteral("host approved, starting the worker thread"));
+    QThread* th = QThread::create([c, out] {
+        diag::log("ai-test", QStringLiteral("worker started"));
+        *out = smartfill::testConnection(c);
+        diag::log("ai-test", QStringLiteral("worker finished: %1").arg(out->isEmpty() ? QStringLiteral("connected") : *out));
+    });
     QPointer<AiSettingsController> self(this);
     connect(th, &QThread::finished, this, [self, th, out] {
         th->deleteLater();
+        diag::log("ai-test", QStringLiteral("result reached the GUI thread, settings controller %1").arg(self ? "alive" : "already destroyed"));
         if (!self) return;
         self->m_testing = false;
         self->m_ok = out->isEmpty();
