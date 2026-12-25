@@ -186,7 +186,8 @@ static int removeInRegion(PdfDoc& d, int page, const QRectF& region, bool images
         PdfDoc::PageRef pr(d, page);
         pdf_page* pp = pr.pdfPage();
         pdf_sanitize_filter_options so{};
-        so.opaque = &rc; so.text_filter = removeText; so.culler = cullFn;
+        so.opaque = &rc; so.text_filter = removeText;
+        if (images) so.culler = cullFn;   // a culler (even one that never culls) makes MuPDF 1.23 hoist clip `re` ahead of q/BDC: pending paths get filled black on Word PDFs
         pdf_filter_factory ff[2] = {{pdf_new_sanitize_filter, &so}, {nullptr, nullptr}};
         pdf_filter_options fo{};
         fo.recurse = 1; fo.instance_forms = 1; fo.filters = ff;
