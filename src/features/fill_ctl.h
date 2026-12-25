@@ -262,10 +262,17 @@ public:
     explicit AuthorTool(DocumentPage* p);
     ~AuthorTool() override;
     QString toolId() const override { return "fill-author"; }
-    enum class Op { Select, Draw };
+    enum class Op { Select, Draw, Snap };   // Snap = Cover and type: one click on a fill-in line makes a text field that fits it (339)
     void setOp(Op o) { m_op = o; emit toolChanged(); }
     void setFieldTool(fill::Tool t) { m_tool = t; m_op = Op::Draw; emit toolChanged(); }
-    int fieldToolInt() const { return m_op == Op::Select ? -1 : int(m_tool); }
+    void setSnapTool() { m_op = Op::Snap; m_snapSticky = false; warmSnap(m_view->currentPage()); emit toolChanged(); }
+    int fieldToolInt() const { return m_op == Op::Select ? -1 : m_op == Op::Snap ? -2 : int(m_tool); }
+    /// Geometry of the Cover and type ghost on a page (page space); an empty rect = no ghost (nothing hovered, or the spot is taken).
+    QRectF snapGhost() const { return m_snapTaken ? QRectF() : m_snapBox.rect; }
+    /// What a click at `pt` would do: the field box that fits the spot, or whether the spot is already taken (id of the existing field / 0).
+    struct SnapResult { QRectF rect; double fontSize = 11; QString label; bool snapped = false; bool taken = false; qint64 existing = 0; };
+    SnapResult snapAt(int page, const QPointF& pt);
+    bool snapClick(int page, const QPointF& pt, bool keepTool);
     fill::Tool fieldTool() const { return m_tool; }
     Op op() const { return m_op; }
     qint64 selectedId() const { return m_sel; }
@@ -328,6 +335,13 @@ signals:
 private:
     int handleAt(const QRectF& vpRect, const QPointF& vp) const;
     void setError(const QString& e) { if (e != m_error) { m_error = e; emit errorChanged(); } }
+    void warmSnap(int page);
+    struct SnapCache { quint64 gen = ~quint64(0); QVector<fill::Area> areas; QVector<TextLine> lines; };
+    QHash<int, SnapCache> m_snapCache;
+    QSet<int> m_snapPending;
+    int m_snapPage = -1;
+    fill::BoxChoice m_snapBox;
+    bool m_snapTaken = true, m_snapSticky = false;
     DocumentPage* m_page;
     DocView* m_view;
     Op m_op = Op::Select;

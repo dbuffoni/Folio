@@ -23,7 +23,6 @@ QtObject {
     readonly property color accentSoft: dark ? Qt.rgba(0.42, 0.61, 1, 0.20) : Qt.rgba(0.145, 0.388, 0.922, 0.12)
     readonly property color danger: dark ? "#ff6b5e" : "#d92d20"
     readonly property color success: dark ? "#4ade80" : "#16a34a"
-    readonly property color warning: dark ? "#fbbf24" : "#d97706"
     // interaction
     readonly property color hover: dark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.055)
     readonly property color pressed: dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.10)

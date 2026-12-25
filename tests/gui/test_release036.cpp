@@ -95,9 +95,9 @@ private slots:
             if (tb->data(ix, ActionList::KindRole).toString() == "action") ids << tb->data(ix, ActionList::TextRole).toString();
         }
         QVERIFY2(!ids.contains("Delete"), qPrintable(ids.join("|")));
-        QCOMPARE(ids.first(), QString("Detect fields"));
+        QCOMPARE(ids.first(), QString("Select field"));                       // Detect fields left the toolbar in 0.3.7 (338)
         QCOMPARE(ids.last(), QString("Flatten form"));
-        QCOMPARE(ids[ids.size() - 2], QString("Signature field"));                 // no gap: the field tools run straight into Flatten form
+        QCOMPARE(ids[ids.size() - 2], QString("Cover and type"));                       // the field tools run straight into Cover and type, then Flatten form
         QVERIFY(w->action("author.delete"));                                 // still a command, so the palette finds it
     }
     void keyAndPanelButtonDeleteOneField_335() {

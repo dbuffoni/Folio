@@ -23,10 +23,10 @@ FDialog {
     dialogWidth: 520
     result: ({ remember: remember.checked })
 
-    Text {
+    FNote {
         objectName: "preflight-reason"
         visible: root.reason !== ""
-        Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; font.pixelSize: Theme.fontSize
+        Layout.fillWidth: true
         text: root.reason + " " + qsTr("Nothing is sent unless you agree.")
     }
     Text {
@@ -37,7 +37,7 @@ FDialog {
     FSection {
         visible: root.locate
         title: qsTr("What is sent")
-        Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; font.pixelSize: Theme.fontSize
+        FNote { Layout.fillWidth: true; iconName: "image"
                text: root.pages > 1 ? qsTr("The image of each of the %1 pages is sent, one request per page, and the model answers where the fields are.").arg(root.pages)
                                     : qsTr("The image of the current page is sent, and the model answers where the fields are.") }
         Text { visible: root.estimate !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.textMuted; font.pixelSize: Theme.fontSize; text: root.estimate }
@@ -61,8 +61,10 @@ FDialog {
         }
         Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: Theme.fontSize
                text: qsTr("The names of your profile entries: %1.").arg(root.keys.join(", ")) }
-        Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: root.image ? Theme.warning : Theme.success; font.pixelSize: Theme.fontSize
-               text: root.image ? qsTr("The image of the current page is sent too, because this form is a scan or has no fields.") : qsTr("No page image is sent.") }
+        FNote { Layout.fillWidth: true; visible: root.image; iconName: "image"
+               text: qsTr("The image of the current page is sent too, because this form is a scan or has no fields.") }
+        Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.success; font.pixelSize: Theme.fontSize; visible: !root.image
+               text: qsTr("No page image is sent.") }
         Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.success; font.pixelSize: Theme.fontSize
                text: qsTr("The values of your profile never leave this computer: the answer says which entry belongs in which field, and Folio fills them in locally.") }
     }
