@@ -34,6 +34,11 @@
     <control>keyboard</control>
   </supports>
   <releases>
+    <release version="0.3.5" date="2026-12-25">
+      <description>
+        <p>Form editing has its own mode (Edit form), and Edit is now Edit document. Fill and Sign gets a simpler toolbar, a pointer to select and move placed marks and text, and tools that release after one placement. Detected fields show only where useful, and the Highlight fields and Previous/Next field buttons are gone.</p>
+      </description>
+    </release>
     <release version="0.3.4" date="2026-12-23">
       <description>
         <p>No Home tab: the start page shows when no document is open, and closing the last tab no longer crashes. Annotate gets an eraser, align and distribute, and one labelled Draw menu. The OCR dialog picks the language of the page, and Find with AI snaps its boxes to the printed lines. Claude Haiku 5.5 is the suggested AI model.</p>
