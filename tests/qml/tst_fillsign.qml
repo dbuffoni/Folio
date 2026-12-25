@@ -15,8 +15,20 @@ TestCase {
         property string status: "1 field(s) matched."
         property bool canApply: true
         property bool hasProfile: true
+        property string source: "local"
+        property string aiNotice: ""
+        property bool aiReady: true
+        property bool busy: false
+        property var profileNames: ["Home"]
+        property int profileIndex: 0
+        property int useCount: 1
         property var calls: []
         function scan() { calls.push("scan") }
+        function smartScan() { calls.push("smart") }
+        function aiSettings() { calls.push("aisettings") }
+        function selectAll(on) { calls.push("all" + on) }
+        function selectProfile(i) { calls.push("select" + i) }
+        function reanalyse() { calls.push("reanalyse") }
         function apply() { calls.push("apply") }
         function editProfile() { calls.push("profile") }
         function setUse(i, on) { calls.push("use" + i + on) }
@@ -36,16 +48,41 @@ TestCase {
         mouseClick(blue)
         compare(r.color, "#0028a0")
     }
-    function test_autofill_buttons_call_controller() {
+    function test_autofill_runs_by_itself_and_buttons_call_controller() {   // FR-AIF-xx card 336: no Scan button, the local match starts when the panel opens
+        fakeAuto.calls = []
         var p = createTemporaryObject(autofill, tc, { controller: fakeAuto })
         verify(p)
-        var scan = findChild(p, "autofill-scan"), apply = findChild(p, "autofill-apply"), prof = findChild(p, "autofill-profile")
-        verify(scan && apply && prof)
-        mouseClick(scan); mouseClick(apply); mouseClick(prof)
-        compare(fakeAuto.calls.join(","), "scan,apply,profile")
-        fakeAuto.canApply = false
+        compare(fakeAuto.calls.join(","), "scan")
+        verify(!findChild(p, "autofill-scan"))
+        var apply = findChild(p, "autofill-apply"), edit = findChild(p, "autofill-edit-profile"), again = findChild(p, "autofill-again")
+        verify(apply && edit && again)
+        mouseClick(again); mouseClick(apply); mouseClick(edit)
+        compare(fakeAuto.calls.join(","), "scan,scan,apply,profile")
+        fakeAuto.useCount = 0
         verify(!apply.enabled)
-        fakeAuto.canApply = true
+        fakeAuto.useCount = 1
+    }
+    function test_autofill_ai_notice_only_when_poor() {
+        fakeAuto.aiNotice = ""
+        var p = createTemporaryObject(autofill, tc, { controller: fakeAuto })
+        verify(!findChild(p, "autofill-ai-notice").visible)
+        fakeAuto.aiNotice = "Few values found. An AI model can read the form and find more."
+        var n = findChild(p, "autofill-ai-notice")
+        verify(n.visible)
+        fakeAuto.calls = []
+        wait(100)
+        mouseClick(findChild(p, "autofill-smart"))
+        compare(fakeAuto.calls.join(","), "smart")
+        fakeAuto.aiReady = false
+        verify(findChild(p, "autofill-ai").visible)
+        fakeAuto.aiReady = true; fakeAuto.aiNotice = ""
+    }
+    function test_autofill_no_profile_offers_only_create() {
+        fakeAuto.hasProfile = false
+        var p = createTemporaryObject(autofill, tc, { controller: fakeAuto })
+        verify(findChild(p, "autofill-profile").visible)
+        verify(!findChild(p, "autofill-apply").visible)
+        fakeAuto.hasProfile = true
     }
     function test_autofill_status_text() {
         var p = createTemporaryObject(autofill, tc, { controller: fakeAuto })

@@ -160,9 +160,20 @@ void AuthorTool::detect() {
     m_propChecked.clear();
     for (const auto& a : m_props) m_propChecked << !a.label.isEmpty();     // unlabeled proposals are less certain
     m_detected = true;
-    m_suggestAi = fill::looksFragmented(m_props);                         // little found, or only pieces: the AI is worth offering
+    bool picture = false;
+    for (int page : pages) if (fill::isPictureOnly(*d, page)) { picture = true; break; }
+    const auto why = fill::aiReasonForAreas(picture, m_props);            // scan, little found, or only pieces: the AI is worth offering
+    m_suggestAi = why != fill::AiReason::None;
+    switch (why) {
+    case fill::AiReason::Scanned: m_aiReason = tr("This page looks like a scan or a photo, so the local detection may miss fields."); break;
+    case fill::AiReason::Few: m_aiReason = tr("Only a few fields were found on this page."); break;
+    case fill::AiReason::Fragmented: m_aiReason = tr("The fields found are small pieces or very many, so the result is uncertain."); break;
+    default: m_aiReason.clear();
+    }
     emit proposalsChanged();
     m_view->update();
+    // The local proposals are on screen first; only then, if the result is poor, the user is asked whether the AI may look at the page.
+    if (m_suggestAi) QTimer::singleShot(0, this, [this] { findWithAi(); });
 }
 bool AuthorTool::aiReady() const { return smartfill::loadConfig().configured(); }
 
@@ -180,7 +191,11 @@ void AuthorTool::findWithAi() {
     if (m_busy) return;
     MainWindow& w = *m_page->window();
     smartfill::AiConfig cfg = smartfill::loadConfig();
-    if (!cfg.configured()) { showAiSettings(w); cfg = smartfill::loadConfig(); if (!cfg.configured()) return; }
+    if (!cfg.configured()) {
+        const QString why = m_suggestAi && !m_aiReason.isEmpty() ? m_aiReason + " " : QString();
+        if (!w.confirm(tr("Find fields with AI"), why + tr("No AI service is set up yet. Open the AI settings to add one?"), tr("Open AI settings"))) return;
+        showAiSettings(w); cfg = smartfill::loadConfig(); if (!cfg.configured()) return;
+    }
     PdfDoc* d = m_page->doc();
     QList<int> pages{m_view->currentPage()};
     if (m_allPages) { pages.clear(); for (int i = 0; i < d->pageCount(); ++i) pages << i; }
@@ -193,7 +208,7 @@ void AuthorTool::findWithAi() {
                                          : tr("The cost depends on your service and model.");
         const QVariantMap res = w.execDialog("fillsign/FillSmartPreflight",
             {{"host", QUrl(cfg.baseUrl).host()}, {"model", cfg.model}, {"local", cfg.local()}, {"labels", QStringList{}}, {"keys", QStringList{}}, {"image", true}, {"count", 0}, {"locate", true},
-             {"pages", int(pages.size())}, {"estimate", estimate}});
+             {"pages", int(pages.size())}, {"estimate", estimate}, {"reason", m_suggestAi ? m_aiReason : QString()}});
         if (!res.value("accepted").toBool()) return;
         if (res.value("remember").toBool()) { st.setValue("ai/preflightOk", mode); st.sync(); }
     }
@@ -259,6 +274,7 @@ void AuthorTool::findWithAi() {
         w.error(done > 0 ? tr("The AI answered for %n page(s) and then stopped.", "", done) : tr("The AI could not find the fields."), firstError);
         if (done == 0) return;
     } else setError({});
+    if (found.isEmpty() && m_detected) { m_suggestAi = false; emit proposalsChanged(); return; }   // nothing new from the model: the local proposals stay
     m_props = found;
     m_propChecked.clear();
     for (const auto& a : m_props) m_propChecked << true;
@@ -280,12 +296,40 @@ void AuthorTool::setProposalLabel(int i, const QString& text) {
     if (i < 0 || i >= m_props.size()) return;
     m_props[i].label = text.simplified();
 }
+AuthorTool::Sized AuthorTool::sizedProposal(int i) const {
+    const auto& a = m_props[i];
+    Sized z{a.rect, a.fontSize};
+    if (fieldSize() == 0) return z;
+    if ((a.kind == fill::AreaKind::Text || a.kind == fill::AreaKind::Comb) && a.lineY > 0) {   // type size up, the box rises over the free space above its line
+        const double target = fieldSize() == 1 ? 10.0 : 12.0;
+        const double h = std::clamp(target * 1.4, a.rect.height(), std::max(a.rect.height(), a.room));
+        z.rect = QRectF(a.rect.left(), a.rect.bottom() - h, a.rect.width(), h);
+        z.fontSize = std::max(a.fontSize, std::min(target, std::floor(h * 0.95 * 2) / 2));
+    } else if (a.kind == fill::AreaKind::Checkbox) {                                           // a check box grows around its centre, never onto a neighbour
+        const double side = std::max(a.rect.width(), fieldSize() == 1 ? 11.0 : 14.0);
+        QRectF r(0, 0, side, side); r.moveCenter(a.rect.center());
+        bool free = true;
+        for (int j = 0; j < m_props.size() && free; ++j) if (j != i && m_props[j].page == a.page && m_props[j].rect.intersects(r)) free = false;
+        if (auto* c = controller(m_page)) for (const auto& f : c->form->pageFields(a.page)) if (f.rect.intersects(r)) { free = false; break; }
+        if (free) z.rect = r;
+    }
+    return z;
+}
+QString AuthorTool::sizeDescription() const {
+    switch (fieldSize()) {
+    case 0: return tr("Compact: the size found on the page.");
+    case 1: return tr("Normal: 10 pt text, check boxes about 11 pt.");
+    default: return tr("Large: 12 pt text, check boxes about 14 pt.");
+    }
+}
 int AuthorTool::fieldSize() const { return std::clamp(settings::store().value("fill/fieldSize", 1).toInt(), 0, 2); }
 void AuthorTool::setFieldSize(int s) {
     s = std::clamp(s, 0, 2);
     if (s == fieldSize()) return;
     settings::store().setValue("fill/fieldSize", s);
     emit fieldSizeChanged();
+    emit proposalsChanged();                                                // the dotted boxes on the page follow the choice at once
+    m_view->update();
 }
 void AuthorTool::createChecked() {
     QList<int> idx;
@@ -301,13 +345,9 @@ void AuthorTool::createProposals(const QList<int>& idx) {
     for (int i : idx) {
         if (i < 0 || i >= m_props.size()) continue;
         const auto& a = m_props[i];
-        fill::FieldSpec s; s.page = a.page; s.rect = a.rect; s.fontSize = a.fontSize;
-        if (a.kind == fill::AreaKind::Text && a.lineY > 0 && fieldSize() > 0) {            // Normal / Large: bigger type, the box rises over the free space above its line
-            const double target = fieldSize() == 1 ? 10.0 : 12.0;
-            const double h = std::clamp(target * 1.4, a.rect.height(), std::max(a.rect.height(), a.room));
-            s.rect = QRectF(a.rect.left(), a.rect.bottom() - h, a.rect.width(), h);
-            s.fontSize = std::max(a.fontSize, std::min(target, std::floor(h * 0.95 * 2) / 2));
-        }
+        fill::FieldSpec s; s.page = a.page;
+        const Sized z = sizedProposal(i);
+        s.rect = z.rect; s.fontSize = z.fontSize;
         s.tool = a.kind == fill::AreaKind::Checkbox ? Tool::Checkbox : Tool::Text;
         if (a.kind == fill::AreaKind::Comb) { s.comb = true; s.maxLen = a.cells; }
         s.name = fill::autoName(s.tool, a.label, taken);
@@ -343,8 +383,9 @@ void AuthorTool::paintPage(QPainter& p, DocView& v, int page) {
     for (int i = 0; i < m_props.size(); ++i) {
         const auto& a = m_props[i];
         if (a.page != page) continue;
-        QColor f = hi; f.setAlpha(36); p.fillRect(a.rect, f);
-        QPen pen(hi, 0); pen.setStyle(Qt::DotLine); p.setPen(pen); p.drawRect(a.rect);
+        const QRectF r = sizedProposal(i).rect;
+        QColor f = hi; f.setAlpha(m_propChecked.value(i) ? 36 : 14); p.fillRect(r, f);
+        QPen pen(hi, 0); pen.setStyle(Qt::DotLine); p.setPen(pen); p.drawRect(r);
     }
     if (m_drag && m_dragPage == page) {
         QPen pen(hi, 0); p.setPen(pen); p.setBrush(Qt::NoBrush);
@@ -368,7 +409,7 @@ bool AuthorTool::mousePress(DocView&, const PageHit& h, QMouseEvent* e) {
     auto* c = controller(m_page);
     // proposals are clickable ghosts
     for (int i = 0; i < m_props.size(); ++i)
-        if (m_props[i].page == h.page && m_props[i].rect.contains(h.pt)) { createProposals({i}); return true; }
+        if (m_props[i].page == h.page && sizedProposal(i).rect.contains(h.pt)) { createProposals({i}); return true; }
     if (m_op == Op::Draw) {
         m_drag = true; m_dragPage = h.page; m_start = m_cur = h.pt;
         return true;

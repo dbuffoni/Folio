@@ -136,8 +136,7 @@ public:
         ftb->addSeparator();
         for (QAction* a : toolActs) ftb->addAction(a);
         ftb->addSeparator();
-        ftb->addAction(del);
-        ftb->addAction(flat);
+        ftb->addAction(flat);                                  // Delete field lives in the right panel (and the Delete key); the command stays in the palette
 
         w.addHomeTile("fill-sign", QObject::tr("Fill && sign"), "signature", [&w] {
             if (auto* a = w.action("file.open")) a->trigger();

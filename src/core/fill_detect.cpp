@@ -662,6 +662,17 @@ bool looksFragmented(const QVector<Area>& a) {
     return w[w.size() / 2] < 45 || shortOnes * 10 >= n * 4 || unlabeled * 2 >= n;
 }
 
+AiReason aiReasonForAreas(bool pictureOnly, const QVector<Area>& a) {
+    if (pictureOnly) return AiReason::Scanned;
+    if (a.size() < 3) return AiReason::Few;
+    return looksFragmented(a) ? AiReason::Fragmented : AiReason::None;
+}
+AiReason aiReasonForValues(bool pictureOnly, int rows, int low) {
+    if (pictureOnly) return AiReason::Scanned;
+    if (rows < 3) return AiReason::Few;
+    return low * 2 > rows ? AiReason::LowConfidence : AiReason::None;
+}
+
 QVector<Area> detectPage(const PdfDoc& d, int page) {
     const QVector<TextLine> lines = d.textLines(page);
     if (isPictureOnly(d, page)) return detectScan(d, page, lines);   // scans: lines and dotted leaders from the picture, plus the recognised labels

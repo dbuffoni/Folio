@@ -159,11 +159,31 @@ QVariant AutofillCtl::data(const QModelIndex& i, int role) const {
 bool AutofillCtl::setData(const QModelIndex& i, const QVariant& v, int role) {
     if (!i.isValid() || i.row() >= m_rows.size()) return false;
     Row& r = m_rows[i.row()];
-    if (role == UseRole) r.use = v.toBool();
+    if (role == UseRole) { r.use = v.toBool(); emit statusChanged(); }
     else if (role == ValueRole && r.type != "checkbox") { r.shown = v.toString(); r.edited = true; }
     else return false;
     emit dataChanged(i, i, {role});
     return true;
+}
+
+QStringList AutofillCtl::profileNames() const { QStringList n; for (const auto& p : profiles().profiles()) n << p.name; return n; }
+int AutofillCtl::profileIndex() const {
+    const auto all = profiles().profiles();
+    for (int i = 0; i < all.size(); ++i) if (all[i].isDefault) return i;
+    return all.isEmpty() ? -1 : 0;
+}
+int AutofillCtl::useCount() const { int n = 0; for (const Row& r : m_rows) n += r.use; return n; }
+void AutofillCtl::selectProfile(int i) {
+    const auto all = profiles().profiles();
+    if (i < 0 || i >= all.size() || all[i].isDefault) return;
+    profiles().setDefault(all[i].id);
+    invalidateProfile();
+    scan();
+}
+void AutofillCtl::selectAll(bool on) {
+    for (int i = 0; i < m_rows.size(); ++i) m_rows[i].use = on;
+    if (!m_rows.isEmpty()) emit dataChanged(index(0), index(m_rows.size() - 1), {UseRole});
+    emit statusChanged();
 }
 
 bool AutofillCtl::aiReady() const { return smartfill::loadConfig().configured(); }
@@ -244,6 +264,18 @@ void AutofillCtl::present(QList<Row> rows, const QList<profile::Match>& ms, cons
     endResetModel();
     m_source = m_rows.isEmpty() ? QString() : source;
     m_status = m_rows.isEmpty() ? tr("No fields could be matched to your profile.") : status.arg(m_rows.size());
+    // Poor local result: the AI is offered (never started). A remembered mapping or an AI answer is not questioned.
+    m_aiNotice.clear();
+    if (source == "local" || source.isEmpty()) {
+        int low = 0; for (const Row& r : m_rows) low += r.m.level == "low";
+        const bool pic = fill::isPictureOnly(*m_c->page->doc(), m_c->page->view()->currentPage());
+        switch (fill::aiReasonForValues(pic, m_rows.size(), low)) {
+        case fill::AiReason::Scanned: m_aiNotice = tr("This page looks like a scan. An AI model can read the form and find more."); break;
+        case fill::AiReason::Few: m_aiNotice = tr("Few values found. An AI model can read the form and find more."); break;
+        case fill::AiReason::LowConfidence: m_aiNotice = tr("Many matches are uncertain. An AI model can read the form and check them."); break;
+        default: break;
+        }
+    }
     emit statusChanged();
 }
 
@@ -251,7 +283,7 @@ void AutofillCtl::scan() {
     beginResetModel();
     m_rows.clear();
     endResetModel();
-    m_source.clear();
+    m_source.clear(); m_aiNotice.clear();
     auto prof = defaultProfile();
     m_hasProfile = bool(prof);
     if (!prof) { m_status = tr("Create a profile first (Profiles\u2026)."); emit statusChanged(); return; }
@@ -315,14 +347,14 @@ void AutofillCtl::smartScan() {
     if (st.value("ai/preflightOk").toString() != mode) {
         const QVariantMap res = w.execDialog("fillsign/FillSmartPreflight",
             {{"host", QUrl(cfg.baseUrl).host()}, {"model", cfg.model}, {"local", cfg.local()}, {"labels", smartfill::preflightLabels(infos)}, {"keys", keys},
-             {"image", !png.isEmpty()}, {"count", infos.size()}});
+             {"image", !png.isEmpty()}, {"count", infos.size()}, {"reason", m_aiNotice}});
         if (!res.value("accepted").toBool()) return;
         if (res.value("remember").toBool()) { st.setValue("ai/preflightOk", mode); st.sync(); }
     }
     if (!ensureHostsApproved(w, {cfg.endpoint()}, tr("ask your AI service to match the form fields to your profile"))) return;
 
     auto out = std::make_shared<smartfill::Parsed>();
-    ProgressTask* task = w.beginProgress(tr("Smart Fill"), tr("Asking %1…").arg(QUrl(cfg.baseUrl).host()), true);
+    ProgressTask* task = w.beginProgress(tr("Auto-fill with AI"), tr("Asking %1…").arg(QUrl(cfg.baseUrl).host()), true);
     task->setObjectName("smartfill-progress");
     auto cancelled = std::make_shared<std::atomic<bool>>(false);
     QObject::connect(task, &ProgressTask::cancelRequested, task, [cancelled] { cancelled->store(true); });
@@ -338,11 +370,11 @@ void AutofillCtl::smartScan() {
     else { th->wait(); delete th; }
     m_busy = false;
     w.endProgress(task);
-    if (wasCancelled) { m_status = tr("Smart Fill cancelled."); emit statusChanged(); return; }
+    if (wasCancelled) { m_status = tr("Auto-fill with AI cancelled."); emit statusChanged(); return; }
     if (!out->error.isEmpty()) {
-        m_status = tr("Smart Fill failed: %1").arg(out->error);
+        m_status = tr("Auto-fill with AI failed: %1").arg(out->error);
         emit statusChanged();
-        w.error(tr("Smart Fill could not match the fields."), out->error);
+        w.error(tr("Auto-fill with AI could not match the fields."), out->error);
         return;
     }
     QList<profile::Match> ms = profile::match(cands, *prof);     // fields the model left out fall back to the local matcher

@@ -17,11 +17,18 @@ FDialog {
     property bool locate: false
     property int pages: 1
     property string estimate: ""
+    property string reason: ""
     title: qsTr("Send to the AI model?")
     acceptText: qsTr("Send")
     dialogWidth: 520
     result: ({ remember: remember.checked })
 
+    Text {
+        objectName: "preflight-reason"
+        visible: root.reason !== ""
+        Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; font.pixelSize: Theme.fontSize
+        text: root.reason + " " + qsTr("Nothing is sent unless you agree.")
+    }
     Text {
         Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: Theme.fontSize
         text: root.local ? qsTr("The request goes to %1 (model %2) on this computer.").arg(root.host).arg(root.model)

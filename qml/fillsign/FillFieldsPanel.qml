@@ -28,10 +28,10 @@ FPanel {
     // ---- detection on flat pages ----
     FSection {
         visible: root.authoring
-        title: qsTr("Find fields")
+        title: qsTr("Detect fields")
         Text {
             Layout.fillWidth: true
-            text: qsTr("Suggest fields for this page from lines, boxes and underscores.")
+            text: qsTr("Suggest fields for this page from lines, boxes and underscores. If the result is poor, you are asked whether an AI model may help.")
             color: Theme.textMuted; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
         }
         FCheckBox {
@@ -43,22 +43,16 @@ FPanel {
         }
         FButton {
             objectName: "fill-detect"
+            enabled: root.author && !root.author.busy
             text: qsTr("Detect fields"); iconName: "wand-sparkles"; outlined: true
             onClicked: root.author.detect()
         }
         Text {
-            objectName: "fill-ai-hint"
-            visible: root.author && root.author.detected && root.author.suggestAi
+            objectName: "fill-ai-busy"
+            visible: root.author && root.author.busy
             Layout.fillWidth: true
-            text: qsTr("Few or uncertain fields found. An AI model can look at the page picture and find them.")
-            color: Theme.warning; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
-        }
-        FButton {
-            objectName: "fill-find-ai"
-            visible: root.author && root.author.detected
-            enabled: root.author && !root.author.busy
-            text: qsTr("Find with AI"); iconName: "sparkles"; outlined: true
-            onClicked: root.author.findWithAi()
+            text: qsTr("Asking the AI model…")
+            color: Theme.textMuted; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
         }
         ListView {
             id: props
@@ -110,6 +104,13 @@ FPanel {
                     onClicked: root.author.fieldSize = index
                 }
             }
+        }
+        Text {
+            objectName: "fill-field-size-hint"
+            visible: root.author && root.author.detected && props.count > 0
+            Layout.fillWidth: true
+            text: root.author ? root.author.sizeDescription : ""
+            color: Theme.textMuted; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
         }
         FButton {
             objectName: "fill-create-checked"

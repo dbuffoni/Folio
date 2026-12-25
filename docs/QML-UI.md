@@ -77,6 +77,12 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software FOLIO_DATA_DIR=/tmp/<you>-da
 ```
 Sample PDFs: `tests/support/testpdf.h` (`testpdf::simple(pages, lines)`), or `python3 /tmp/work/mkpdf.py out.pdf N`.
 
+## Detect fields and Auto-fill (0.3.6)
+Both panels follow "local first, AI only on permission". `fill::aiReasonForAreas` / `aiReasonForValues` (core/fill_detect) are the one decision; the reason text goes to
+`FillSmartPreflight` (`reason`). `AuthorTool::detect()` shows the local proposals, then asks on the next event-loop turn (`findWithAi`); `AutofillCtl::scan()` runs when
+`FillAutofillPanel` gets its controller and only sets `aiNotice`; the dialog opens from the notice button (`smartScan`). `AuthorTool::sizedProposal` is the single geometry
+for the Field size preview and the created fields. Delete field is only in the panel (`author.delete` stays a palette command).
+
 ## Modes (0.3.5)
 Six modes: View, Organise, Annotate, Fill & Sign, Edit document, Edit form (`Mode` in `ui/documentpage.h`, Alt+1..6). Add a mode in `kModes`
 (`ui/mainwindow.cpp`), `kModeKeys` and the shortcut table in `features/shell_view.cpp`; `qml/TopBar.qml` is driven by `shell.modeCount`, and
