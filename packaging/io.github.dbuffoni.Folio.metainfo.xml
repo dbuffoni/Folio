@@ -34,6 +34,11 @@
     <control>keyboard</control>
   </supports>
   <releases>
+    <release version="0.3.6" date="2026-12-25">
+      <description>
+        <p>Detect fields runs locally first and asks permission, with the reason, before using AI. The Auto-fill panel is redesigned: local matches run automatically and AI is offered only on request. Field creation shows a size preview, the Edit form toolbar no longer has Delete, and testing an AI connection no longer reports a false success.</p>
+      </description>
+    </release>
     <release version="0.3.5" date="2026-12-25">
       <description>
         <p>Form editing has its own mode (Edit form), and Edit is now Edit document. Fill and Sign gets a simpler toolbar, a pointer to select and move placed marks and text, and tools that release after one placement. Detected fields show only where useful, and the Highlight fields and Previous/Next field buttons are gone.</p>
