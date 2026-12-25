@@ -18,6 +18,11 @@ public:
     void setKind(Tool t);
     void setActive(bool on);                       // Annotate mode on/off (paints selection, owns input)
     bool active() const { return m_active; }
+    /// Fill & Sign pointer: only what the user placed there (stamps: signatures, dates, marks; free text) can be picked.
+    void setPlacedOnly(bool on) { m_placedOnly = on; if (on) setKind(Tool::Select); }
+    bool placedOnly() const { return m_placedOnly; }
+    /// Topmost annotation under the point that this tool may pick (honours placedOnly).
+    Ref pick(int page, const QPointF& pt, double tol, bool cacheOnly = false);
     QString toolId() const override { return m_active ? QStringLiteral("annotate") : QString(); }
 
     void paintPage(QPainter& p, DocView& v, int page) override;
@@ -54,6 +59,7 @@ private:
     DocView* m_view;
     Tool m_kind = Tool::Select;
     bool m_active = false;
+    bool m_placedOnly = false;
     State m_state = State::Idle;
     int m_page = -1;
     QPointF m_start, m_cur;                        // page space (shape / stroke / poly)

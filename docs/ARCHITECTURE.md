@@ -57,7 +57,7 @@ One look on every desktop: Fusion metrics plus Folio's own palette (`ui/theme.cp
 platform's light/dark preference; `FOLIO_THEME=light|dark` overrides it (screenshots, tests). The application style sheet
 is **generated from the active palette** (no colour literals in widgets): never call `setStyleSheet` with colours, use
 `palette(...)` roles or the objectNames styled in `theme.cpp`. Layout: document tabs, then the mode bar (View / Organise /
-Annotate / Fill & Sign / Edit, undo/redo, the one filled **Save** button), then the contextual toolbar, then canvas with
+Annotate / Fill & Sign / Edit document / Edit form, undo/redo, the one filled **Save** button), then the contextual toolbar, then canvas with
 the sidebar rail on the left and the inspector on the right, and a slim status bar (page, zoom).
 Toolbar buttons show **text labels**; when a bar is too narrow labels disappear one by one, least important first
 (`QAction` property `labelPriority`, default 5; `iconOnly=true` never shows one). Toolbar label = `QAction::iconText`

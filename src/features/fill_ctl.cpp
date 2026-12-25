@@ -1,5 +1,7 @@
 // Per-document controller and process-wide data for Fill & Sign.
 #include "features/fill_ctl.h"
+#include "features/annotate_tools.h"
+#include <algorithm>
 #include "ui/settings.h"
 #include "ui/themestate.h"
 #include <QAction>
@@ -60,26 +62,60 @@ FillController::FillController(DocumentPage* p, MainWindow* w) : QObject(p), pag
     p->addInspector("fill-autofill", tr("Auto-fill"), qmlUrl("fillsign/FillAutofillPanel"), autofill);
     p->setData("fill", this);
     connect(form, &FormOverlay::authoringChanged, this, &FillController::authoringChanged);
-    connect(p, &DocumentPage::modeChanged, this, [this](Mode m) {
-        if (m != Mode::FillSign) { if (page->view()->tool() == cover || page->view()->tool() == place) stopTools(); }
-        if (m != Mode::FillSign) { if (page->view()->tool() == author) stopTools(); author->clearProposals(); form->setAuthoring(false); emit authoringChanged(); }
-        emit modeChanged();
+    connect(p, &DocumentPage::modeChanged, this, [this](Mode m) { syncMode(m); });
+    connect(author, &AuthorTool::toolChanged, this, [this] {
+        // keep the pressed button of the Edit form toolbar in step with the tool (the panel and the keyboard also change it)
+        static const char* ids[] = {"author.select", "author.text", "author.multiline", "author.checkbox", "author.radio", "author.dropdown", "author.listbox", "author.button", "author.signature"};
+        const int i = author->fieldToolInt() + 1;
+        if (QAction* a = win->action(ids[std::clamp(i, 0, 8)])) { QSignalBlocker b(a); a->setChecked(true); }
     });
+    QTimer::singleShot(0, this, [this] { syncMode(page->mode()); });          // a document opened while Edit form is the mode
 }
 
-void FillController::useTool(Overlay* t) {
-    DocView* v = page->view();
-    if (v->tool() == t) return;
-    if (v->tool() == cover) cover->cancel();
-    if (v->tool() == place) place->cancel();
-    form->closeEditor(true);
-    v->setTool(t);
-    v->update();
+// Field authoring (draw, select, edit, detect) belongs to the Edit form mode and to nothing else: Fill & Sign only fills.
+void FillController::syncMode(Mode m) {
+    if (m != Mode::FillSign && (page->view()->tool() == cover || page->view()->tool() == place)) stopTools();
+    if (m == Mode::EditForm) {
+        if (!form->authoring()) {
+            useTool(author);
+            form->setAuthoring(true);
+            form->refreshNow();
+            page->showInspector("fill-props");
+            author->refreshPanel();
+            emit authoringChanged();
+        }
+    } else if (form->authoring()) {
+        if (page->view()->tool() == author) stopTools();
+        form->setAuthoring(false);
+        author->clearProposals();                                // leaving the mode drops the proposals; the field edits stay in the undo history
+        if (page->activeInspector() == "fill-props") page->hideInspector();
+        emit authoringChanged();
+    }
+    emit modeChanged();
+}
+
+Overlay* FillController::pointerTool() const {
+    if (page->mode() != Mode::FillSign) return nullptr;
+    return page->data<annot::AnnotTool>("annotate-tool");
+}
+void FillController::syncToolActions() {
     for (const char* id : {"fill.cover.text", "fill.cover.check", "fill.cover.cross"}) if (QAction* a = win->action(id)) { QSignalBlocker b(a); a->setChecked(false); }
-    if (t == cover) {
+    if (page->view()->tool() == cover) {
         const char* id = cover->mode() == CoverTool::Mode::Text ? "fill.cover.text" : cover->mode() == CoverTool::Mode::Check ? "fill.cover.check" : "fill.cover.cross";
         if (QAction* a = win->action(id)) { QSignalBlocker b(a); a->setChecked(true); }
     }
+}
+void FillController::useTool(Overlay* t) {
+    DocView* v = page->view();
+    Overlay* target = t ? t : pointerTool();
+    if (v->tool() == target) return;
+    if (v->tool() == cover) cover->cancel();
+    if (v->tool() == place) place->cancel();
+    form->closeEditor(true);
+    v->setTool(target);
+    v->update();
+    syncToolActions();
+    if (t == cover) cover->toolActivated();
     emit author->activeChanged();
 }
 void FillController::goToField(qint64 id) {

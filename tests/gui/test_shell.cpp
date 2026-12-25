@@ -39,7 +39,7 @@ private slots:
                 p->showSidebarTab(t.toMap().value("id").toString());
                 spin(60);
             }
-            for (Mode m : {Mode::Organise, Mode::Annotate, Mode::FillSign, Mode::Edit, Mode::View}) {
+            for (Mode m : {Mode::Organise, Mode::Annotate, Mode::FillSign, Mode::Edit, Mode::EditForm, Mode::View}) {
                 p->setMode(m);
                 spin(150);
             }

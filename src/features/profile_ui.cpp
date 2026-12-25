@@ -415,7 +415,8 @@ void installProfileActions(MainWindow& w) {
         c->page->showInspector("fill-autofill");
         c->autofill->scan();
     });
-    w.toolbar(Mode::FillSign)->addAction(af);
+    // the Fill & Sign toolbar (fill_feature.cpp) puts Auto-fill first
+    (void)af;
 }
 
 } // namespace folio::fillsign

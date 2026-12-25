@@ -130,7 +130,7 @@ private slots:
                 }
                 // 4. authoring: properties of a selected field, and detection on a flat form
                 {
-                    auto* p = openDoc(fillfx::flatFormPdf(), "shots-flat.pdf", Mode::Edit);
+                    auto* p = openDoc(fillfx::flatFormPdf(), "shots-flat.pdf", Mode::EditForm);
                     auto* c = controller(p);
                     QTest::qWait(300);
                     w->action("author.detect")->trigger();
@@ -142,7 +142,7 @@ private slots:
                     if (!fs.isEmpty()) c->author->select(fs[0].id);
                     QTest::qWait(300);
                     snap("author-props");
-                    w->action("author.toggle")->setChecked(false);
+                    w->setMode(Mode::FillSign);
                 }
                 // 5. dialogs
                 {

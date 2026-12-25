@@ -373,7 +373,7 @@ private slots:
         QVERIFY2(!x.p->doc()->textLines(0).isEmpty(), "the recognised text layer is in the document");
         QCOMPARE(g->kind(), QString("scanned"));
         QVERIFY2(g->shown() && g->text().contains("Step 2"), qPrintable(g->text()));   // step 2 of 3: find the fields
-        QVERIFY(g->actionText().contains("Find"));
+        QVERIFY(g->actionText().contains("Detect"));
         QStringList labels;
         for (const auto& a : x.c->cover->areas(0)) labels << a.label;
         QVERIFY2(labels.contains("Surname") && labels.contains("City"), qPrintable(labels.join(",")));
@@ -504,7 +504,7 @@ private slots:
         if (g->secondaryText().isEmpty()) QSKIP("no OCR here: there is no step 1 to skip");
         g->skip();
         QVERIFY(g->text().contains("Step 2"));
-        QVERIFY(g->actionText().contains("Find"));
+        QVERIFY(g->actionText().contains("Detect"));
     }
     void noProfileShowsHint_FR_FRM_10() {
         resetProfiles();

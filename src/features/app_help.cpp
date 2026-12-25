@@ -16,7 +16,7 @@ QVariantList tutorialSlides() {
     struct Slide { const char* icon; QString title; QString body; QStringList tags; };
     const QList<Slide> s = {
         {"layout-grid", QObject::tr("Five modes, fewer buttons"),
-         QObject::tr("View, Organise, Annotate, Fill & Sign and Edit each show only the tools you need. Pick a mode in the top bar (Alt+1 to Alt+5); in a narrow window the modes are in one menu button, and press Ctrl+K to find any action."), {QObject::tr("Alt+1…5 switch mode"), QObject::tr("Ctrl+K finds anything")}},
+         QObject::tr("View, Organise, Annotate, Fill & Sign, Edit document and Edit form each show only the tools you need. Pick a mode in the top bar (Alt+1 to Alt+6); in a narrow window the modes are in one menu button, and press Ctrl+K to find any action."), {QObject::tr("Alt+1…6 switch mode"), QObject::tr("Ctrl+K finds anything")}},
         {"search", QObject::tr("Find your way around"),
          QObject::tr("Press Ctrl+F to search the whole document: every match is highlighted and listed in the sidebar. Thumbnails and bookmarks (F4) jump to a page, and links inside the PDF work as you would expect."), {QObject::tr("Ctrl+F search"), QObject::tr("F3 next match"), QObject::tr("F4 sidebar")}},
         {"moon", QObject::tr("Easy on the eyes"),

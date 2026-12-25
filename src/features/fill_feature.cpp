@@ -27,13 +27,6 @@ public:
         auto ks = [](Qt::Key k) { return QKeySequence(Qt::CTRL | Qt::ALT | k); };
 
         // ---- form filling ----
-        QAction* hi = cmd("fill.highlight", tr("Highlight &fields"), "scan-search", ks(Qt::Key_H), tr("Tint the form fields"),
-                          [](FillController* c) { c->form->setHighlight(!c->form->highlight()); }, true);
-        hi->setChecked(true);
-        QObject::disconnect(hi, &QAction::triggered, nullptr, nullptr);
-        QObject::connect(hi, &QAction::toggled, &w, [ctl](bool on) { if (auto* c = ctl()) c->form->setHighlight(on); });
-        QAction* prev = cmd("fill.prevfield", tr("&Previous field"), "chevron-up", QKeySequence(Qt::SHIFT | Qt::Key_F6), tr("Previous form field (Shift+Tab)"), [](FillController* c) { c->form->focusStop(-1); });
-        QAction* next = cmd("fill.nextfield", tr("&Next field"), "chevron-down", QKeySequence(Qt::Key_F6), tr("Next form field (Tab)"), [](FillController* c) { c->form->focusStop(1); });
         QAction* clear = cmd("fill.clearfield", tr("&Clear field"), "eraser", ks(Qt::Key_Delete), tr("Clear the selected field"), [&w](FillController* c) {
             for (const auto& f : c->form->allFields()) if (f.id == c->form->focusId()) { fill::clearField(*c->page->doc(), f); c->form->refreshNow(); return; }
             w.toast(QObject::tr("Click or Tab to a field first."));
@@ -71,96 +64,85 @@ public:
         // ---- cover & type ----
         auto coverMode = [](CoverTool::Mode m) { return [m](FillController* c) {
             if (c->page->view()->tool() == c->cover && c->cover->mode() == m) { c->stopTools(); return; }
-            c->cover->setMode(m); c->useTool(c->cover);
+            c->cover->setMode(m); c->useTool(c->cover); c->syncToolActions();          // switching between the three keeps the tool: refresh the pressed buttons
         }; };
-        QAction* ctext = cmd("fill.cover.text", tr("&Type text"), "text-cursor-input", ks(Qt::Key_T), tr("Click anywhere on a flat form to type"), coverMode(CoverTool::Mode::Text), true);
+        QAction* ctext = cmd("fill.cover.text", tr("Add &text"), "text-cursor-input", ks(Qt::Key_T), tr("Click anywhere on a flat form to add text"), coverMode(CoverTool::Mode::Text), true);
         QAction* ccheck = cmd("fill.cover.check", tr("Check &mark"), "check", ks(Qt::Key_C), tr("Click to add a check mark"), coverMode(CoverTool::Mode::Check), true);
         QAction* ccross = cmd("fill.cover.cross", tr("C&ross mark"), "x", ks(Qt::Key_X), tr("Click to add a cross"), coverMode(CoverTool::Mode::Cross), true);
-        QAction* areas = cmd("fill.areas", tr("Show fillable &areas"), "square-dashed", ks(Qt::Key_W), tr("Suggest fillable areas on flat pages"), [](FillController* c) {
-            bool on = !c->cover->showAreas();
-            if (on && c->page->view()->tool() != c->cover) { c->cover->setMode(CoverTool::Mode::Text); c->useTool(c->cover); }
-            c->cover->setShowAreas(on);
-        }, true);
-        QObject::disconnect(areas, &QAction::triggered, nullptr, nullptr);
-        QObject::connect(areas, &QAction::triggered, &w, [ctl, areas] {
-            auto* c = ctl(); if (!c) return;
-            bool on = areas->isChecked();
-            if (on && c->page->view()->tool() != c->cover) { c->cover->setMode(CoverTool::Mode::Text); c->useTool(c->cover); }
-            c->cover->setShowAreas(on);
-            if (!on && c->page->view()->tool() == c->cover) c->stopTools();
-        });
 
-        tb->addAction(hi); tb->addAction(prev); tb->addAction(next);
+        // ---- the Fill & Sign toolbar: Auto-fill | Add text, Check mark, Cross mark | Sign, Date, Stamps | Form ----
+        installProfileActions(w);                              // defines profile.autofill (and Profiles in the menus)
+        QAction* af = w.action("profile.autofill");
+        tb->addAction(af);
+        tb->addSeparator();
+        for (QAction* a : {ctext, ccheck, ccross}) tb->addAction(a);
         tb->addSeparator();
         ActionList* signMenu = tb->addMenu(QObject::tr("Sign"), "signature");
         ActionList* dateMenu = tb->addMenu(QObject::tr("Date"), "calendar-days");
-        ActionList* addMenu = tb->addMenu(QObject::tr("Add"), "plus");
-        // the three menus keep their labels longest (Add is the rightmost, so it would be the first to lose it)
-        for (ActionList* m : {signMenu, dateMenu, addMenu}) m->setProperty("labelPriority", 7);
-        for (QAction* a : {ctext, ccheck, ccross, areas}) addMenu->addAction(a);
-        addMenu->addSeparator();
-        installSignActions(w, signMenu, dateMenu, addMenu);
+        ActionList* stampsMenu = tb->addMenu(QObject::tr("Stamps"), "stamp");
+        installSignActions(w, signMenu, dateMenu, stampsMenu);
         tb->addSeparator();
-        installProfileActions(w);
-        tb->addSeparator();
+        // labels go first from the right; Auto-fill and Sign keep theirs longest
+        for (QAction* a : {af}) a->setProperty("labelPriority", 9);
+        ctext->setProperty("labelPriority", 7); ccheck->setProperty("labelPriority", 6); ccross->setProperty("labelPriority", 5);
+        signMenu->setProperty("labelPriority", 8); dateMenu->setProperty("labelPriority", 4); stampsMenu->setProperty("labelPriority", 3);
         ActionList* formMenu = tb->addMenu(QObject::tr("Form"), "form-input");
-        for (QAction* a : {clear, reset, flat, imp, exp}) formMenu->addAction(a);
-        // secondary buttons lose their label first when the window is narrow (the tooltip still names them)
-        for (QAction* a : {hi, prev, next}) a->setProperty("iconOnly", true);
+        formMenu->setProperty("labelPriority", 2);
+        for (QAction* a : {clear, reset, imp, exp}) formMenu->addAction(a);       // Flatten form is on the Edit form toolbar
                 // the fields list is also useful while filling
         QAction* fl = cmd("fill.fieldslist", tr("Form fields &list"), "list", ks(Qt::Key_I), tr("Show the list of form fields"), [](FillController* c) {
             c->page->activeInspector() == "fill-props" ? c->page->hideInspector() : c->page->showInspector("fill-props");
         });
         (void)fl;
 
-        // ---- field authoring on the Edit toolbar (own group only) ----
-        QAction* toggle = cmd("author.toggle", tr("Create or edit &fields"), "form-input", ks(Qt::Key_F), tr("Create or edit form fields: add, detect and edit them from the panel on the right (Fill form to go back)"), [](FillController* c) {}, true);
-        QObject::disconnect(toggle, &QAction::triggered, nullptr, nullptr);
-        QObject::connect(toggle, &QAction::toggled, &w, [ctl, &w](bool on) {
-            auto* c = ctl(); if (!c) return;
-            if (on) { w.setMode(Mode::FillSign); c->useTool(c->author); c->form->setAuthoring(true); c->form->refreshNow(); c->page->showInspector("fill-props"); c->author->refreshPanel(); }
-            else { c->stopTools(); c->form->setAuthoring(false); c->author->clearProposals(); c->page->hideInspector(); }
-            if (QAction* a = w.action("author.toggle")) a->setText(on ? QObject::tr("Fill form") : QObject::tr("Create or edit &fields"));
-        });
+        // ---- field authoring: the Edit form mode (its toolbar, its panel) ----
+        ActionList* ftb = w.toolbar(Mode::EditForm);
         auto* grp = new QActionGroup(&w);
-        auto toolAct = [&](const QString& id, const QString& text, const QString& icon, std::optional<fill::Tool> t) {
+        auto toolAct = [&](const QString& id, const QString& text, const QString& shortText, const QString& icon, std::optional<fill::Tool> t) {
             QAction* a = w.addCommand(id, text, icon, QKeySequence(), tools);
             a->setCheckable(true); grp->addAction(a);
-            a->setToolTip(QObject::tr("Add a field: %1").arg(text));
-            QObject::connect(a, &QAction::triggered, &w, [ctl, toggle, t] {
-                auto* c = ctl(); if (!c) return;
-                if (!toggle->isChecked()) toggle->setChecked(true);
+            a->setIconText(shortText);
+            a->setToolTip(t ? QObject::tr("Add a field: %1").arg(text) : QObject::tr("Select, move and resize fields"));
+            QObject::connect(a, &QAction::triggered, &w, [ctl, &w, t] {
+                if (w.mode() != Mode::EditForm) w.setMode(Mode::EditForm);       // from the palette or a shortcut: go to the mode first
+                auto* c = ctl(); if (!c || w.mode() != Mode::EditForm) return;
+                c->useTool(c->author);
                 if (t) c->author->setFieldTool(*t); else c->author->setOp(AuthorTool::Op::Select);
             });
             return a;
         };
-        QAction* sel = toolAct("author.select", tr("Select field"), "mouse-pointer-2", std::nullopt);
+        QAction* sel = toolAct("author.select", tr("Select field"), tr("Select"), "mouse-pointer-2", std::nullopt);
         sel->setChecked(true);
         QList<QAction*> toolActs = {
-            toolAct("author.text", tr("Text field"), "text-cursor-input", fill::Tool::Text),
-            toolAct("author.multiline", tr("Multi-line text"), "rows-3", fill::Tool::Multiline),
-            toolAct("author.checkbox", tr("Check box"), "square-check", fill::Tool::Checkbox),
-            toolAct("author.radio", tr("Radio button"), "circle-dot", fill::Tool::Radio),
-            toolAct("author.dropdown", tr("Dropdown"), "chevrons-up-down", fill::Tool::Dropdown),
-            toolAct("author.listbox", tr("List box"), "list", fill::Tool::Listbox),
-            toolAct("author.button", tr("Button"), "toggle-left", fill::Tool::Button),
-            toolAct("author.signature", tr("Signature field"), "signature", fill::Tool::Signature)};
-        QAction* det = cmd("author.detect", tr("Detect fields"), "wand-sparkles", ks(Qt::Key_D), tr("Suggest fields for this page"), [toggle](FillController* c) {
-            if (!toggle->isChecked()) toggle->setChecked(true);
+            sel,
+            toolAct("author.text", tr("Text field"), tr("Text"), "text-cursor-input", fill::Tool::Text),
+            toolAct("author.multiline", tr("Multi-line text"), tr("Multi-line"), "rows-3", fill::Tool::Multiline),
+            toolAct("author.checkbox", tr("Check box"), tr("Check box"), "square-check", fill::Tool::Checkbox),
+            toolAct("author.radio", tr("Radio button"), tr("Radio"), "circle-dot", fill::Tool::Radio),
+            toolAct("author.dropdown", tr("Dropdown"), tr("Dropdown"), "chevrons-up-down", fill::Tool::Dropdown),
+            toolAct("author.listbox", tr("List box"), tr("List box"), "list", fill::Tool::Listbox),
+            toolAct("author.button", tr("Button"), tr("Button"), "toggle-left", fill::Tool::Button),
+            toolAct("author.signature", tr("Signature field"), tr("Signature"), "signature", fill::Tool::Signature)};
+        QAction* det = cmd("author.detect", tr("Detect fields"), "wand-sparkles", ks(Qt::Key_D), tr("Suggest fields for this page"), [&w](FillController* c) {
+            if (w.mode() != Mode::EditForm) w.setMode(Mode::EditForm);           // from Fill & Sign: switch, with the detection running
+            if (w.mode() != Mode::EditForm) return;
             c->author->detect();
         });
-        // The field list, "Add field" types and Detect live in the right panel (FillFieldsPanel); the toolbar only has the switch.
-        toggle->setIconText(QObject::tr("Fields"));
-        toggle->setProperty("labelPriority", 6);
-        tb->addAction(toggle);
-        (void)det; (void)toolActs;
-        cmd("author.delete", tr("Delete field"), "trash-2", QKeySequence(), tr("Delete the selected field (Delete)"), [](FillController* c) { c->author->deleteSelected(); });
+        QAction* del = cmd("author.delete", tr("Delete field"), "trash-2", QKeySequence(), tr("Delete the selected field (Delete)"), [](FillController* c) { c->author->deleteSelected(); });
+        del->setIconText(QObject::tr("Delete"));
+        flat->setIconText(QObject::tr("Flatten form"));
+        det->setProperty("labelPriority", 8);                  // Detect fields is the first thing to do on a flat page: keeps its label longest
+        ftb->addAction(det);
+        ftb->addSeparator();
+        for (QAction* a : toolActs) ftb->addAction(a);
+        ftb->addSeparator();
+        ftb->addAction(del);
+        ftb->addAction(flat);
 
         w.addHomeTile("fill-sign", QObject::tr("Fill && sign"), "signature", [&w] {
             if (auto* a = w.action("file.open")) a->trigger();
             if (w.current()) w.setMode(Mode::FillSign);
         });
-        (void)exp;
     }
 
     void documentOpened(DocumentPage& p) override { new FillController(&p, p.window()); }

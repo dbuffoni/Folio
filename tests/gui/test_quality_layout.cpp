@@ -13,7 +13,7 @@ using namespace folio;
 namespace {
 const QSize kSizes[] = {{800, 600}, {1024, 700}, {1360, 860}, {1920, 1080}};
 const struct { Mode m; const char* name; } kModes[] = {
-    {Mode::View, "view"}, {Mode::Organise, "organise"}, {Mode::Annotate, "annotate"}, {Mode::FillSign, "fillsign"}, {Mode::Edit, "edit"}};
+    {Mode::View, "view"}, {Mode::Organise, "organise"}, {Mode::Annotate, "annotate"}, {Mode::FillSign, "fillsign"}, {Mode::Edit, "edit"}, {Mode::EditForm, "editform"}};
 
 QString plain(QString s) { return ActionList::plainText(s).trimmed(); }
 

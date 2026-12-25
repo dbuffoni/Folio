@@ -426,7 +426,7 @@ bool AuthorTool::mouseRelease(DocView&, const PageHit& h, QMouseEvent*) {
         QSizeF ps = m_page->doc()->pageSize(page);
         QRectF r = fill::rectFor(m_tool, m_start, end, ps);
         createAt(page, r, m_tool);
-        m_op = Op::Select;     // one field per tool pick, like the web version
+        m_op = Op::Select; emit toolChanged();     // one field per tool pick, like the web version
         if (auto* a = m_page->window()->action("author.select")) a->setChecked(true);
     } else if (m_sel && m_liveRect != m_startRect) {
         try { fill::moveWidget(*m_page->doc(), m_sel, m_liveRect); } catch (const std::exception& e) { m_page->window()->error(tr("The field could not be moved."), e.what()); }
@@ -440,7 +440,7 @@ bool AuthorTool::mouseRelease(DocView&, const PageHit& h, QMouseEvent*) {
 bool AuthorTool::keyPress(DocView&, QKeyEvent* e) {
     if (m_view->tool() != this) return false;
     perf::LatencyMeter::instance().begin("key");
-    if (e->key() == Qt::Key_Escape) { if (m_sel) select(0); else if (m_op == Op::Draw) m_op = Op::Select; return true; }
+    if (e->key() == Qt::Key_Escape) { if (m_sel) select(0); else if (m_op == Op::Draw) { m_op = Op::Select; emit toolChanged(); } return true; }
     if (!m_sel) return false;
     if (e->key() == Qt::Key_Delete || e->key() == Qt::Key_Backspace) { deleteSelected(); return true; }
     int dx = 0, dy = 0;

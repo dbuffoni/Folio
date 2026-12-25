@@ -69,7 +69,7 @@ bool stampFromSelection(MainWindow& w, FillController* c) {
     return true;
 }
 
-void installSignActions(MainWindow& w, ActionList* signMenu, ActionList* dateMenu, ActionList* addMenu) {
+void installSignActions(MainWindow& w, ActionList* signMenu, ActionList* dateMenu, ActionList* stampsMenu) {
     ActionList* tools = w.menu("tools");
     auto ks = [](Qt::Key k) { return QKeySequence(Qt::CTRL | Qt::ALT | k); };
     auto mk = [&](const QString& id, const QString& text, const QString& icon, const QKeySequence& sc, const QString& tip, ActionList* menu) {
@@ -176,7 +176,7 @@ void installSignActions(MainWindow& w, ActionList* signMenu, ActionList* dateMen
     }
     // ---- Stamps ----
     {
-        ActionList* menu = addMenu->addMenu(QObject::tr("Stamps"), "stamp");
+        ActionList* menu = stampsMenu;                // a top-level menu of the Fill & Sign toolbar
         menu->setObjectName("sign-stamp-menu");
         for (const auto& b : builtins()) {
             QAction* it = mk(QString("stamp.") + b.id, QObject::tr(b.en), b.mark ? (QString(b.id) == "check" ? "check" : QString(b.id) == "cross" ? "x" : "circle") : "stamp", QKeySequence(), QObject::tr("Place the stamp %1").arg(QObject::tr(b.en)), menu);

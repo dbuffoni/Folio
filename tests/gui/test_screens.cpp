@@ -16,7 +16,7 @@ private slots:
         w.show();
         const QString pdf = testpdf::writeTemp(testpdf::simple(6, 30), QStringLiteral("screens.pdf"));
         const QSize sizes[] = {{800, 600}, {1024, 700}, {1360, 860}, {1920, 1080}};
-        const struct { const char* name; Mode m; } modes[] = {{"view", Mode::View}, {"organise", Mode::Organise}, {"annotate", Mode::Annotate}, {"fillsign", Mode::FillSign}, {"edit", Mode::Edit}};
+        const struct { const char* name; Mode m; } modes[] = {{"view", Mode::View}, {"organise", Mode::Organise}, {"annotate", Mode::Annotate}, {"fillsign", Mode::FillSign}, {"edit", Mode::Edit}, {"editform", Mode::EditForm}};
         for (bool dark : {false, true}) {
             ThemeState::instance().setDark(dark);
             const QString suffix = dark ? "dark" : "light";

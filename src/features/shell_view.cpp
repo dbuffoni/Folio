@@ -45,7 +45,7 @@ public:
         QObject::connect(sb, &QAction::triggered, &w, [&w] { if (auto* p = w.current()) p->setSidebarVisible(!p->sidebarVisible()); });
         Q_UNUSED(zin) Q_UNUSED(zout) Q_UNUSED(sb)      // the View toolbar is assembled by view_toolbar.cpp
         // mode shortcuts
-        const struct { Mode m; Qt::Key k; } km[] = {{Mode::View, Qt::Key_1}, {Mode::Organise, Qt::Key_2}, {Mode::Annotate, Qt::Key_3}, {Mode::FillSign, Qt::Key_4}, {Mode::Edit, Qt::Key_5}};
+        const struct { Mode m; Qt::Key k; } km[] = {{Mode::View, Qt::Key_1}, {Mode::Organise, Qt::Key_2}, {Mode::Annotate, Qt::Key_3}, {Mode::FillSign, Qt::Key_4}, {Mode::Edit, Qt::Key_5}, {Mode::EditForm, Qt::Key_6}};
         for (auto& e : km) {
             auto* a = new QAction(&w);
             a->setShortcut(QKeySequence(Qt::ALT | e.k));

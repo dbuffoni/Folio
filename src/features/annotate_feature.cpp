@@ -176,7 +176,9 @@ public:
         QObject::connect(insp, &InspectorController::changed, m_toolbarCtl, &ToolbarController::touch);
         DocumentPage* pg = &p;
         auto onMode = [pg, t](Mode m) {
-            t->setActive(m == Mode::Annotate);
+            // Fill & Sign uses the same pointer for the things the user placed (move, resize, edit, delete)
+            t->setActive(m == Mode::Annotate || m == Mode::FillSign);
+            t->setPlacedOnly(m == Mode::FillSign);
             if (m == Mode::Annotate) pg->showInspector("annotate");
             else if (pg->activeInspector() == "annotate") pg->hideInspector();
         };

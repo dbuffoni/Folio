@@ -14,7 +14,7 @@ Item {
     readonly property var form: controller ? controller.form : null
     readonly property var cover: controller ? controller.cover : null
     readonly property var place: controller ? controller.place : null
-    readonly property bool fillMode: shell.mode === 0 || shell.mode === 3
+    readonly property bool fillMode: shell.mode === 3
 
     // ---- banner ----
     Rectangle {
@@ -40,13 +40,6 @@ Item {
                 text: root.form ? root.form.bannerText : ""
                 color: Theme.text; font.pixelSize: Theme.fontSize
                 elide: Text.ElideRight
-            }
-            FCheckBox {
-                objectName: "fill-banner-highlight"
-                visible: root.form !== null && !root.form.xfa && banner.width > 420
-                text: qsTr("Highlight fields")
-                checked: root.form ? root.form.highlight : true
-                onToggled: root.form.highlight = checked
             }
             FButton {
                 objectName: "fill-banner-dismiss"

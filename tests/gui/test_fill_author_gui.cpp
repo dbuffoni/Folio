@@ -16,11 +16,10 @@ class TestFillAuthorGui : public QObject {
     Ctx open(const QByteArray& pdf, const QString& name) {
         Ctx x; x.w = m_win.get();
         for (auto* pg : x.w->pages()) x.w->closeDocument(pg, false);
-        if (auto* tg = x.w->action("author.toggle")) tg->setChecked(false);
         x.w->resize(1500, 1300);
         x.p = x.w->openFile(testpdf::writeTemp(pdf, name));
         x.c = controller(x.p); x.v = x.p->view();
-        x.w->setMode(Mode::Edit);
+        x.w->setMode(Mode::View);
         x.v->setFitMode(DocView::FitMode::Width);
         QTest::qWait(250);
         return x;
@@ -34,9 +33,9 @@ private slots:
 
     void toggleAndDrawByMouse_FR_FRM_08_17() {
         auto x = open(testpdf::simple(1, 3), "author1.pdf");
-        QAction* tg = x.w->action("author.toggle");
-        QVERIFY(tg && tg->isCheckable());
-        tg->setChecked(true);
+        QVERIFY(!x.w->action("author.toggle"));                        // 0.3.5: authoring is the Edit form mode, not a switch
+        QVERIFY(!x.c->form->authoring());
+        x.w->setMode(Mode::EditForm);
         QTest::qWait(250);
         QVERIFY(x.c->form->authoring());
         QCOMPARE(x.p->activeInspector(), QString("fill-props"));
@@ -83,9 +82,8 @@ private slots:
         x.p->doc()->undo(); x.c->form->refreshNow();
         QCOMPARE(x.c->form->allFields().size(), 1);
         // leaving authoring: fill the new field at once (FR-FRM-17)
-        tg->setChecked(false);
-        QVERIFY(!x.c->form->authoring());
         x.w->setMode(Mode::FillSign);
+        QVERIFY(!x.c->form->authoring());
         x.c->form->refreshNow();
         auto g = x.c->form->allFields()[0];
         QTest::mouseClick(W(x), Qt::LeftButton, {}, vp(x.v, 0, g.rect.center()));
@@ -99,7 +97,7 @@ private slots:
     }
     void allToolsCreateRightTypes_FR_FRM_08() {
         auto x = open(testpdf::simple(1, 3), "author2.pdf");
-        x.w->action("author.toggle")->setChecked(true);
+        x.w->setMode(Mode::EditForm);
         QTest::qWait(250);
         struct T { const char* id; fill::Tool t; fill::FieldType ft; } ts[] = {
             {"author.text", fill::Tool::Text, fill::FieldType::Text}, {"author.multiline", fill::Tool::Multiline, fill::FieldType::Text},
@@ -124,7 +122,7 @@ private slots:
     }
     void selectNudgeResizeDelete_FR_FRM_16() {
         auto x = open(testpdf::simple(1, 3), "author3.pdf");
-        x.w->action("author.toggle")->setChecked(true);
+        x.w->setMode(Mode::EditForm);
         QTest::qWait(250);
         qint64 id = x.c->author->createAt(0, QRectF(100, 100, 120, 20), fill::Tool::Text);
         x.c->form->refreshNow();
@@ -160,8 +158,10 @@ private slots:
     }
     void detectedProposalsBecomeFields_FR_FRM_07_15() {
         auto x = open(fillfx::flatFormPdf(), "author4.pdf");
-        x.w->action("author.detect")->trigger();
-        QVERIFY(x.w->action("author.toggle")->isChecked());
+        x.w->setMode(Mode::FillSign);
+        x.w->action("author.detect")->trigger();                       // from Fill & Sign: switches to Edit form, detection running
+        QCOMPARE(x.w->mode(), Mode::EditForm);
+        QVERIFY(x.c->form->authoring());
         auto props = x.c->author->proposals();
         QVERIFY2(props.size() >= 3, qPrintable(QString::number(props.size())));
         QTRY_VERIFY(fstest::find(*x.w, "fill-proposals") && fstest::find(*x.w, "fill-proposals")->property("count").toInt() >= 3);
@@ -177,7 +177,7 @@ private slots:
     }
     void drawingStaysResponsive_FR_FRM_08() {
         auto x = open(testpdf::simple(1, 3), "author5.pdf");
-        x.w->action("author.toggle")->setChecked(true);
+        x.w->setMode(Mode::EditForm);
         QTest::qWait(250);
         x.w->action("author.text")->trigger();
         QVector<double> t;

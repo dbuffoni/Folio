@@ -14,7 +14,7 @@
 namespace folio {
 class MainWindow;
 
-enum class Mode { View, Organise, Annotate, FillSign, Edit };
+enum class Mode { View, Organise, Annotate, FillSign, Edit, EditForm };   // Edit = "Edit document"
 
 /// "qrc:/qt/qml/Folio/Ui/<relative>.qml" — where components of the Folio.Ui module live.
 QUrl qmlUrl(const QString& relativePath);
