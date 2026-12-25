@@ -148,6 +148,40 @@ private slots:
         QVERIFY2(dark < im.width() * im.height() / 20, qPrintable(QString("poppler dark %1 of %2").arg(dark).arg(im.width() * im.height())));
         QVERIFY(editfx::text(f).contains("Line number 1 edited"));
     }
+    void wordCoverRemoveUnderNoBlackRects() { // FR-EDT-05, card 323: cover with remove-under on a Word-style page
+        std::unique_ptr<PdfDoc> d(testpdf::open(wordStylePdf()));
+        QVERIFY(d);
+        const int before = darkPixels(*d);
+        auto runs = textRuns(*d, 0);
+        QCOMPARE(runs.size(), 4);
+        whiteout(*d, 0, runs[1].box, Qt::white, true);
+        QVERIFY2(darkPixels(*d) < before, qPrintable(QString("dark %1 -> %2").arg(before).arg(darkPixels(*d))));
+        QString f = editfx::tmpPath("wordcover.pdf");
+        QVERIFY(editfx::saveTo(d.get(), f));
+        QVERIFY(editfx::qpdfOk(f));
+        QString png = editfx::tmpPath("wordcover");
+        editfx::run("pdftoppm", {"-r", "36", "-gray", "-png", f, png});   // independent oracle
+        QImage im(png + "-1.png");
+        QVERIFY(!im.isNull());
+        int dark = 0;
+        for (int y = 0; y < im.height(); ++y) for (int x = 0; x < im.width(); ++x) if (qGray(im.pixel(x, y)) < 60) ++dark;
+        QVERIFY2(dark < im.width() * im.height() / 20, qPrintable(QString("poppler dark %1 of %2").arg(dark).arg(im.width() * im.height())));
+        const QString t = editfx::text(f);
+        QVERIFY(!t.contains("Line number 1"));
+        QVERIFY(t.contains("Line number 2"));
+    }
+    void whiteoutRemovesCoveredImageOnly() { // FR-EDT-05: images are dropped through image_filter, not a culler
+        auto d = make();
+        d->edit("img", [&] {
+            placeImage(*d, 0, editfx::png(40, 20, Qt::red), QRectF(100, 400, 120, 60));
+            placeImage(*d, 0, editfx::png(40, 20, Qt::blue), QRectF(300, 400, 120, 60));
+        }, {0});
+        QCOMPARE(pageImages(*d, 0).size(), 2);
+        whiteout(*d, 0, QRectF(90, 390, 150, 80), Qt::white, true);
+        auto imgs = pageImages(*d, 0);
+        QCOMPARE(imgs.size(), 1);
+        QVERIFY(qAbs(imgs[0].box.x() - 300) < 0.5);
+    }
     void watermarkAndHeaderFooter() { // FR-EDT-10
         auto d = make();
         WatermarkOpts w; w.text = "CONFIDENTIAL"; w.rotation = 0; addWatermark(*d, w);
