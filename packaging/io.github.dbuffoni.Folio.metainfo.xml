@@ -34,6 +34,11 @@
     <control>keyboard</control>
   </supports>
   <releases>
+    <release version="0.3.7" date="2026-12-26">
+      <description>
+        <p>Cover and type creates a real form field, the Edit form toolbar no longer has a Detect fields button, and warning colours are no longer orange or yellow. Editing text in PDFs exported from Word no longer leaves black rectangles, and Cover area is fixed the same way. Folio now writes a log file and a crash report (Help, Open log folder), Home thumbnails are safe while files are being written, and the AppImage no longer bundles the GLib and libproxy libraries.</p>
+      </description>
+    </release>
     <release version="0.3.6" date="2026-12-25">
       <description>
         <p>Detect fields runs locally first and asks permission, with the reason, before using AI. The Auto-fill panel is redesigned: local matches run automatically and AI is offered only on request. Field creation shows a size preview, the Edit form toolbar no longer has Delete, and testing an AI connection no longer reports a false success.</p>
