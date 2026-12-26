@@ -61,6 +61,6 @@ FDialog {
     }
     Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.textMuted; font.pixelSize: Theme.fontSmall
         text: qsTr("Text and vector graphics are never rasterised; only images are resampled.") }
-    Text { visible: root.controller.signedDoc; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; font.pixelSize: Theme.fontSmall
+    FNote { visible: root.controller.signedDoc; Layout.fillWidth: true; pixelSize: Theme.fontSmall
         text: qsTr("This document is signed: it cannot be overwritten, only saved as a copy (the signature will not stay valid).") }
 }

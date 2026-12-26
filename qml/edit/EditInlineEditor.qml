@@ -48,9 +48,9 @@ Item {
         width: root.controller ? root.controller.editorRect.width : 0
         height: root.controller ? root.controller.editorRect.height : 0
         radius: 2
-        color: root.controller && root.controller.editorOverflow ? "#fff0c8" : "#ffffff"
+        color: "#ffffff"
         border.width: 1.5
-        border.color: root.controller && root.controller.editorOverflow ? Theme.warning : Theme.accent
+        border.color: root.controller && root.controller.editorOverflow ? Theme.danger : Theme.accent
         ToolTip.visible: root.active && root.controller && root.controller.editorOverflow
         ToolTip.text: qsTr("The new text is wider than the space available and may overlap other content.")
 

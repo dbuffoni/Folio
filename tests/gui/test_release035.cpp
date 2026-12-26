@@ -221,7 +221,7 @@ private slots:
         QVERIFY(x.c->form->authoring());
         QCOMPARE(x.v->tool(), static_cast<Overlay*>(x.c->author));
         QCOMPARE(x.p->activeInspector(), QString("fill-props"));
-        // toolbar: Detect fields first, then the field tools and Flatten form last (Delete field lives in the panel, 0.3.6)
+        // toolbar: the field tools, then Cover and type, Flatten form last and Flatten form last (Delete field lives in the panel, 0.3.6)
         ActionList* tb = w->toolbar(Mode::EditForm);
         QVERIFY(tb);
         QStringList ids;
@@ -230,7 +230,7 @@ private slots:
             if (tb->data(ix, ActionList::KindRole).toString() == "action") ids << tb->data(ix, ActionList::TextRole).toString();
         }
         QVERIFY2(ids.size() >= 11, qPrintable(ids.join("|")));
-        QCOMPARE(ids.first(), QString("Detect fields"));
+        QCOMPARE(ids.first(), QString("Select field"));                       // Detect fields left the toolbar in 0.3.7 (338)
         QCOMPARE(ids.last(), QString("Flatten form"));
         for (const char* id : {"author.select", "author.text", "author.multiline", "author.checkbox", "author.radio", "author.dropdown", "author.listbox", "author.button", "author.signature", "author.detect", "author.delete", "fill.flatten"})
             QVERIFY2(w->action(id), id);

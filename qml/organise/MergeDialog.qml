@@ -57,7 +57,7 @@ FDialog {
                         objectName: "merge-row-" + index
                         width: list.width - 8; height: 58; radius: Theme.radiusSmall
                         color: list.currentIndex === index ? Theme.accentSoft : (rowHover.hovered ? Theme.hover : Theme.surface)
-                        border.width: problem ? 1 : 0; border.color: Theme.warning
+                        border.width: problem ? 1 : 0; border.color: Theme.danger
                         HoverHandler { id: rowHover }
                         TapHandler { onTapped: list.currentIndex = row.index }
                         property int applied: 0
@@ -88,7 +88,7 @@ FDialog {
                                 Text { Layout.fillWidth: true; text: row.name; elide: Text.ElideMiddle; color: Theme.text; font.pixelSize: Theme.fontSize; font.weight: Font.Medium }
                                 Text { Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: Theme.fontSmall
                                     text: row.status !== "" ? row.status : (row.pages !== "" ? qsTr("%1 page(s)").arg(row.pages) + "  ·  " + row.size : "")
-                                    color: row.problem ? Theme.warning : Theme.textMuted }
+                                    color: row.problem ? Theme.danger : Theme.textMuted }
                             }
                             FTextField {
                                 visible: root.wide && row.editable
@@ -162,6 +162,6 @@ FDialog {
         }
         Text { objectName: "merge-summary"; Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: Theme.fontSmall
             text: root.controller ? root.controller.summary : ""
-            color: root.controller && root.controller.problemRows > 0 ? Theme.warning : Theme.textMuted }
+            color: root.controller && root.controller.problemRows > 0 ? Theme.danger : Theme.textMuted }
     }
 }

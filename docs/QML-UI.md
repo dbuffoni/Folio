@@ -83,6 +83,12 @@ Both panels follow "local first, AI only on permission". `fill::aiReasonForAreas
 `FillAutofillPanel` gets its controller and only sets `aiNotice`; the dialog opens from the notice button (`smartScan`). `AuthorTool::sizedProposal` is the single geometry
 for the Field size preview and the created fields. Delete field is only in the panel (`author.delete` stays a palette command).
 
+## 0.3.7: Cover and type, Detect fields, colours
+Edit form has no Detect fields button on the toolbar (the panel section, `author.detect`, the D key and the Fill & Sign banner remain). `AuthorTool::Op::Snap` is the
+*Cover and type* tool (`author.snap`): `snapAt` (hover and click share it) uses `fill::boxAt` on a per-page cache that is filled on the next event-loop turn, never in a
+mouse handler; `snapClick` creates one text field (`fill::createFields`, one undo step) or selects whatever already holds the spot. There is no orange or yellow in the
+UI: the `Theme.warning` token is gone; use `FNote` (neutral text plus an icon) for notes that need attention and `Theme.danger` for real problems.
+
 ## Modes (0.3.5)
 Six modes: View, Organise, Annotate, Fill & Sign, Edit document, Edit form (`Mode` in `ui/documentpage.h`, Alt+1..6). Add a mode in `kModes`
 (`ui/mainwindow.cpp`), `kModeKeys` and the shortcut table in `features/shell_view.cpp`; `qml/TopBar.qml` is driven by `shell.modeCount`, and
