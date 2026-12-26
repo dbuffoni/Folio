@@ -171,12 +171,15 @@ static int removeText(fz_context*, void* op, int*, int, fz_matrix trm, fz_matrix
     return 0;
 }
 
-static int cullFn(fz_context*, void* op, fz_rect bbox, fz_cull_type type) {
+// Images fully inside the region are dropped through image_filter. A culler would also catch filled paths, but its mere
+// presence makes MuPDF 1.23 emit clip `re` ahead of q/BDC (Word PDFs then fill black, card 323), so it is not used.
+static fz_image* imageFn(fz_context* c, void* op, fz_matrix ctm, const char*, fz_image* image) {
     auto* rc = static_cast<RemoveCtx*>(op);
-    if (!rc->images) return 0;
-    if (type != FZ_CULL_IMAGE && type != FZ_CULL_PATH_FILL && type != FZ_CULL_PATH_FILL_STROKE) return 0;
-    QRectF b = rc->toPage.mapRect(toQ(bbox));
-    return rc->region.contains(b) ? 1 : 0;
+    if (rc->images) {
+        QRectF b = rc->toPage.mapRect(toQ(fz_transform_rect(fz_unit_rect, ctm)));
+        if (rc->region.contains(b)) return nullptr;
+    }
+    return fz_keep_image(c, image);
 }
 
 static int removeInRegion(PdfDoc& d, int page, const QRectF& region, bool images) {
@@ -186,7 +189,8 @@ static int removeInRegion(PdfDoc& d, int page, const QRectF& region, bool images
         PdfDoc::PageRef pr(d, page);
         pdf_page* pp = pr.pdfPage();
         pdf_sanitize_filter_options so{};
-        so.opaque = &rc; so.text_filter = removeText; so.culler = cullFn;
+        so.opaque = &rc; so.text_filter = removeText;
+        if (images) so.image_filter = imageFn;
         pdf_filter_factory ff[2] = {{pdf_new_sanitize_filter, &so}, {nullptr, nullptr}};
         pdf_filter_options fo{};
         fo.recurse = 1; fo.instance_forms = 1; fo.filters = ff;

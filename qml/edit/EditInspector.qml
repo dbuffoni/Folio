@@ -34,8 +34,8 @@ FPanel {
         Layout.fillWidth: true
         implicitHeight: badgeText.implicitHeight + Theme.s3
         radius: Theme.radiusSmall
-        color: root.controller && root.controller.editorOverflow ? Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.18) : Theme.surfaceAlt
-        border.width: 1; border.color: root.controller && root.controller.editorOverflow ? Theme.warning : Theme.border
+        color: root.controller && root.controller.editorOverflow ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.10) : Theme.surfaceAlt
+        border.width: 1; border.color: root.controller && root.controller.editorOverflow ? Theme.danger : Theme.border
         Text {
             id: badgeText
             x: Theme.s2; y: Theme.s2 - 2; width: parent.width - 2 * Theme.s2

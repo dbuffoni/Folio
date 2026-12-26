@@ -1,6 +1,9 @@
 #include "core/netfetch.h"
+#include "core/diag.h"
 #include "ui/settings.h"
+#include <QElapsedTimer>
 #include <QEventLoop>
+#include <QSslError>
 #include <QMutex>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -60,7 +63,12 @@ Response fetch(const Request& r) {
     req.setTransferTimeout(r.timeoutMs);
     if (!r.body.isEmpty()) req.setHeader(QNetworkRequest::ContentTypeHeader, r.contentType);
     for (const auto& h : r.headers) req.setRawHeader(h.first, h.second);
+    QElapsedTimer clock; clock.start();
+    const QUrl url(r.url);
+    diag::log("net", QStringLiteral("%1 %2://%3%4 (%5 bytes, timeout %6 ms) %7").arg(r.body.isEmpty() ? "GET" : "POST", url.scheme(), url.host(), url.path()).arg(r.body.size()).arg(r.timeoutMs).arg(diag::tlsReport()));
     QNetworkReply* rep = r.body.isEmpty() ? nam.get(req) : nam.post(req, r.body);
+    QObject::connect(rep, &QNetworkReply::sslErrors, rep, [](const QList<QSslError>& errs) { for (const auto& e : errs) diag::log("net", QStringLiteral("TLS error: %1").arg(e.errorString())); });
+    QObject::connect(rep, &QNetworkReply::encrypted, rep, [] { diag::log("net", QStringLiteral("TLS handshake done")); });
     QEventLoop loop;
     QObject::connect(rep, &QNetworkReply::finished, &loop, &QEventLoop::quit);
     QObject::connect(rep, &QNetworkReply::downloadProgress, rep, [rep](qint64 got, qint64) { if (got > kMaxBody) rep->abort(); });
@@ -69,6 +77,7 @@ Response fetch(const Request& r) {
     out.body = rep->readAll();
     if (rep->error() != QNetworkReply::NoError && out.status == 0) out.error = rep->errorString();
     else if (out.status / 100 != 2) out.error = QObject::tr("The server answered %1.").arg(out.status);
+    diag::log("net", QStringLiteral("reply status %1, %2 bytes, %3 ms, qt error %4 (%5)").arg(out.status).arg(out.body.size()).arg(clock.elapsed()).arg(int(rep->error())).arg(rep->errorString()));
     rep->deleteLater();
     return out;
 }

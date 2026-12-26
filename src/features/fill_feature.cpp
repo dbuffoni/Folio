@@ -123,6 +123,16 @@ public:
             toolAct("author.listbox", tr("List box"), tr("List box"), "list", fill::Tool::Listbox),
             toolAct("author.button", tr("Button"), tr("Button"), "toggle-left", fill::Tool::Button),
             toolAct("author.signature", tr("Signature field"), tr("Signature"), "signature", fill::Tool::Signature)};
+        QAction* snap = w.addCommand("author.snap", tr("Cover and type"), "type", QKeySequence(), tools);
+        snap->setCheckable(true); grp->addAction(snap);
+        snap->setIconText(tr("Cover and type"));
+        snap->setToolTip(tr("Click a fill-in line to add a text field that fits it (Shift+click: keep the tool)"));
+        QObject::connect(snap, &QAction::triggered, &w, [ctl, &w] {
+            if (w.mode() != Mode::EditForm) w.setMode(Mode::EditForm);
+            auto* c = ctl(); if (!c || w.mode() != Mode::EditForm) return;
+            c->useTool(c->author);
+            c->author->setSnapTool();
+        });
         QAction* det = cmd("author.detect", tr("Detect fields"), "wand-sparkles", ks(Qt::Key_D), tr("Suggest fields for this page"), [&w](FillController* c) {
             if (w.mode() != Mode::EditForm) w.setMode(Mode::EditForm);           // from Fill & Sign: switch, with the detection running
             if (w.mode() != Mode::EditForm) return;
@@ -131,10 +141,10 @@ public:
         QAction* del = cmd("author.delete", tr("Delete field"), "trash-2", QKeySequence(), tr("Delete the selected field (Delete)"), [](FillController* c) { c->author->deleteSelected(); });
         del->setIconText(QObject::tr("Delete"));
         flat->setIconText(QObject::tr("Flatten form"));
-        det->setProperty("labelPriority", 8);                  // Detect fields is the first thing to do on a flat page: keeps its label longest
-        ftb->addAction(det);
-        ftb->addSeparator();
+        (void)det;                                             // Detect fields lives in the right panel; the command stays for the palette, the D key and the banner
         for (QAction* a : toolActs) ftb->addAction(a);
+        ftb->addSeparator();
+        ftb->addAction(snap);
         ftb->addSeparator();
         ftb->addAction(flat);                                  // Delete field lives in the right panel (and the Delete key); the command stays in the palette
 

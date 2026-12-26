@@ -79,7 +79,7 @@ FDialog {
                     Text { Layout.preferredWidth: 28; horizontalAlignment: Text.AlignRight; text: modelData.n; color: Theme.textMuted; font.pixelSize: Theme.fontSmall }
                     Text { Layout.fillWidth: true; text: modelData.name; elide: Text.ElideMiddle; color: Theme.text; font.pixelSize: Theme.fontSize }
                     Text { text: modelData.pages; color: Theme.textMuted; font.pixelSize: Theme.fontSmall }
-                    Text { text: modelData.note; color: Theme.warning; font.pixelSize: Theme.fontSmall }
+                    Text { text: modelData.note; color: Theme.text; font.pixelSize: Theme.fontSmall }
                 }
             }
             FEmpty { anchors.centerIn: parent; visible: !root.controller || root.controller.preview.length === 0; icon: "scissors"; text: qsTr("The files that will be created are listed here") }

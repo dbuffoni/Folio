@@ -82,11 +82,11 @@ FPanel {
             visible: root.ctl && root.ctl.aiNotice !== ""
             Layout.fillWidth: true
             implicitHeight: noticeCol.implicitHeight + 2 * Theme.s2
-            radius: Theme.radiusSmall; color: Theme.surfaceAlt; border.width: 1; border.color: Theme.warning
+            radius: Theme.radiusSmall; color: Theme.surfaceAlt; border.width: 1; border.color: Theme.border
             ColumnLayout {
                 id: noticeCol
                 anchors.fill: parent; anchors.margins: Theme.s2; spacing: Theme.s2
-                Text { Layout.fillWidth: true; text: root.ctl ? root.ctl.aiNotice : ""; color: Theme.warning; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap }
+                FNote { Layout.fillWidth: true; text: root.ctl ? root.ctl.aiNotice : ""; pixelSize: Theme.fontSmall; iconName: "info" }
                 FButton {
                     objectName: "autofill-smart"; Layout.fillWidth: true
                     text: qsTr("Auto-fill with AI\u2026"); iconName: "sparkles"; outlined: true
@@ -133,7 +133,7 @@ FPanel {
                             Text { Layout.fillWidth: true; text: field; color: Theme.textMuted; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight }
                             Text {
                                 text: confidence + " " + level
-                                color: level === qsTr("high") ? Theme.success : level === qsTr("medium") ? Theme.warning : Theme.textMuted
+                                color: level === qsTr("high") ? Theme.success : Theme.textMuted
                                 font.pixelSize: 11; font.weight: Font.DemiBold
                             }
                         }

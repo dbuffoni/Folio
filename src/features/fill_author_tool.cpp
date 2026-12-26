@@ -1,5 +1,6 @@
 // Field authoring (FR-FRM-08/11/15/16/17/20): draw, select, move, resize, delete, properties for the inspector, detected proposals.
 #include "features/fill_ctl.h"
+#include "features/annotate_ctrl.h"
 #include "core/smartfill.h"
 #include "features/sign_cert.h"
 #include "ui/settings.h"
@@ -363,6 +364,94 @@ void AuthorTool::createProposals(const QList<int>& idx) {
     m_view->update();
 }
 
+// ---------------------------------------------------------------- Cover and type (339)
+// Cached geometry only: the detector never runs inside a mouse handler (same rule as the Fill & Sign tool).
+void AuthorTool::warmSnap(int page) {
+    PdfDoc* d = m_page->doc();
+    auto it = m_snapCache.find(page);
+    if ((it != m_snapCache.end() && it->gen == d->generation()) || m_snapPending.contains(page)) return;
+    m_snapPending << page;
+    QTimer::singleShot(0, this, [this, page] {
+        m_snapPending.remove(page);
+        if (m_view->tool() != this || m_op != Op::Snap) return;
+        PdfDoc* d = m_page->doc();
+        SnapCache c; c.gen = d->generation();
+        try {
+            c.lines = d->textLines(page);
+            c.areas = fill::detectAreas(page, fill::pagePaths(*d, page), c.lines);
+            if (fill::isPictureOnly(*d, page)) c.areas = fill::detectScan(*d, page, c.lines);
+        } catch (...) {}
+        m_snapCache.insert(page, c);
+        m_view->update();
+    });
+}
+
+AuthorTool::SnapResult AuthorTool::snapAt(int page, const QPointF& pt) {
+    SnapResult r;
+    PdfDoc* d = m_page->doc();
+    auto* c = controller(m_page);
+    QVector<fill::Area> text; QVector<TextLine> lines;
+    auto it = m_snapCache.find(page);
+    if (it != m_snapCache.end() && it->gen == d->generation()) {
+        lines = it->lines;
+        for (const auto& a : it->areas) if (a.kind == fill::AreaKind::Text || a.kind == fill::AreaKind::Comb) text << a;
+    }
+    const fill::BoxChoice b = fill::boxAt(pt, text, lines);
+    r.rect = b.rect; r.fontSize = b.fontSize; r.snapped = b.areaIndex >= 0;
+    if (r.snapped && b.areaIndex < text.size()) r.label = text[b.areaIndex].label;
+    else r.label = nearestLabel(*d, page, b.rect);
+    // taken: a form field under the click, or one that covers at least half of the box
+    if (c) {
+        if (auto f = c->form->fieldAt(page, pt)) { r.taken = true; r.existing = f->id; return r; }
+        const double area = std::max(1.0, b.rect.width() * b.rect.height());
+        for (const auto& f : c->form->pageFields(page)) {
+            const QRectF i = f.rect.intersected(b.rect);
+            if (!i.isEmpty() && i.width() * i.height() >= 0.5 * area) { r.taken = true; r.existing = f.id; return r; }
+        }
+    }
+    try {
+        for (const auto& ct : fill::coverTexts(*d, page)) {
+            const QRectF i = ct.rect.intersected(b.rect);
+            if (ct.rect.contains(pt) || (!i.isEmpty() && i.width() * i.height() >= 0.5 * b.rect.width() * b.rect.height())) { r.taken = true; return r; }
+        }
+    } catch (...) {}
+    return r;
+}
+
+bool AuthorTool::snapClick(int page, const QPointF& pt, bool keepTool) {
+    PdfDoc* d = m_page->doc();
+    // a stamp or placed text under the click is selected, never covered
+    if (auto* ac = annot::AnnotController::of(m_page)) {
+        const annot::Ref r = ac->hit(page, pt, 4.0 / m_view->pageScale());
+        annot::Spec sp;
+        if (r.objNum && ac->find(r, &sp) && (sp.type == annot::Type::Stamp || sp.type == annot::Type::FreeText)) {
+            ac->setSelection({r});
+            m_op = Op::Select; emit toolChanged();
+            if (auto* a = m_page->window()->action("author.select")) a->setChecked(true);
+            return true;
+        }
+    }
+    const SnapResult r = snapAt(page, pt);
+    if (r.taken) {
+        if (r.existing) select(r.existing);
+        m_op = Op::Select; emit toolChanged();
+        if (auto* a = m_page->window()->action("author.select")) a->setChecked(true);
+        return true;
+    }
+    fill::FieldSpec s; s.page = page; s.rect = r.rect; s.fontSize = r.fontSize; s.tool = Tool::Text;
+    s.name = fill::autoName(Tool::Text, r.label, fill::takenNames(*d));
+    if (!r.label.isEmpty()) s.tooltip = r.label;
+    qint64 id = 0;
+    try { const auto ids = fill::createFields(*d, {s}, tr("Add text field")); if (!ids.isEmpty()) id = ids.first(); }
+    catch (const std::exception& e) { m_page->window()->error(tr("The field could not be created."), e.what()); return true; }
+    if (auto* c = controller(m_page)) c->form->refreshNow();
+    select(id);
+    m_snapBox = {}; m_snapTaken = true;
+    if (!keepTool) { m_op = Op::Select; emit toolChanged(); if (auto* a = m_page->window()->action("author.select")) a->setChecked(true); }
+    m_view->update();
+    return true;
+}
+
 // ---------------------------------------------------------------- mouse
 namespace {
 QRectF handleRect(const QRectF& r, int i) {
@@ -387,6 +476,14 @@ void AuthorTool::paintPage(QPainter& p, DocView& v, int page) {
         QColor f = hi; f.setAlpha(m_propChecked.value(i) ? 36 : 14); p.fillRect(r, f);
         QPen pen(hi, 0); pen.setStyle(Qt::DotLine); p.setPen(pen); p.drawRect(r);
     }
+    if (m_op == Op::Snap) {
+        auto it = m_snapCache.find(page);
+        if (it == m_snapCache.end() || it->gen != m_page->doc()->generation()) warmSnap(page);
+        if (m_snapPage == page && !m_snapTaken && !m_snapBox.rect.isEmpty()) {
+            QColor f = hi; f.setAlpha(36); p.fillRect(m_snapBox.rect, f);
+            p.setPen(QPen(hi, 0)); p.setBrush(Qt::NoBrush); p.drawRect(m_snapBox.rect);
+        }
+    }
     if (m_drag && m_dragPage == page) {
         QPen pen(hi, 0); p.setPen(pen); p.setBrush(Qt::NoBrush);
         if (m_op == Op::Draw) { p.drawRect(QRectF(m_start, m_cur).normalized()); }
@@ -410,6 +507,7 @@ bool AuthorTool::mousePress(DocView&, const PageHit& h, QMouseEvent* e) {
     // proposals are clickable ghosts
     for (int i = 0; i < m_props.size(); ++i)
         if (m_props[i].page == h.page && sizedProposal(i).rect.contains(h.pt)) { createProposals({i}); return true; }
+    if (m_op == Op::Snap) return snapClick(h.page, h.pt, e->modifiers() & Qt::ShiftModifier);     // Shift+click keeps the tool
     if (m_op == Op::Draw) {
         m_drag = true; m_dragPage = h.page; m_start = m_cur = h.pt;
         return true;
@@ -432,6 +530,16 @@ bool AuthorTool::mousePress(DocView&, const PageHit& h, QMouseEvent* e) {
     return true;
 }
 bool AuthorTool::mouseMove(DocView&, const PageHit& h, QMouseEvent*) {
+    if (m_view->tool() == this && m_op == Op::Snap && !m_drag) {
+        perf::LatencyMeter::instance().begin("mouse");
+        if (!h.valid()) { if (!m_snapBox.rect.isNull()) { m_snapBox = {}; m_snapTaken = true; m_view->update(); } return false; }
+        m_snapPage = h.page;
+        warmSnap(h.page);
+        const SnapResult r = snapAt(h.page, h.pt);
+        m_snapBox.rect = r.rect; m_snapBox.fontSize = r.fontSize; m_snapTaken = r.taken;
+        m_view->update();
+        return false;
+    }
     if (m_view->tool() != this || !m_drag) return false;
     perf::LatencyMeter::instance().begin("mouse");
     QSizeF ps = m_page->doc()->pageSize(m_dragPage);
@@ -481,7 +589,7 @@ bool AuthorTool::mouseRelease(DocView&, const PageHit& h, QMouseEvent*) {
 bool AuthorTool::keyPress(DocView&, QKeyEvent* e) {
     if (m_view->tool() != this) return false;
     perf::LatencyMeter::instance().begin("key");
-    if (e->key() == Qt::Key_Escape) { if (m_sel) select(0); else if (m_op == Op::Draw) { m_op = Op::Select; emit toolChanged(); } return true; }
+    if (e->key() == Qt::Key_Escape) { if (m_sel) select(0); else if (m_op != Op::Select) { m_op = Op::Select; emit toolChanged(); if (auto* a = m_page->window()->action("author.select")) a->setChecked(true); } return true; }
     if (!m_sel) return false;
     if (e->key() == Qt::Key_Delete || e->key() == Qt::Key_Backspace) { deleteSelected(); return true; }
     int dx = 0, dy = 0;
@@ -498,7 +606,7 @@ bool AuthorTool::keyPress(DocView&, QKeyEvent* e) {
 }
 QCursor AuthorTool::cursorAt(DocView& v, const PageHit& h) {
     if (v.tool() != this) return {};
-    if (m_op == Op::Draw) return QCursor(Qt::CrossCursor);
+    if (m_op == Op::Draw || m_op == Op::Snap) return QCursor(Qt::CrossCursor);
     if (auto* c = controller(m_page)) if (h.valid() && c->form->fieldAt(h.page, h.pt)) return QCursor(Qt::SizeAllCursor);
     return {};
 }

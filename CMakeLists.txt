@@ -74,6 +74,7 @@ target_link_libraries(folio_app PUBLIC folio_core Qt6::Widgets Qt6::Svg Qt6::Pri
 add_executable(folio src/main.cpp $<TARGET_OBJECTS:folio_app>)
 target_compile_definitions(folio PRIVATE FOLIO_VERSION="${PROJECT_VERSION}")
 target_link_libraries(folio PRIVATE folio_app)
+target_link_options(folio PRIVATE -rdynamic)   # function names in crash reports (core/diag)
 
 enable_testing()
 file(GLOB TEST_SRC CONFIGURE_DEPENDS tests/unit/test_*.cpp)

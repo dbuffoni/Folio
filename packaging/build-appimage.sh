@@ -103,6 +103,16 @@ fi
 # plugins copied late still need their library dependencies resolved
 "$TOOLS/linuxdeploy-$ARCH.AppImage" --appdir "$APPDIR" $(find "$APPDIR/usr/plugins" -name '*.so' -newer "$APPDIR/usr/bin/folio" -printf '--library %p ' 2>/dev/null) >/dev/null 2>&1 || true
 
+# The GLib family must come from the host, never from the bundle (card 321). linuxdeploy copies libglib/libgobject/libgio and the
+# libproxy plugin stack from the build machine; on a distribution with a newer GLib two copies end up in one process
+# (Qt's own libglib from the bundle, the host's one pulled in by the Wayland/GTK platform libraries) and the first network request
+# crashes inside QNetworkAccessManager -> libproxy -> g_vfs_get_default (SIGSEGV in a worker thread, seen on Fedora 45).
+# Qt then loads the host's libproxy and GLib, which every desktop that runs Qt apps already has.
+echo "== GLib family comes from the host"
+for f in libglib-2.0 libgobject-2.0 libgio-2.0 libgmodule-2.0 libgthread-2.0 libproxy libpxbackend-1.0; do
+    for hit in "$APPDIR"/usr/lib/"$f".so* "$APPDIR"/usr/lib/"$f"; do [ -e "$hit" ] && { echo "   - $(basename "$hit")"; rm -rf "$hit"; }; done
+done
+
 # OCR language data (FR-OCR-02): English and Italian travel with the AppImage (Apache-2.0); other languages are added by the user
 # to ~/.local/share/Folio/tessdata (see docs/OCR.md). Taken from the distribution's tesseract-ocr-<lang> packages, else downloaded.
 echo "== OCR language data"

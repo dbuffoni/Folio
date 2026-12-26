@@ -1,3 +1,4 @@
+#include "core/diag.h"
 #include "features/app_prefs.h"
 #include "ui/mainwindow.h"
 #include "ui/platformselect.h"
@@ -18,6 +19,7 @@ int main(int argc, char** argv) {
     QApplication::setApplicationVersion(QStringLiteral(FOLIO_VERSION));
     QApplication::setDesktopFileName(QStringLiteral("folio"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/logo.svg")));
+    folio::diag::init(QStringLiteral(FOLIO_VERSION));   // log file + crash report (Help ▸ Open log folder)
     QCommandLineParser cli;
     cli.setApplicationDescription(QStringLiteral("Folio — everyday PDF editor"));
     cli.addHelpOption(); cli.addVersionOption();

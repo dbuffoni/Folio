@@ -1,4 +1,5 @@
 #include "core/smartfill.h"
+#include "core/diag.h"
 #include "core/edit_text.h"
 #include "core/fill_form.h"
 #include "core/netfetch.h"
@@ -65,7 +66,8 @@ AiConfig loadConfig() {
     // a saved address keeps its own model (empty when none was chosen); the Haiku default belongs to the default address only
     c.model = s.value("ai/model", s.contains("ai/baseUrl") ? QString() : c.model).toString();
     c.includeImage = s.value("ai/includeImage", false).toBool();
-    if (auto k = secrets::load(kKeyService, kKeyName)) c.apiKey = QString::fromUtf8(*k);
+    if (auto k = secrets::load(kKeyService, kKeyName)) { c.apiKey = QString::fromUtf8(*k); diag::addSecret(c.apiKey); diag::log("ai", QStringLiteral("key read from the keyring (%1 characters)").arg(c.apiKey.size())); }
+    else diag::log("ai", QStringLiteral("no key in the keyring (or the keyring is not available)"));
     return c;
 }
 void saveConfig(const AiConfig& c) {

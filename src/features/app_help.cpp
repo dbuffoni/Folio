@@ -1,9 +1,12 @@
 #include "features/app_help.h"
+#include "core/diag.h"
 #include "features/app_prefs.h"
 #include "ui/feature.h"
 #include "ui/mainwindow.h"
 #include "ui/settings.h"
 #include <QApplication>
+#include <QDesktopServices>
+#include <QUrl>
 #include <QTimer>
 #include <algorithm>
 #include <mupdf/fitz.h>
@@ -72,6 +75,8 @@ public:
         auto* keys = w.addCommand("help.shortcuts", QObject::tr("&Keyboard shortcuts"), "keyboard", QKeySequence(Qt::Key_F1), help, false);
         QObject::connect(keys, &QAction::triggered, &w, [&w] { w.execDialog("app/AppShortcutsDialog", {{"rows", shortcutRows(w)}}); });
         help->addSeparator();
+        auto* logs = w.addCommand("help.logs", QObject::tr("Open &log folder"), "folder-open", {}, help, false);
+        QObject::connect(logs, &QAction::triggered, &w, [] { QDesktopServices::openUrl(QUrl::fromLocalFile(diag::logDir())); });
         auto* about = w.addCommand("help.about", QObject::tr("&About Folio"), "info", {}, help, false);
         QObject::connect(about, &QAction::triggered, &w, [&w] {
             w.execDialog("app/AppAboutDialog", {{"version", QApplication::applicationVersion()}, {"text", aboutText()}});
