@@ -18,6 +18,7 @@ FDialog {
     property int pages: 1
     property string estimate: ""
     property string reason: ""
+    property var steps: []                // several steps (or Read text with AI) under this one permission: one line each
     title: qsTr("Send to the AI model?")
     acceptText: qsTr("Send")
     dialogWidth: 520
@@ -35,7 +36,19 @@ FDialog {
                          : qsTr("The request goes to %1 (model %2).").arg(root.host).arg(root.model)
     }
     FSection {
-        visible: root.locate
+        objectName: "preflight-steps"
+        visible: root.steps.length > 0
+        title: qsTr("What is sent")
+        Repeater {
+            model: root.steps
+            delegate: FNote { required property string modelData; Layout.fillWidth: true; iconName: "image"; text: modelData }
+        }
+        Text { visible: root.estimate !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.textMuted; font.pixelSize: Theme.fontSize; text: root.estimate }
+        Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.success; font.pixelSize: Theme.fontSize
+               text: qsTr("The values of your profile never leave this computer.") }
+    }
+    FSection {
+        visible: root.locate && root.steps.length === 0
         title: qsTr("What is sent")
         FNote { Layout.fillWidth: true; iconName: "image"
                text: root.pages > 1 ? qsTr("The image of each of the %1 pages is sent, one request per page, and the model answers where the fields are.").arg(root.pages)
@@ -45,7 +58,7 @@ FDialog {
                text: qsTr("Nothing from your profile is sent.") }
     }
     FSection {
-        visible: !root.locate
+        visible: !root.locate && root.steps.length === 0
         title: qsTr("What is sent")
         Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: Theme.fontSize
                text: qsTr("%1 field label(s) from this document:").arg(root.count) }

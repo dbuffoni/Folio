@@ -2,6 +2,8 @@
 #include "features/fill_ctl.h"
 #include "core/smartfill.h"
 #include "features/sign_cert.h"
+#include "features/opt_ocr_ui.h"
+#include "core/opt_ocr.h"
 #include "features/smart_ai.h"
 #include "ui/settings.h"
 #include <QBuffer>
@@ -193,13 +195,25 @@ QString AutofillCtl::fingerprintOfDoc() {
     return m_fp;
 }
 
-/// Candidates and rows of the form fields and the flat areas of the current page.
+int AutofillCtl::pageCount() const { return m_c->page->doc()->pageCount(); }
+QObject* AutofillCtl::offerObj() const { return m_c->ai; }
+/// The pages Auto-fill works on: the current page, or every page with the "All N pages" choice (the same scope as Detect fields).
+QList<int> AutofillCtl::scopePages() const {
+    QList<int> pages{m_c->page->view()->currentPage()};
+    if (m_allPages) { pages.clear(); for (int i = 0; i < pageCount(); ++i) pages << i; }
+    return pages;
+}
+
+/// Candidates and rows: the form fields of the pages in scope, and the areas the detector (or the AI) found on the pages in scope that
+/// no field covers. Flat areas become real fields when applied (card 342).
 bool AutofillCtl::collect(QList<Candidate>& cands, QList<Row>& rows) {
     m_c->form->refreshNow();
+    const QList<int> pages = scopePages();
+    const QSet<int> inScope(pages.begin(), pages.end());
     QSet<QString> seenRadio;
     auto all = m_c->form->allFields();
     for (const auto& f : all) {
-        if (!f.fillable()) continue;
+        if (!f.fillable() || !inScope.contains(f.page)) continue;
         Row r; r.form = true; r.fieldId = f.id; r.page = f.page; r.ftype = f.type;
         r.label = !f.tooltip.isEmpty() ? f.tooltip : f.name.section('.', -1);
         r.key = "f:" + f.name;
@@ -220,15 +234,21 @@ bool AutofillCtl::collect(QList<Candidate>& cands, QList<Row>& rows) {
         r.type = c.fieldType;
         cands << c; rows << r;
     }
-    // flat areas of the current page (detected locally; on scans from the recognised labels)
-    const int cp = m_c->page->view()->currentPage();
-    for (const auto& a : m_c->cover->areas(cp)) {
-        if (a.label.isEmpty()) continue;
-        Row r; r.form = false; r.page = cp; r.area = a; r.label = a.label; r.key = QStringLiteral("a:p%1:%2").arg(cp + 1).arg(a.label);
-        Candidate c; c.ref = QString::number(rows.size()); c.label = a.label;
-        c.fieldType = a.kind == fill::AreaKind::Checkbox ? "checkbox" : "text";
-        r.type = c.fieldType;
-        cands << c; rows << r;
+    // flat areas (detected locally with the shared cache; on scans from the recognised labels; or located by the AI)
+    if (m_aiAreasGen != m_c->page->doc()->generation()) { m_aiAreas.clear(); m_aiAreasGen = m_c->page->doc()->generation(); }
+    for (int pg : pages) {
+        const QVector<fill::Area>& areas = m_aiAreas.contains(pg) ? m_aiAreas[pg] : m_c->areas->get(pg).areas;
+        for (const auto& a : areas) {
+            if (a.label.isEmpty()) continue;
+            bool covered = false;
+            for (const auto& f : m_c->form->pageFields(pg)) if (f.rect.intersects(a.rect)) { covered = true; break; }
+            if (covered) continue;
+            Row r; r.form = false; r.page = pg; r.area = a; r.label = a.label; r.key = QStringLiteral("a:p%1:%2").arg(pg + 1).arg(a.label);
+            Candidate c; c.ref = QString::number(rows.size()); c.label = a.label;
+            c.fieldType = a.kind == fill::AreaKind::Checkbox ? "checkbox" : "text";
+            r.type = c.fieldType;
+            cands << c; rows << r;
+        }
     }
     return true;
 }
@@ -266,17 +286,62 @@ void AutofillCtl::present(QList<Row> rows, const QList<profile::Match>& ms, cons
     m_status = m_rows.isEmpty() ? tr("No fields could be matched to your profile.") : status.arg(m_rows.size());
     // Poor local result: the AI is offered (never started). A remembered mapping or an AI answer is not questioned.
     m_aiNotice.clear();
+    const int cp = m_c->page->view()->currentPage();
     if (source == "local" || source.isEmpty()) {
         int low = 0; for (const Row& r : m_rows) low += r.m.level == "low";
-        const bool pic = fill::isPictureOnly(*m_c->page->doc(), m_c->page->view()->currentPage());
-        switch (fill::aiReasonForValues(pic, m_rows.size(), low)) {
-        case fill::AiReason::Scanned: m_aiNotice = tr("This page looks like a scan. An AI model can read the form and find more."); break;
-        case fill::AiReason::Few: m_aiNotice = tr("Few values found. An AI model can read the form and find more."); break;
-        case fill::AiReason::LowConfidence: m_aiNotice = tr("Many matches are uncertain. An AI model can read the form and check them."); break;
-        default: break;
-        }
+        const bool pic = fill::isPictureOnly(*m_c->page->doc(), cp);
+        m_aiNotice = aiReasonText(AiStep::MatchValues, fill::aiReasonForValues(pic, m_rows.size(), low));
     }
+    if (m_aiNotice.isEmpty()) m_c->ai->clear(AiStep::MatchValues); else m_c->ai->fail(AiStep::MatchValues, m_aiNotice, cp);
+    m_ranPage = cp;
     emit statusChanged();
+    emit m_c->pipeChanged();
+}
+
+/// Scans without text are read first (OCR eng+ita at 300 dpi), in the same step as the detection and the match. A reading that found
+/// little is noted for the AI offer ("Read text with AI", card 281), never started.
+bool AutofillCtl::readIfScan(const QList<int>& pages) {
+    PdfDoc* d = m_c->page->doc();
+    QList<int> need;
+    for (int pg : pages) if (!m_skipOcr.contains(pg) && fill::isPictureOnly(*d, pg) && d->textLines(pg).isEmpty()) need << pg;
+    if (need.isEmpty() || !opt::ocrAvailable()) return true;
+    const QStringList langs = opt::defaultOcrLanguages();
+    if (langs.isEmpty()) return true;
+    opt::OcrQuality q;
+    const bool ok = opt::runOcr(*m_c->win, m_c->page, need, langs, 300, &q);
+    if (!ok && q.words == 0 && m_c->page->doc()->textLines(need.first()).isEmpty()) {
+        m_c->ai->fail(AiStep::ReadText, aiReasonReadText(), need.first());       // nothing was read: offered, not started
+        return true;                                                              // the run goes on without text (local ruled-line detection)
+    }
+    if (!ok) return false;                                                        // cancelled or failed: stop here
+    if (q.poor()) m_c->ai->fail(AiStep::ReadText, aiReasonReadText(), need.first()); else m_c->ai->clear(AiStep::ReadText);
+    return true;
+}
+
+/// The local detection of the pages in scope that have no form fields: a poor result is offered to the AI (never started).
+void AutofillCtl::noteDetect(const QList<int>& pages) {
+    PdfDoc* d = m_c->page->doc();
+    QVector<fill::Area> found; bool pic = false, flatPage = false;
+    for (int pg : pages) {
+        if (!m_c->form->pageFields(pg).isEmpty()) continue;
+        flatPage = true;
+        const auto& e = m_c->areas->get(pg);
+        found += m_aiAreas.contains(pg) ? m_aiAreas[pg] : e.areas;
+        pic = pic || e.picture || fill::isPictureOnly(*d, pg);
+    }
+    const int cp = m_c->page->view()->currentPage();
+    if (!flatPage || !m_aiAreas.isEmpty()) { m_c->ai->clear(AiStep::DetectFields); return; }
+    const auto why = fill::aiReasonForAreas(pic, found);
+    if (why == fill::AiReason::None) m_c->ai->clear(AiStep::DetectFields);
+    else m_c->ai->fail(AiStep::DetectFields, aiReasonText(AiStep::DetectFields, why), cp);
+}
+
+void AutofillCtl::run() {
+    auto prof = defaultProfile();
+    m_hasProfile = bool(prof);
+    if (!prof) { scan(); return; }                                // "Create a profile first"
+    if (!readIfScan(scopePages())) return;                        // OCR cancelled: nothing else runs
+    scan();
 }
 
 void AutofillCtl::scan() {
@@ -290,6 +355,7 @@ void AutofillCtl::scan() {
     m_profileId = prof->id;
     QList<Candidate> cands; QList<Row> rows;
     collect(cands, rows);
+    noteDetect(scopePages());
     QList<profile::Match> ms = profile::match(cands, *prof);
     // a mapping remembered for this form wins over the heuristic (FR-AIF-08): no request, same review
     smartfill::MappingStore store(db());
@@ -317,22 +383,28 @@ void AutofillCtl::reanalyse() {
 
 void AutofillCtl::aiSettings() { showAiSettings(*m_c->win); emit statusChanged(); }
 
-void AutofillCtl::smartScan() {
+void AutofillCtl::smartScan() { runAi({AiStep::MatchValues}); }
+
+/// Try with AI: the failed steps ticked by the user (or just "Auto-fill with AI"), ONE permission dialog and ONE cost estimate for all.
+/// Read text with AI and Detect fields with AI only add to the local result; the values are matched locally unless Auto-fill with AI is ticked.
+void AutofillCtl::runAi(const QList<AiStep>& steps) {
     MainWindow& w = *m_c->win;
     auto prof = defaultProfile();
     m_hasProfile = bool(prof);
     if (!prof) { m_status = tr("Create a profile first (Profiles\u2026)."); emit statusChanged(); return; }
     smartfill::AiConfig cfg = smartfill::loadConfig();
-    if (!cfg.configured()) { aiSettings(); cfg = smartfill::loadConfig(); if (!cfg.configured()) return; }
+    if (!cfg.configured() && steps == QList<AiStep>{AiStep::MatchValues}) { aiSettings(); cfg = smartfill::loadConfig(); if (!cfg.configured()) return; }
     m_profileId = prof->id;
+    PdfDoc* d = m_c->page->doc();
+    const QList<int> pages = scopePages();
+    const bool wantRead = steps.contains(AiStep::ReadText), wantLocate = steps.contains(AiStep::DetectFields), wantMatch = steps.contains(AiStep::MatchValues);
     QList<Candidate> cands; QList<Row> rows;
     collect(cands, rows);
-    if (cands.isEmpty()) { present({}, {}, {}, {}); return; }
-    PdfDoc* d = m_c->page->doc();
+    if (!wantRead && !wantLocate && cands.isEmpty()) { present({}, {}, {}, {}); return; }
     const int cp = m_c->page->view()->currentPage();
     const bool scan = smartfill::classify(*d, cp) != smartfill::DocKind::Fillable;
     QByteArray png;
-    if (cfg.includeImage && scan) {
+    if (wantMatch && cfg.includeImage && scan) {
         const QSizeF ps = d->pageSize(cp);
         RenderOptions ro; ro.scale = std::min(2.0, 1600.0 / std::max(ps.width(), ps.height()));
         QBuffer b(&png); b.open(QIODevice::WriteOnly);
@@ -340,18 +412,46 @@ void AutofillCtl::smartScan() {
     }
     QList<smartfill::FieldInfo> infos;
     for (int i = 0; i < cands.size(); ++i) infos << smartfill::FieldInfo{cands[i].ref, cands[i].label, cands[i].fieldType, {}, cands[i].options, rows[i].page};
-    // what leaves the computer is shown first, and the server is approved once
     QStringList keys; for (const auto& f : prof->fields) keys << f.key;
-    const QString mode = cfg.baseUrl + "|" + cfg.model + "|" + (png.isEmpty() ? "t" : "i");
-    auto& st = settings::store();
-    if (st.value("ai/preflightOk").toString() != mode) {
-        const QVariantMap res = w.execDialog("fillsign/FillSmartPreflight",
-            {{"host", QUrl(cfg.baseUrl).host()}, {"model", cfg.model}, {"local", cfg.local()}, {"labels", smartfill::preflightLabels(infos)}, {"keys", keys},
-             {"image", !png.isEmpty()}, {"count", infos.size()}, {"reason", m_aiNotice}});
-        if (!res.value("accepted").toBool()) return;
-        if (res.value("remember").toBool()) { st.setValue("ai/preflightOk", mode); st.sync(); }
+    AiPlan plan; plan.steps = steps; plan.pages = int(pages.size());
+    plan.labels = smartfill::preflightLabels(infos); plan.keys = keys; plan.count = int(infos.size()); plan.image = wantRead || wantLocate || !png.isEmpty();
+    QStringList why;
+    for (AiStep st : steps) { const QString r = st == AiStep::MatchValues ? m_aiNotice : m_c->ai->reason(st); if (!r.isEmpty() && !why.contains(r)) why << r; }
+    plan.reason = why.join(' ');
+    if (!aiAuthorize(w, plan, &cfg)) return;                        // ONE permission for every step; nothing is sent before it
+    m_c->ai->clearAll();                                            // the offer is taken up; whatever is still poor afterwards comes back
+    m_busy = true; emit statusChanged();
+    QString failure;
+    if (wantRead) {
+        QList<int> need; for (int pg : pages) if (fill::isPictureOnly(*d, pg)) need << pg;
+        if (need.isEmpty()) need = pages;
+        const AiReadResult rr = aiReadText(w, m_c->page, need, cfg);
+        if (rr.cancelled) { m_busy = false; m_status = tr("Read text with AI cancelled."); emit statusChanged(); return; }
+        if (!rr.error.isEmpty()) { failure = rr.error; w.error(tr("Read text with AI could not read the page."), rr.error); }
+        else w.toast(tr("Read %n word(s)", nullptr, rr.words), [d] { d->undo(); });
     }
-    if (!ensureHostsApproved(w, {cfg.endpoint()}, tr("ask your AI service to match the form fields to your profile"))) return;
+    if (wantLocate && failure.isEmpty()) {
+        const AiLocateResult lr = aiLocate(w, *d, pages, cfg, [this](int page, const QRectF& rect) {
+            for (const auto& ef : m_c->form->pageFields(page)) if (ef.rect.intersects(rect)) return true;
+            return false;
+        });
+        if (lr.cancelled) { m_busy = false; m_status = tr("Detect fields with AI cancelled."); emit statusChanged(); return; }
+        if (!lr.error.isEmpty()) { failure = lr.error; w.error(lr.done > 0 ? tr("The AI answered for %n page(s) and then stopped.", "", lr.done) : tr("The AI could not find the fields."), lr.error); }
+        m_aiAreasGen = d->generation();
+        m_aiAreas.clear();
+        for (const auto& a : lr.areas) m_aiAreas[a.page].append(a);
+        for (int pg : pages) if (!m_aiAreas.contains(pg) && lr.done > 0) m_aiAreas[pg] = {};       // the model saw the page and found nothing: not the local result
+    }
+    m_busy = false;
+    if (!failure.isEmpty() && !wantLocate) { m_status = tr("%1 failed: %2").arg(aiStepName(steps.first()), failure); emit statusChanged(); return; }
+    cands.clear(); rows.clear();
+    m_aiAreasGen = d->generation();                                  // the text layer written above changes the generation: keep the areas just located
+    if (wantLocate) { const auto keep = m_aiAreas; collect(cands, rows); m_aiAreas = keep; } else collect(cands, rows);
+    if (cands.isEmpty()) { present({}, {}, {}, {}); return; }
+    QList<profile::Match> ms = profile::match(cands, *prof);
+    if (!wantMatch) { present(rows, ms, "local", tr("%1 field(s) matched. Review and apply.")); return; }
+    infos.clear();
+    for (int i = 0; i < cands.size(); ++i) infos << smartfill::FieldInfo{cands[i].ref, cands[i].label, cands[i].fieldType, {}, cands[i].options, rows[i].page};
 
     auto out = std::make_shared<smartfill::Parsed>();
     ProgressTask* task = w.beginProgress(tr("Auto-fill with AI"), tr("Asking %1…").arg(QUrl(cfg.baseUrl).host()), true);
@@ -377,21 +477,21 @@ void AutofillCtl::smartScan() {
         w.error(tr("Auto-fill with AI could not match the fields."), out->error);
         return;
     }
-    QList<profile::Match> ms = profile::match(cands, *prof);     // fields the model left out fall back to the local matcher
-    QSet<QString> viaAi;
     for (const auto& m : out->mappings) {
         const int i = m.ref.toInt();
         if (i < 0 || i >= cands.size()) continue;
         rows[i].transform = m.transform;
-        ms[i] = makeMatch(cands[i], *prof, m.profileKey, m.transform, m.confidence);
-        viaAi << m.ref;
+        ms[i] = makeMatch(cands[i], *prof, m.profileKey, m.transform, m.confidence);     // fields the model left out keep the local match
     }
     present(rows, ms, "ai", tr("%1 field(s) matched by the AI model. Review and apply."));
 }
 
 void AutofillCtl::apply() {
     PdfDoc* d = m_c->page->doc();
-    QVector<fill::Fill> fills; QList<fill::CoverAdd> covers;
+    QVector<fill::Fill> fills; QVector<fill::FieldSpec> specs;
+    QSet<QString> taken = fill::takenNames(*d);
+    QVector<fill::Area> siblings;
+    for (const Row& r : m_rows) if (!r.form) siblings << r.area;
     for (const Row& r : m_rows) {
         if (!r.use) continue;
         QString val = r.shown;
@@ -400,10 +500,12 @@ void AutofillCtl::apply() {
             else if (r.type == "radio") val = r.m.value;
             fills << fill::Fill{r.fieldId, val};
         } else {
-            fill::CoverAdd a; a.page = r.page; a.rect = r.area.rect;
-            a.text = r.type == "checkbox" ? QString("X") : val;
-            a.style.fontSize = fill::fitFontSize(a.text, r.area.rect.width(), std::min(11.0, std::max(7.0, r.area.rect.height() * 0.8)));
-            covers << a;
+            // a flat area becomes a REAL field (like Cover and type): same box and type size as Detect fields would give it
+            const AuthorTool::Sized z = m_c->author->sizedFor(r.area, siblings);
+            const QString text = r.type == "checkbox" ? QString("On") : val;
+            double fs = z.fontSize > 0 ? z.fontSize : std::min(11.0, std::max(7.0, z.rect.height() * 0.8));
+            if (r.type != "checkbox") fs = fill::fitFontSize(text, z.rect.width(), fs);
+            specs << fieldSpec(r.area, z.rect, fs, taken, text);
         }
     }
     int n = 0;
@@ -414,8 +516,7 @@ void AutofillCtl::apply() {
             if (fld && fld->type == fill::FieldType::Radio)
                 for (const auto& g : m_c->form->allFields()) if (g.name == fld->name && g.exportValue.compare(f.value, Qt::CaseInsensitive) == 0) { f.id = g.id; f.value = g.exportValue; }
         }
-        if (!fills.isEmpty()) n += fill::setValues(*d, fills, tr("Auto-fill"));
-        if (!covers.isEmpty()) n += fill::addCoverTexts(*d, covers, tr("Auto-fill")).size();
+        n = fill::createAndFill(*d, specs, fills, tr("Auto-fill"));       // new fields and values together: ONE undo step
     } catch (const std::exception& e) { m_c->win->error(tr("Auto-fill failed."), e.what()); return; }
     m_c->form->refreshNow();
     // remember how this form was mapped, so the next time needs neither the model nor the review of the matches (FR-AIF-08)
@@ -430,7 +531,7 @@ void AutofillCtl::apply() {
     m_applied = n;
 }
 
-void AutofillCtl::editProfile() { editProfilesDialog(*m_c->win); scan(); }
+void AutofillCtl::editProfile() { editProfilesDialog(*m_c->win); if (!m_rows.isEmpty() || !defaultProfile()) scan(); else { m_hasProfile = bool(defaultProfile()); emit statusChanged(); } }
 
 void installProfileActions(MainWindow& w) {
     ActionList* tools = w.menu("tools");
@@ -445,7 +546,7 @@ void installProfileActions(MainWindow& w) {
     QObject::connect(af, &QAction::triggered, &w, [&w] {
         auto* c = controller(w.current()); if (!c) return;
         c->page->showInspector("fill-autofill");
-        c->autofill->scan();
+        c->autofill->run();                          // pressing Auto-fill is the one trigger of the local match (card 342)
     });
     // the Fill & Sign toolbar (fill_feature.cpp) puts Auto-fill first
     (void)af;

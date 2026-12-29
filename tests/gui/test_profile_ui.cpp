@@ -178,8 +178,10 @@ private slots:
         QTest::qWait(400);
         QVERIFY(fstest::click(*x.w, "autofill-apply"));
         QCOMPARE(x.p->doc()->historyPosition(), steps + 1);
-        auto items = fill::coverTexts(*x.p->doc(), 0);
-        QVERIFY(items.size() >= 2);
+        int made = 0, filled = 0;                                    // flat areas become REAL fields, filled, in that one undo step (card 342)
+        for (const auto& f : fill::listFields(*x.p->doc())) { ++made; filled += !f.value.isEmpty(); }
+        QVERIFY2(made >= 2 && filled >= 2, qPrintable(QString("%1 fields, %2 filled").arg(made).arg(filled)));
+        QVERIFY(fill::coverTexts(*x.p->doc(), 0).isEmpty());
         QString out = QDir::tempPath() + "/prof3.pdf"; QString err;
         QVERIFY(x.p->doc()->save(out, {}, &err));
         QProcess q; q.start("pdftotext", {out, "-"}); q.waitForFinished();
@@ -335,7 +337,7 @@ private slots:
         QVERIFY(fstest::vis(*x.w, "fill-guide"));
         g->run();                                                    // opens the review; nothing is filled until Apply
         QCOMPARE(x.p->activeInspector(), QString("fill-autofill"));
-        QVERIFY(!g->shown());
+        QVERIFY(!g->shown() || g->kind() == "ai");                   // only the "Try with AI" offer can follow, and only when the local result is poor
         QVERIFY(x.c->autofill->rowCount() >= 1);
         for (auto& f : x.c->form->allFields()) QVERIFY(f.value.isEmpty());
         // flat
@@ -369,17 +371,16 @@ private slots:
         QCOMPARE(g->kind(), QString("scanned"));
         QVERIFY(g->shown() && !g->actionText().isEmpty());
         QVERIFY(x.p->doc()->textLines(0).isEmpty());
-        QVERIFY(g->actionText().contains("Read"));                  // step 1 of 3: read the text
-        QVERIFY(!g->secondaryText().isEmpty());                     // ... or skip it
+        QCOMPARE(g->actionText(), QString("Auto-fill"));            // ONE primary action: read the text, detect, match
+        QCOMPARE(g->secondaryText(), QString("Skip reading"));
+        QCOMPARE(g->secondary2Text(), QString("Detect fields"));
         g->run();
         QVERIFY2(!x.p->doc()->textLines(0).isEmpty(), "the recognised text layer is in the document");
-        QCOMPARE(g->kind(), QString("scanned"));
-        QVERIFY2(g->shown() && g->text().contains("Step 2"), qPrintable(g->text()));   // step 2 of 3: find the fields
-        QVERIFY(g->actionText().contains("Detect"));
+        QCOMPARE(x.p->activeInspector(), QString("fill-autofill"));
         QStringList labels;
         for (const auto& a : x.c->cover->areas(0)) labels << a.label;
         QVERIFY2(labels.contains("Surname") && labels.contains("City"), qPrintable(labels.join(",")));
-        g->run();                                                    // finds the fields: editable proposals in the panel
+        g->secondary2();                                             // Detect fields only: editable proposals in the panel
         QVERIFY(!g->shown());
         QVERIFY(x.c->authoring());
         QCOMPARE(x.p->activeInspector(), QString("fill-props"));
@@ -411,9 +412,13 @@ private slots:
             return false;
         });
         x.c->author->detect();
-        QVERIFY(x.c->author->suggestAi());                             // nothing found locally on a blank picture: the AI is asked for on its own
-        QTRY_VERIFY(locate);
-        QTRY_COMPARE(calls, 1);
+        QVERIFY(x.c->author->suggestAi());                             // nothing found locally on a blank picture: the AI is OFFERED, never started
+        QTest::qWait(100);
+        QCOMPARE(calls, 0);
+        QVERIFY(x.c->ai->has(AiStep::DetectFields));
+        x.c->author->findWithAi();                                      // the user presses "Detect fields with AI"
+        QVERIFY(locate);
+        QCOMPARE(calls, 1);
         QVERIFY2(!QString::fromUtf8(lastBody).contains("Ada"), "no profile value is sent");
         QStringList labels;
         for (const auto& v : x.c->author->proposalList()) labels << v.toMap().value("label").toString();
@@ -486,9 +491,10 @@ private slots:
         QVERIFY(!seenProps.value("estimate").toString().isEmpty());
         QSet<int> pagesSeen; for (const auto& a : x.c->author->proposals()) pagesSeen << a.page;
         QCOMPARE(pagesSeen, QSet<int>({0, 1}));
-        x.c->author->detect();                                               // local detection over every page too (blank pictures: the AI is asked for again)
+        x.c->author->detect();                                               // local detection over every page too (blank pictures: the AI is only offered)
         QVERIFY(x.c->author->detected());
-        QTRY_COMPARE(calls, 4);
+        QTest::qWait(100);
+        QCOMPARE(calls, 2);
         x.c->author->setAllPages(false);
         net::setOverride({});
         MainWindow::setDialogHook(nullptr);
@@ -503,10 +509,11 @@ private slots:
         auto x = open(d0->toBytes(), "guide-skip.pdf");
         auto* g = x.p->findChild<GuideController*>("fill-guide");
         g->refresh();
-        if (g->secondaryText().isEmpty()) QSKIP("no OCR here: there is no step 1 to skip");
+        if (g->secondaryText() != "Skip reading") QSKIP("no OCR here: there is no reading to skip");
         g->skip();
-        QVERIFY(g->text().contains("Step 2"));
-        QVERIFY(g->actionText().contains("Detect"));
+        QCOMPARE(g->state(), QString("scan-text"));                  // the banner goes on without the reading
+        QCOMPARE(g->actionText(), QString("Auto-fill"));
+        QCOMPARE(g->secondaryText(), QString("Detect fields"));
     }
     void noProfileShowsHint_FR_FRM_10() {
         resetProfiles();

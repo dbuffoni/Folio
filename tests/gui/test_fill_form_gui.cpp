@@ -45,9 +45,10 @@ private slots:
     void bannerAndFields_FR_FRM_01_02() {
         auto x = open(fillfx::formPdf(), "form1.pdf");
         QCOMPARE(x.c->form->fieldCount(), 7);
-        auto* bt = vis(x, "fill-banner-text");
+        auto* bt = vis(x, "fill-guide-text");                      // the field count is part of the one banner (card 343)
         QVERIFY(bt);
         QVERIFY2(bt->property("text").toString().contains("7"), qPrintable(bt->property("text").toString()));
+        QVERIFY(!vis(x, "fill-banner"));                           // never a second banner
         QVERIFY(x.w->action("fill.reset")); QVERIFY(x.w->action("fill.flatten")); QVERIFY(x.w->action("fill.export"));
         // FR-FRM-02 (0.3.5): the tint follows the mode (Fill & Sign tinted, View plain) and View is read-only for forms
         QImage a = x.w->window()->grabWindow();
@@ -61,9 +62,9 @@ private slots:
         x.w->setMode(Mode::FillSign);
         QTest::qWait(60);
         // the banner can be dismissed
-        QVERIFY(fstest::click(*x.w, "fill-banner-dismiss"));
+        QVERIFY(fstest::click(*x.w, "fill-guide-dismiss"));
         QTest::qWait(30);
-        QVERIFY(!vis(x, "fill-banner"));
+        QVERIFY(!vis(x, "fill-guide"));
     }
     void clickTypeEnterCommitsAndUndoes_FR_FRM_01() {
         auto x = open(fillfx::formPdf(), "form2.pdf");

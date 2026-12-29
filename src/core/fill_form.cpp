@@ -287,17 +287,17 @@ bool setValue(PdfDoc& d, const FormField& f, const QString& value, const QString
     return ok;
 }
 
-int setValues(PdfDoc& d, const QVector<Fill>& items, const QString& label) {
+namespace {
+struct FillTodo { FormField f; QString v; };
+QVector<FillTodo> buildTodo(PdfDoc& d, const QVector<Fill>& items) {
     QVector<FormField> all = listFields(d);
     std::map<qint64, FormField> byId;
     for (const auto& f : all) byId[f.id] = f;
-    struct Todo { FormField f; QString v; };
-    QVector<Todo> todo;
+    QVector<FillTodo> todo;
     for (const auto& it : items) {
         auto i = byId.find(it.id);
         if (i == byId.end() || !i->second.fillable()) continue;
         const FormField& f = i->second;
-        QString cur;
         if (f.type == FieldType::Checkbox) {
             bool on = it.value == "On" || it.value == "true" || it.value == "1" || it.value == "Yes" || it.value == f.exportValue;
             if (on == f.checked) continue;
@@ -310,19 +310,28 @@ int setValues(PdfDoc& d, const QVector<Fill>& items, const QString& label) {
         } else if (f.value == it.value) continue;
         todo.push_back({f, it.value});
     }
+    return todo;
+}
+int applyTodo(PdfDoc& d, const QVector<FillTodo>& todo) {
+    int applied = 0;
+    for (auto& t : todo) {
+        bool ok = false;
+        guard(d.ctx(), [&] {
+            withWidget(d, t.f.id, t.f.page, [&](fz_context* ctx, pdf_page*, pdf_annot* w, int) { ok = applyValue(ctx, d.pdf(), w, t.f, t.v); });
+        });
+        if (ok) ++applied;
+    }
+    return applied;
+}
+} // namespace
+
+int setValues(PdfDoc& d, const QVector<Fill>& items, const QString& label) {
+    const QVector<FillTodo> todo = buildTodo(d, items);
     if (todo.isEmpty()) return 0;
     QList<int> pages;
     for (auto& t : todo) if (!pages.contains(t.f.page)) pages << t.f.page;
     int applied = 0;
-    d.edit(label.isEmpty() ? QObject::tr("Fill fields") : label, [&] {
-        for (auto& t : todo) {
-            bool ok = false;
-            guard(d.ctx(), [&] {
-                withWidget(d, t.f.id, t.f.page, [&](fz_context* ctx, pdf_page*, pdf_annot* w, int) { ok = applyValue(ctx, d.pdf(), w, t.f, t.v); });
-            });
-            if (ok) ++applied;
-        }
-    }, pages);
+    d.edit(label.isEmpty() ? QObject::tr("Fill fields") : label, [&] { applied = applyTodo(d, todo); }, pages);
     return applied;
 }
 
@@ -800,6 +809,31 @@ QVector<qint64> createFields(PdfDoc& d, const QVector<FieldSpec>& specs, const Q
         for (auto& s : specs) guard(d.ctx(), [&] { ids << createOne(d, s); });
     }, pages);
     return ids;
+}
+
+int createAndFill(PdfDoc& d, const QVector<FieldSpec>& specs, const QVector<Fill>& fills, const QString& label, QVector<qint64>* idsOut) {
+    const QVector<FillTodo> todo = buildTodo(d, fills);
+    if (specs.isEmpty() && todo.isEmpty()) return 0;
+    QList<int> pages;
+    for (auto& s : specs) if (!pages.contains(s.page)) pages << s.page;
+    for (auto& t : todo) if (!pages.contains(t.f.page)) pages << t.f.page;
+    int n = 0;
+    QVector<qint64> ids;
+    d.edit(label.isEmpty() ? QObject::tr("Fill fields") : label, [&] {
+        for (auto& s : specs) {
+            qint64 id = 0;
+            guard(d.ctx(), [&] { id = createOne(d, s); });
+            ids << id;
+            if (!id || s.value.isEmpty()) continue;
+            if (auto f = findField(d, id)) {
+                QVector<FillTodo> one{{*f, s.value}};
+                n += applyTodo(d, one);
+            }
+        }
+        n += applyTodo(d, todo);
+    }, pages);
+    if (idsOut) *idsOut = ids;
+    return n;
 }
 
 void updateField(PdfDoc& d, qint64 id, const FieldPatch& p) {

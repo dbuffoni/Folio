@@ -12,13 +12,21 @@
 
 namespace folio::opt {
 
-bool runOcr(MainWindow& w, DocumentPage* page, const QList<int>& pages, const QStringList& langs, int dpi) {
+QStringList defaultOcrLanguages() {
+    const QStringList langs = ocrLanguages();
+    QStringList pick;
+    for (const char* l : {"eng", "ita"}) if (langs.contains(l)) pick << l;
+    if (pick.isEmpty() && !langs.isEmpty()) pick << langs.first();
+    return pick;
+}
+
+bool runOcr(MainWindow& w, DocumentPage* page, const QList<int>& pages, const QStringList& langs, int dpi, OcrQuality* quality) {
     PdfDoc* doc = page->doc();
     auto cancel = std::make_shared<std::atomic<bool>>(false);
     auto done = std::make_shared<std::atomic<int>>(0);
     auto result = std::make_shared<OcrResult>();
     auto err = std::make_shared<QString>();
-    ProgressTask* task = w.beginProgress(QObject::tr("Recognising text…"), QObject::tr("%n page(s)", nullptr, pages.size()), true);
+    ProgressTask* task = w.beginProgress(QObject::tr("Reading the text…"), QObject::tr("%n page(s)", nullptr, pages.size()), true);
     task->setObjectName("ocr-progress");
     task->setValue(0);
     QObject::connect(task, &ProgressTask::cancelRequested, task, [cancel] { cancel->store(true); });
@@ -37,12 +45,13 @@ bool runOcr(MainWindow& w, DocumentPage* page, const QList<int>& pages, const QS
     const bool wasCancelled = cancel->load();
     w.endProgress(task);
     if (wasCancelled) { w.toast(QObject::tr("OCR cancelled; the document was not changed.")); return false; }
-    if (!err->isEmpty()) { w.error(QObject::tr("Text recognition failed."), *err); return false; }
+    if (!err->isEmpty()) { w.error(QObject::tr("Reading the text failed."), *err); return false; }
     int words = 0; for (auto& v : *result) words += v.size();
-    if (!words) { w.toast(QObject::tr("No text was recognised.")); return false; }
+    if (quality) { QVector<OcrWord> all; for (auto& v : *result) all += v; *quality = qualityOf(all); }
+    if (!words) { w.toast(QObject::tr("No text was read.")); return false; }
     try { addTextLayer(*doc, *result); }
     catch (const std::exception& e) { w.error(QObject::tr("The text layer could not be written."), QString::fromUtf8(e.what())); return false; }
-    w.toast(QObject::tr("Recognised %n word(s)", nullptr, words), [doc] { doc->undo(); });
+    w.toast(QObject::tr("Read %n word(s)", nullptr, words), [doc] { doc->undo(); });
     return true;
 }
 
@@ -67,7 +76,7 @@ static QString detectLanguageAsync(MainWindow& w, DocumentPage* page, const QStr
 void showOcr(MainWindow& w) {
     DocumentPage* page = w.current();
     if (!page) return;
-    if (!ocrAvailable()) { w.message(QObject::tr("Recognise text (OCR)"), QObject::tr("Text recognition is not available: no OCR engine or language data was found."), QMessageBox::Ok, QMessageBox::Ok, "info"); return; }
+    if (!ocrAvailable()) { w.message(QObject::tr("Read text (OCR)"), QObject::tr("Text recognition is not available: no OCR engine or language data was found."), QMessageBox::Ok, QMessageBox::Ok, "info"); return; }
     const QStringList installed = ocrLanguages();
     // preselect the language the current page is written in (the person can still change it)
     QString guess = detectLanguageAsync(w, page, installed);
@@ -88,39 +97,5 @@ void showOcr(MainWindow& w) {
     if (pages.isEmpty()) { w.toast(QObject::tr("No pages to process.")); return; }
     runOcr(w, page, pages, sel, dpi);
 }
-
-// ---- banner shown above the canvas while the current page is a scan
-OcrBannerController::OcrBannerController(DocumentPage* p, MainWindow* w) : QObject(p), m_page(p), m_win(w) {
-    setObjectName("ocr-banner");
-    m_timer.setSingleShot(true); m_timer.setInterval(350);
-    connect(&m_timer, &QTimer::timeout, this, [this] { refresh(); });
-    connect(p->view(), &DocView::currentPageChanged, this, [this] { if (m_shown) { m_shown = false; emit shownChanged(); } m_timer.start(); });
-    connect(p->doc(), &PdfDoc::changed, this, [this] { m_timer.start(); });
-    m_timer.start();
-}
-void OcrBannerController::refresh() {
-    const int pg = m_page->view()->currentPage();
-    const bool scan = !m_dismissed.contains(pg) && ocrAvailable() && edit::looksScanned(*m_page->doc(), pg);
-    if (scan == m_shown) return;
-    m_shown = scan;
-    emit shownChanged();
-}
-void OcrBannerController::run() { showOcr(*m_win); }
-void OcrBannerController::dismiss() { m_dismissed.insert(m_page->view()->currentPage()); if (m_shown) { m_shown = false; emit shownChanged(); } }
-
-class OcrFeature : public Feature {
-public:
-    const char* id() const override { return "ocr"; }
-    void install(MainWindow& w) override {
-        m_win = &w;
-    }
-    void documentOpened(DocumentPage& p) override {
-        auto* c = new OcrBannerController(&p, m_win);
-        p.addCanvasItem("ocr-banner", qmlUrl("app/AppOcrBanner"), c);
-    }
-private:
-    MainWindow* m_win = nullptr;
-};
-FOLIO_FEATURE(OcrFeature)
 
 } // namespace folio::opt

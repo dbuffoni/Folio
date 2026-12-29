@@ -1,5 +1,6 @@
 // OCR (FR-OCR-01..06, 09): dialog, progress and the "this page is a scan" banner (qml/app/AppOcrDialog.qml, AppOcrBanner.qml).
 #pragma once
+#include "core/opt_ocr.h"
 #include <QList>
 #include <QObject>
 #include <QSet>
@@ -12,22 +13,10 @@ class MainWindow;
 namespace opt {
 void showOcr(MainWindow& w);
 /// Recognise `pages` in a worker thread (progress + cancel), then write the text layer as one undo step.
-bool runOcr(MainWindow& w, DocumentPage* page, const QList<int>& pages, const QStringList& langs, int dpi);
+/// `quality` (optional) gets how good the reading was: few words or low confidence makes "Read text with AI" worth offering (card 281).
+bool runOcr(MainWindow& w, DocumentPage* page, const QList<int>& pages, const QStringList& langs, int dpi, OcrQuality* quality = nullptr);
+/// The languages Folio reads with when nobody chose: English and Italian when installed, else the first installed one.
+QStringList defaultOcrLanguages();
 
-/// Per document: is the current page a scan (no text layer)? Drives the banner above the canvas.
-class OcrBannerController : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(bool shown READ shown NOTIFY shownChanged)
-public:
-    OcrBannerController(DocumentPage* page, MainWindow* w);
-    bool shown() const { return m_shown; }
-    Q_INVOKABLE void run();
-    Q_INVOKABLE void dismiss();
-    void refresh();                         // evaluate now (tests)
-signals:
-    void shownChanged();
-private:
-    DocumentPage* m_page; MainWindow* m_win; QTimer m_timer; QSet<int> m_dismissed; bool m_shown = false;
-};
 } // namespace opt
 } // namespace folio

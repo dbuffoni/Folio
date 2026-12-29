@@ -68,14 +68,46 @@ public:
         }; };
         QAction* ctext = cmd("fill.cover.text", tr("Add &text"), "text-cursor-input", ks(Qt::Key_T), tr("Click anywhere on a flat form to add text"), coverMode(CoverTool::Mode::Text), true);
         QAction* ccheck = cmd("fill.cover.check", tr("Check &mark"), "check", ks(Qt::Key_C), tr("Click to add a check mark"), coverMode(CoverTool::Mode::Check), true);
+        // Cover and type (card 340): click a candidate area, a REAL text field is made on it and the caret is in it at once (one tool, two
+        // entry points: here for quick jobs, and in Edit form inside field creation)
+        QAction* csnap = cmd("fill.cover.snap", tr("Cover and &type"), "type", ks(Qt::Key_Y), tr("Click a fill-in line to add a text field that fits it and type at once (Shift+click keeps the tool)"), [&w](FillController* c) {
+            if (w.mode() != Mode::FillSign) w.setMode(Mode::FillSign);
+            if (w.mode() != Mode::FillSign) return;
+            if (c->page->view()->tool() == c->author && c->author->op() == AuthorTool::Op::Snap) { c->stopTools(); return; }
+            c->useTool(c->author);
+            c->author->setSnapTool();
+            c->syncToolActions();
+        }, true);
+        csnap->setIconText(tr("Cover and type"));
         QAction* ccross = cmd("fill.cover.cross", tr("C&ross mark"), "x", ks(Qt::Key_X), tr("Click to add a cross"), coverMode(CoverTool::Mode::Cross), true);
+
+        // ---- the fallbacks (menu and palette only, no shortcut: they are reached from the notice of the step that failed) ----
+        auto aiCmd = [&](const QString& id, AiStep step, const QString& icon, const QString& tip, std::function<void(FillController*)> fn) {
+            QAction* a = w.addCommand(id, aiStepName(step) + QStringLiteral("\u2026"), icon, QKeySequence(), tools);
+            a->setToolTip(tip);
+            QObject::connect(a, &QAction::triggered, &w, [ctl, fn] { if (auto* c = ctl()) fn(c); });
+            return a;
+        };
+        aiCmd("ai.readtext", AiStep::ReadText, "scan-text", tr("Read the text of the page with your AI service, when the local reading found little"), [&w](FillController* c) {
+            c->ai->clearAll(); c->tryWithAi({AiStep::ReadText});
+            (void)w;
+        });
+        aiCmd("ai.detect", AiStep::DetectFields, "wand-sparkles", tr("Find the fields of the page with your AI service, when the local detection found little"), [&w](FillController* c) {
+            if (w.mode() != Mode::EditForm) w.setMode(Mode::EditForm);
+            if (w.mode() != Mode::EditForm) return;
+            c->author->findWithAi();
+        });
+        aiCmd("ai.autofill", AiStep::MatchValues, "sparkles", tr("Match your profile to the fields with your AI service, when the local match found little"), [](FillController* c) {
+            c->page->showInspector("fill-autofill");
+            c->autofill->smartScan();
+        });
 
         // ---- the Fill & Sign toolbar: Auto-fill | Add text, Check mark, Cross mark | Sign, Date, Stamps | Form ----
         installProfileActions(w);                              // defines profile.autofill (and Profiles in the menus)
         QAction* af = w.action("profile.autofill");
         tb->addAction(af);
         tb->addSeparator();
-        for (QAction* a : {ctext, ccheck, ccross}) tb->addAction(a);
+        for (QAction* a : {csnap, ctext, ccheck, ccross}) tb->addAction(a);
         tb->addSeparator();
         ActionList* signMenu = tb->addMenu(QObject::tr("Sign"), "signature");
         ActionList* dateMenu = tb->addMenu(QObject::tr("Date"), "calendar-days");
@@ -84,6 +116,7 @@ public:
         tb->addSeparator();
         // labels go first from the right; Auto-fill and Sign keep theirs longest
         for (QAction* a : {af}) a->setProperty("labelPriority", 9);
+        csnap->setProperty("labelPriority", 7);
         ctext->setProperty("labelPriority", 7); ccheck->setProperty("labelPriority", 6); ccross->setProperty("labelPriority", 5);
         signMenu->setProperty("labelPriority", 8); dateMenu->setProperty("labelPriority", 4); stampsMenu->setProperty("labelPriority", 3);
         ActionList* formMenu = tb->addMenu(QObject::tr("Form"), "form-input");

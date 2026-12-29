@@ -23,6 +23,9 @@ TestCase {
         property int profileIndex: 0
         property int useCount: 1
         property var calls: []
+        property bool allPages: false
+        property int pageCount: 3
+        function run() { calls.push("run") }
         function scan() { calls.push("scan") }
         function smartScan() { calls.push("smart") }
         function aiSettings() { calls.push("aisettings") }
@@ -48,16 +51,17 @@ TestCase {
         mouseClick(blue)
         compare(r.color, "#0028a0")
     }
-    function test_autofill_runs_by_itself_and_buttons_call_controller() {   // FR-AIF-xx card 336: no Scan button, the local match starts when the panel opens
+    function test_autofill_runs_only_when_pressed_and_buttons_call_controller() {   // FR-AIF-xx cards 336/342: the local match starts on the Auto-fill press, never when the panel opens
         fakeAuto.calls = []
         var p = createTemporaryObject(autofill, tc, { controller: fakeAuto })
         verify(p)
-        compare(fakeAuto.calls.join(","), "scan")
+        compare(fakeAuto.calls.join(","), "")
         verify(!findChild(p, "autofill-scan"))
+        verify(findChild(p, "autofill-all-pages").visible)
         var apply = findChild(p, "autofill-apply"), edit = findChild(p, "autofill-edit-profile"), again = findChild(p, "autofill-again")
         verify(apply && edit && again)
-        mouseClick(again); mouseClick(apply); mouseClick(edit)
-        compare(fakeAuto.calls.join(","), "scan,scan,apply,profile")
+        mouseClick(findChild(p, "autofill-run")); mouseClick(again); mouseClick(apply); mouseClick(edit)
+        compare(fakeAuto.calls.join(","), "run,run,apply,profile")
         fakeAuto.useCount = 0
         verify(!apply.enabled)
         fakeAuto.useCount = 1

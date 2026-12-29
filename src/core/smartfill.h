@@ -56,6 +56,16 @@ Located parseLocate(const QByteArray& body, const QSize& px, const QSizeF& pageS
 /// One blocking request (worker thread).
 Located locateFields(const AiConfig& c, const QByteArray& pagePng, const QSize& px, const QSizeF& pageSize);
 
+// ---- reading the text of a page picture (card 281: fallback when the local OCR found little) ----
+struct TranscribedLine { QString text; QRectF box; };                     // box in page space (pt, y down)
+struct Transcribed { QList<TranscribedLine> lines; QString error; };
+/// Request: the page picture, asking for the text line by line with a box in pixels. Nothing from the profile.
+QByteArray buildTranscribeRequest(const AiConfig& c, const QByteArray& pagePng, const QSize& px);
+/// Validates the answer: boxes are clamped to the picture, empty or invalid lines dropped, pixels converted to page space.
+Transcribed parseTranscribe(const QByteArray& body, const QSize& px, const QSizeF& pageSize);
+/// One blocking request (worker thread).
+Transcribed transcribePage(const AiConfig& c, const QByteArray& pagePng, const QSize& px, const QSizeF& pageSize);
+
 /// Settings → AI → Test connection: a tiny request that must come back as JSON. Empty string = works.
 QString testConnection(const AiConfig& c);
 

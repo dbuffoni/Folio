@@ -8,6 +8,7 @@
 #include "core/sign_art.h"
 #include "core/sign_db.h"
 #include "core/sign_place.h"
+#include "features/fill_pipeline.h"
 #include "ui/documentpage.h"
 #include "ui/mainwindow.h"
 #include <QAbstractListModel>
@@ -65,9 +66,7 @@ private:
 /// Interactive AcroForm layer: highlights fields, edits them in QML editors floated over the canvas, Tab navigation, tooltips.
 class FormOverlay : public Overlay {
     Q_OBJECT
-    Q_PROPERTY(bool bannerVisible READ bannerVisible NOTIFY bannerChanged)
-    Q_PROPERTY(QString bannerText READ bannerText NOTIFY bannerChanged)
-    Q_PROPERTY(bool xfa READ xfa NOTIFY bannerChanged)
+    Q_PROPERTY(bool xfa READ xfa NOTIFY fieldsChanged)
     Q_PROPERTY(QString editorKind READ editorKind NOTIFY editorChanged)         // "" | "text" | "multi"
     Q_PROPERTY(QRectF editorRect READ editorRect NOTIFY editorGeometryChanged)  // viewport coordinates
     Q_PROPERTY(QString editorText READ editorText WRITE setEditorText NOTIFY editorChanged)
@@ -101,14 +100,11 @@ public:
     void activate(const fill::FormField& f, bool click = true);
     void focusStop(int direction);                       // Tab = +1, Shift+Tab = -1
     qint64 focusId() const { return m_focusId; }
-    void setBannerVisible(bool v);
     void commitValue(const fill::FormField& f, const QString& value);
     FieldsModel* fieldsModel() const { return m_model; }
     QObject* fieldsModelObj() const { return m_model; }
 
-    bool bannerVisible() const { return m_bannerShown; }
-    QString bannerText() const { return m_bannerText; }
-    bool xfa() const { return m_xfa; }
+    bool xfa() const { return m_page->doc()->info().hasXfa; }
     QString editorKind() const { return m_kind; }
     QRectF editorRect() const { return m_editRect; }
     QString editorText() const { return m_text; }
@@ -130,7 +126,6 @@ public:
     Q_INVOKABLE void tabFromEditor(bool backwards);
     Q_INVOKABLE void chooseOption(int index);
     Q_INVOKABLE void closeChoice();
-    Q_INVOKABLE void dismissBanner() { m_bannerDismissed = true; updateBanner(); }
     Q_INVOKABLE void focusField(qint64 id);              // inspector list: go to a field and focus / open it
     Q_INVOKABLE void acceptSuggestion();                 // Tab on the empty editor inserts the profile suggestion
 
@@ -142,7 +137,6 @@ public:
 signals:
     void fieldsChanged();
     void authoringChanged();
-    void bannerChanged();
     void editorChanged();
     void editorOpened();                                 // QML: focus the editor and select its text
     void editorGeometryChanged();
@@ -152,7 +146,6 @@ private:
     void scheduleRefresh(const QList<int>& pages);
     void rebuildStep();
     void positionEditor();
-    void updateBanner();
     void openChoice(const fill::FormField& f);
     QString suggestionFor(const fill::FormField& f) const;
     bool interactive() const;
@@ -170,12 +163,12 @@ private:
     bool m_authoring = false;
     qint64 m_focusId = 0;
     qint64 m_hoverId = 0;
-    QString m_kind, m_text, m_editOriginal, m_suggestion, m_hoverTip, m_bannerText;
+    QString m_kind, m_text, m_editOriginal, m_suggestion, m_hoverTip;
     QRectF m_editRect;
     QPointF m_hoverPos;
     double m_editFont = 12;
     fill::FormField m_editing;
-    bool m_closing = false, m_bannerDismissed = false, m_bannerShown = false, m_xfa = false, m_choiceOpen = false;
+    bool m_closing = false, m_choiceOpen = false;
     fill::FormField m_choice;
 };
 
@@ -190,7 +183,7 @@ class CoverTool : public Overlay {
     Q_PROPERTY(QString suggestion READ suggestion NOTIFY editorChanged)
 public:
     enum class Mode { Text, Check, Cross };
-    explicit CoverTool(DocumentPage* p);
+    CoverTool(DocumentPage* p, AreaCache* cache);
     ~CoverTool() override;
     QString toolId() const override { return "fill-cover"; }
     void setMode(Mode m) { m_mode = m; }
@@ -219,7 +212,6 @@ signals:
     void editorOpened();
     void editorGeometryChanged();
 private:
-    void ensureAreas(int page);
     void positionEditor();
     void scheduleAreas(int page);
     bool pickPlaced(int page, const QPointF& pt);          // click on something this tool placed earlier: select it (text: edit it)
@@ -228,9 +220,7 @@ private:
     DocView* m_view;
     Mode m_mode = Mode::Text;
     bool m_open = false, m_sticky = false;
-    QSet<int> m_pendingAreas;
-    struct Cache { quint64 gen = 0; QVector<fill::Area> areas; QVector<TextLine> lines; };
-    QHash<int, Cache> m_cache;
+    AreaCache* m_areas;
     QString m_text, m_placeholder, m_suggestion;
     QRectF m_rect;
     double m_font = 11;
@@ -259,7 +249,7 @@ class AuthorTool : public Overlay {
     Q_PROPERTY(int pageCount READ pageCount CONSTANT)
     Q_PROPERTY(int fieldSize READ fieldSize WRITE setFieldSize NOTIFY fieldSizeChanged)   // 0 compact, 1 normal, 2 large: type size of the fields made from proposals
 public:
-    explicit AuthorTool(DocumentPage* p);
+    AuthorTool(DocumentPage* p, AreaCache* cache);
     ~AuthorTool() override;
     QString toolId() const override { return "fill-author"; }
     enum class Op { Select, Draw, Snap };   // Snap = Cover and type: one click on a fill-in line makes a text field that fits it (339)
@@ -282,6 +272,8 @@ public:
     /// The box and type size a proposal gets with the chosen Field size: the page preview and the created field use this one function.
     struct Sized { QRectF rect; double fontSize; };
     Sized sizedProposal(int i) const;
+    /// The same for any area (Auto-fill uses it so its fields look like the ones Detect fields creates); `siblings` keep check boxes off neighbours.
+    Sized sizedFor(const fill::Area& a, const QVector<fill::Area>& siblings) const;
     Q_PROPERTY(QString sizeDescription READ sizeDescription NOTIFY fieldSizeChanged)
     QString sizeDescription() const;
     /// Detect fields on the current page; fills the proposals (clickable ghosts) and the panel list.
@@ -290,6 +282,7 @@ public:
     /// replaces the proposals. For scans and photos where the local line detection finds little.
     Q_INVOKABLE void findWithAi();
     /// Why the AI was proposed after the last detection (shown in the permission dialog); empty when it was not.
+    Q_PROPERTY(QString aiReasonText READ aiReasonText NOTIFY proposalsChanged)
     QString aiReasonText() const { return m_aiReason; }
     bool suggestAi() const { return m_suggestAi; }
     bool aiReady() const;
@@ -336,9 +329,7 @@ private:
     int handleAt(const QRectF& vpRect, const QPointF& vp) const;
     void setError(const QString& e) { if (e != m_error) { m_error = e; emit errorChanged(); } }
     void warmSnap(int page);
-    struct SnapCache { quint64 gen = ~quint64(0); QVector<fill::Area> areas; QVector<TextLine> lines; };
-    QHash<int, SnapCache> m_snapCache;
-    QSet<int> m_snapPending;
+    AreaCache* m_areas;
     int m_snapPage = -1;
     fill::BoxChoice m_snapBox;
     bool m_snapTaken = true, m_snapSticky = false;
@@ -433,6 +424,9 @@ class AutofillCtl : public QAbstractListModel {
     Q_PROPERTY(QStringList profileNames READ profileNames NOTIFY statusChanged)
     Q_PROPERTY(int profileIndex READ profileIndex NOTIFY statusChanged)
     Q_PROPERTY(int useCount READ useCount NOTIFY statusChanged)         // rows ticked for Apply
+    Q_PROPERTY(bool allPages READ allPages WRITE setAllPages NOTIFY statusChanged)   // scope: this page (default) or every page, as Detect fields
+    Q_PROPERTY(int pageCount READ pageCount CONSTANT)
+    Q_PROPERTY(QObject* offer READ offerObj CONSTANT)                   // the shared "Try with AI" offer (banner and panel)
 public:
     enum Role { UseRole = Qt::UserRole + 1, FieldRole, ValueRole, ConfidenceRole, LevelRole, CheckRole };
     explicit AutofillCtl(FillController* c);
@@ -452,10 +446,27 @@ public:
     int useCount() const;
     Q_INVOKABLE void selectProfile(int i);
     Q_INVOKABLE void selectAll(bool on);
-    /// Local matching (or the mapping remembered for this form when there is one).
+    /// "Auto-fill" (the one primary action, cards 342/343): on a scan without text it reads the text first (OCR), then it detects the
+    /// fields of the pages in scope that have none, matches the profile and shows ONE review list. Nothing is written until Apply.
+    Q_INVOKABLE void run();
+    /// The local detect + match, without OCR (also the "again" after the profile changed). Local only: no request leaves the computer.
     Q_INVOKABLE void scan();
-    /// Ask the configured AI model to map the form's fields to profile keys (pre-flight first); ignores remembered mappings.
+    /// Auto-fill with AI: match the form's fields to profile keys with the configured model (pre-flight first); ignores remembered mappings.
     Q_INVOKABLE void smartScan();
+    /// Try with AI: the given failed steps (read text, detect fields, match values) under ONE permission and ONE cost estimate.
+    void runAi(const QList<AiStep>& steps);
+    bool allPages() const { return m_allPages; }
+    void setAllPages(bool on) { if (on != m_allPages) { m_allPages = on; emit statusChanged(); } }
+    int pageCount() const;
+    QObject* offerObj() const;
+    QList<int> scopePages() const;
+    /// OCR first on scans without text (quality noted for the AI offer). false = cancelled or failed.
+    bool readIfScan(const QList<int>& pages);
+    /// The page the last run was about (-1 = none yet): the banner shows "matched" only for it.
+    int ranPage() const { return m_ranPage; }
+    /// Skip reading: the next run on this page goes on without the OCR (scans).
+    void skipOcr(int page) { m_skipOcr.insert(page); }
+    bool ocrSkipped(int page) const { return m_skipOcr.contains(page); }
     /// Forget what was remembered for this form and match again.
     Q_INVOKABLE void reanalyse();
     Q_INVOKABLE void apply();
@@ -480,13 +491,17 @@ private:
         bool edited = false;
     };
     bool collect(QList<profile::Candidate>& cands, QList<Row>& rows);
+    void noteDetect(const QList<int>& pages);              // the local detection result: good, or poor (offered to the AI, never started)
     profile::Match makeMatch(const profile::Candidate& c, const profile::Profile& p, const QString& key, const QString& transform, double conf) const;
     void present(QList<Row> rows, const QList<profile::Match>& ms, const QString& source, const QString& status);
     FillController* m_c;
     QList<Row> m_rows;
     QString m_status, m_source, m_fp, m_profileId, m_aiNotice;
-    bool m_hasProfile = true, m_busy = false;
-    int m_applied = 0;
+    bool m_hasProfile = true, m_busy = false, m_allPages = false;
+    int m_applied = 0, m_ranPage = -1;
+    QSet<int> m_skipOcr;
+    QHash<int, QVector<fill::Area>> m_aiAreas;             // areas the model located (Detect fields with AI), valid for one document generation
+    quint64 m_aiAreasGen = 0;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -497,12 +512,16 @@ class FillController : public QObject {
     Q_PROPERTY(QObject* author READ authorObj CONSTANT)
     Q_PROPERTY(QObject* place READ placeObj CONSTANT)
     Q_PROPERTY(QObject* autofill READ autofillObj CONSTANT)
+    Q_PROPERTY(QObject* ai READ aiObj CONSTANT)
+    Q_PROPERTY(QObject* guide READ guideObj CONSTANT)                    // the one banner (its height is kept clear by the placement bar)
     Q_PROPERTY(bool authoring READ authoring NOTIFY authoringChanged)
     Q_PROPERTY(int mode READ modeInt NOTIFY modeChanged)
 public:
     FillController(DocumentPage* p, MainWindow* w);
     DocumentPage* page;
     MainWindow* win;
+    AreaCache* areas;                                     // the one per-page, per-generation cache of detected areas
+    AiOffer* ai;                                          // what the banner and the Auto-fill panel offer after a poor local step
     FormOverlay* form;
     CoverTool* cover;
     AuthorTool* author;
@@ -513,6 +532,8 @@ public:
     QObject* authorObj() const { return author; }
     QObject* placeObj() const { return place; }
     QObject* autofillObj() const { return autofill; }
+    QObject* aiObj() const { return ai; }
+    QObject* guideObj() const { return page->data<QObject>("fill-guide"); }
     bool authoring() const { return form->authoring(); }
     int modeInt() const { return int(page->mode()); }
     Q_INVOKABLE void goToField(qint64 id);               // inspector list: select (authoring) or focus (filling)
@@ -521,9 +542,14 @@ public:
     void syncToolActions();                               // pressed state of the Add text / Check mark / Cross mark buttons
     Overlay* pointerTool() const;                         // the pointer of the mode: picks placed items in Fill & Sign, else none
     void stopTools();
+    /// "Try with AI": the ticked steps of the offer, under ONE permission and ONE cost estimate (read text, detect fields, match values).
+    void tryWithAi(const QList<AiStep>& steps);
+    /// What the current page is, for the banner (fillable / flat / scan without text / scan with text / detected / matched).
+    PipeState pipeState();
 signals:
     void authoringChanged();
     void modeChanged();
+    void pipeChanged();
 };
 
 /// User setting: default size of signatures/stamps as a percentage of the page's text size (FR-STM-05), 100 default.

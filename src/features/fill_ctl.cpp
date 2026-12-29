@@ -49,9 +49,12 @@ FillController* controller(DocumentPage* p) { return p ? p->data<FillController>
 
 FillController::FillController(DocumentPage* p, MainWindow* w) : QObject(p), page(p), win(w) {
     DocView* v = p->view();
+    areas = new AreaCache(p);
+    ai = new AiOffer(this);
+    ai->runner = [this](const QList<AiStep>& steps) { tryWithAi(steps); };
     form = new FormOverlay(p);
-    cover = new CoverTool(p);
-    author = new AuthorTool(p);
+    cover = new CoverTool(p, areas);
+    author = new AuthorTool(p, areas);
     place = new PlaceTool(p);
     autofill = new AutofillCtl(this);
     for (Overlay* o : std::initializer_list<Overlay*>{form, cover, author, place}) v->addOverlay(o);
@@ -66,8 +69,10 @@ FillController::FillController(DocumentPage* p, MainWindow* w) : QObject(p), pag
     connect(author, &AuthorTool::toolChanged, this, [this] {
         // keep the pressed button of the Edit form toolbar in step with the tool (the panel and the keyboard also change it)
         static const char* ids[] = {"author.select", "author.text", "author.multiline", "author.checkbox", "author.radio", "author.dropdown", "author.listbox", "author.button", "author.signature"};
+        if (page->mode() == Mode::FillSign) { syncToolActions(); return; }          // Cover and type from Fill & Sign: its own button
         const int i = author->fieldToolInt() + 1;
-        if (QAction* a = win->action(ids[std::clamp(i, 0, 8)])) { QSignalBlocker b(a); a->setChecked(true); }
+        const char* id = author->op() == AuthorTool::Op::Snap ? "author.snap" : ids[std::clamp(i, 0, 8)];
+        if (QAction* a = win->action(id)) { QSignalBlocker b(a); a->setChecked(true); }
     });
     QTimer::singleShot(0, this, [this] { syncMode(page->mode()); });          // a document opened while Edit form is the mode
 }
@@ -75,6 +80,8 @@ FillController::FillController(DocumentPage* p, MainWindow* w) : QObject(p), pag
 // Field authoring (draw, select, edit, detect) belongs to the Edit form mode and to nothing else: Fill & Sign only fills.
 void FillController::syncMode(Mode m) {
     if (m != Mode::FillSign && (page->view()->tool() == cover || page->view()->tool() == place)) stopTools();
+    if (m == Mode::FillSign && page->view()->tool() == author && !form->authoring()) {}        // Cover and type keeps the pointer in Fill & Sign
+    else if (m != Mode::EditForm && page->view()->tool() == author) stopTools();                // ... and is released when the mode changes
     if (m == Mode::EditForm) {
         if (!form->authoring()) {
             useTool(author);
@@ -100,6 +107,7 @@ Overlay* FillController::pointerTool() const {
 }
 void FillController::syncToolActions() {
     for (const char* id : {"fill.cover.text", "fill.cover.check", "fill.cover.cross"}) if (QAction* a = win->action(id)) { QSignalBlocker b(a); a->setChecked(false); }
+    if (QAction* a = win->action("fill.cover.snap")) { QSignalBlocker b(a); a->setChecked(page->mode() == Mode::FillSign && page->view()->tool() == author && author->op() == AuthorTool::Op::Snap); }
     if (page->view()->tool() == cover) {
         const char* id = cover->mode() == CoverTool::Mode::Text ? "fill.cover.text" : cover->mode() == CoverTool::Mode::Check ? "fill.cover.check" : "fill.cover.cross";
         if (QAction* a = win->action(id)) { QSignalBlocker b(a); a->setChecked(true); }
@@ -125,6 +133,23 @@ void FillController::goToField(qint64 id) {
     } else form->focusField(id);
 }
 void FillController::stopTools() { useTool(nullptr); }
+
+void FillController::tryWithAi(const QList<AiStep>& steps) { autofill->runAi(steps); }
+
+PipeState FillController::pipeState() {
+    PdfDoc* d = page->doc();
+    const int pg = page->view()->currentPage();
+    if (autofill->ranPage() == pg && autofill->rowCount() > 0) return PipeState::Matched;
+    if (author->detected() && author->proposals().size() > 0) return PipeState::Detected;
+    switch (smartfill::classify(*d, pg)) {
+    case smartfill::DocKind::Fillable: return PipeState::Fillable;
+    case smartfill::DocKind::Scanned: return d->textLines(pg).isEmpty() ? PipeState::ScanNoText : PipeState::ScanText;
+    case smartfill::DocKind::Flat:
+        if (fill::isPictureOnly(*d, pg)) return d->textLines(pg).isEmpty() ? PipeState::ScanNoText : PipeState::ScanText;
+        return PipeState::Flat;
+    }
+    return PipeState::Flat;
+}
 
 double settings_percent() { return settings::store().value("fill/defaultSizePercent", 100).toDouble(); }
 

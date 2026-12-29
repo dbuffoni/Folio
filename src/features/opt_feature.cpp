@@ -195,7 +195,7 @@ public:
         QObject::connect(c, &QAction::triggered, &w, [&w] { showCompress(w); });
         QAction* tb = w.addCommand("opt.tables", QObject::tr("Extract &table from current page…"), "table-2", QKeySequence(), t);
         QObject::connect(tb, &QAction::triggered, &w, [&w] { if (auto* p = w.current()) showTables(w, p->view()->currentPage(), QRectF()); });
-        QAction* o = w.addCommand("ocr.run", QObject::tr("Recognise text (&OCR)…"), "scan-text", QKeySequence(), t);
+        QAction* o = w.addCommand("ocr.run", QObject::tr("Read text (&OCR)…"), "scan-text", QKeySequence(), t);
         QObject::connect(o, &QAction::triggered, &w, [&w] { showOcr(w); });
     }
 };

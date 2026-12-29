@@ -259,6 +259,65 @@ Located locateFields(const AiConfig& c, const QByteArray& png, const QSize& px, 
     return r;
 }
 
+static const char* kTranscribeSystem =
+    "You read the text printed on a scanned page. Answer with one JSON object {\"lines\":[{\"text\":string,\"box\":[x0,y0,x1,y1]}]}. "
+    "One entry per printed line of text, in reading order, box in pixels of the image (x0,y0 top left, x1,y1 bottom right). "
+    "Copy the text exactly as printed, including handwriting you can read; do not translate, correct or invent anything. "
+    "Write a run of dots or underscores as a few dots or underscores; do not count them. Skip lines you cannot read.";
+
+QByteArray buildTranscribeRequest(const AiConfig& c, const QByteArray& png, const QSize& px) {
+    const QString user = QStringLiteral("The image is %1 x %2 pixels. Read all the text.").arg(px.width()).arg(px.height());
+    QJsonArray content{QJsonObject{{"type", "text"}, {"text", user}},
+                       QJsonObject{{"type", "image_url"}, {"image_url", QJsonObject{{"url", "data:image/png;base64," + QString::fromLatin1(png.toBase64())}}}}};
+    QJsonObject body{{"model", c.model}, {"temperature", 0}, {"response_format", QJsonObject{{"type", "json_object"}}},
+                     {"messages", QJsonArray{QJsonObject{{"role", "system"}, {"content", kTranscribeSystem}}, QJsonObject{{"role", "user"}, {"content", content}}}}};
+    return QJsonDocument(body).toJson(QJsonDocument::Compact);
+}
+
+Transcribed parseTranscribe(const QByteArray& body, const QSize& px, const QSizeF& page) {
+    Transcribed r;
+    const QJsonObject env = QJsonDocument::fromJson(body).object();
+    if (env.contains("error")) {
+        const QJsonValue e = env.value("error");
+        r.error = e.isObject() ? e.toObject().value("message").toString() : e.toString();
+        if (r.error.isEmpty()) r.error = QObject::tr("The server reported an error.");
+        return r;
+    }
+    const QString content = firstChoice(env);
+    if (content.isEmpty()) { r.error = QObject::tr("The answer was empty."); return r; }
+    QJsonParseError pe;
+    const QJsonDocument d = QJsonDocument::fromJson(stripFences(content.toUtf8()), &pe);
+    if (pe.error != QJsonParseError::NoError || !d.isObject()) { r.error = QObject::tr("The answer is not valid JSON."); return r; }
+    if (px.isEmpty() || page.isEmpty()) { r.error = QObject::tr("The page has no size."); return r; }
+    const double sx = page.width() / px.width(), sy = page.height() / px.height();
+    for (const QJsonValue& v : d.object().value("lines").toArray()) {
+        const QJsonObject o = v.toObject();
+        const QString text = o.value("text").toString().simplified();
+        const QJsonArray b = o.value("box").toArray();
+        if (text.isEmpty() || b.size() != 4) continue;
+        double x0 = b[0].toDouble(), y0 = b[1].toDouble(), x1 = b[2].toDouble(), y1 = b[3].toDouble();
+        if (x1 < x0) std::swap(x0, x1);
+        if (y1 < y0) std::swap(y0, y1);
+        x0 = std::clamp(x0, 0.0, double(px.width())); x1 = std::clamp(x1, 0.0, double(px.width()));
+        y0 = std::clamp(y0, 0.0, double(px.height())); y1 = std::clamp(y1, 0.0, double(px.height()));
+        TranscribedLine l;
+        l.text = text.left(400);
+        l.box = QRectF(x0 * sx, y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy);
+        if (l.box.width() < 4 || l.box.height() < 3) continue;                       // too small to be a line (points)
+        r.lines << l;
+        if (r.lines.size() >= 400) break;
+    }
+    return r;
+}
+
+Transcribed transcribePage(const AiConfig& c, const QByteArray& png, const QSize& px, const QSizeF& page) {
+    net::Response a = post(c, buildTranscribeRequest(c, png, px));
+    if (!a.ok() && a.body.isEmpty()) { Transcribed r; r.error = explain(a, c); return r; }
+    Transcribed r = parseTranscribe(a.body, px, page);
+    if (r.error.isEmpty() && !a.ok()) r.error = explain(a, c);
+    return r;
+}
+
 QString testConnection(const AiConfig& c) {
     QJsonObject body{{"model", c.model}, {"temperature", 0}, {"response_format", QJsonObject{{"type", "json_object"}}},
                      {"messages", QJsonArray{QJsonObject{{"role", "user"}, {"content", "Answer with the JSON object {\"ok\":true} and nothing else."}}}}};

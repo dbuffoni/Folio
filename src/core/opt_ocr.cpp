@@ -1,4 +1,5 @@
 #include "core/opt_ocr.h"
+#include <QRegularExpression>
 #include "core/edit_content.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -128,7 +129,7 @@ OcrResult recognizePages(const PdfDoc& d, const QList<int>& pages, const QString
 void addTextLayer(PdfDoc& d, const OcrResult& r) {
     using namespace edit;
     QList<int> touched = r.keys();
-    d.edit(QObject::tr("Recognise text (OCR)"), [&] {
+    d.edit(QObject::tr("Read text (OCR)"), [&] {
         FontCache fc(d);
         FontSpec spec;
         for (auto it = r.begin(); it != r.end(); ++it) {
@@ -149,6 +150,30 @@ void addTextLayer(PdfDoc& d, const OcrResult& r) {
             appendContent(d, page, ops);
         }
     }, touched);
+}
+
+QVector<OcrWord> wordsFromLine(const QString& text, const QRectF& box, float confidence) {
+    QVector<OcrWord> out;
+    const QStringList words = text.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+    int total = 0;
+    for (const QString& w : words) total += w.size() + 1;
+    if (words.isEmpty() || total <= 0 || box.isEmpty()) return out;
+    double x = box.left();
+    const double per = box.width() / total;
+    for (const QString& w : words) {
+        const double wd = per * w.size();
+        OcrWord o; o.text = w; o.box = QRectF(x, box.top(), wd, box.height()); o.confidence = confidence;
+        out << o;
+        x += per * (w.size() + 1);
+    }
+    return out;
+}
+
+OcrQuality qualityOf(const QVector<OcrWord>& words) {
+    OcrQuality q; q.words = int(words.size());
+    double sum = 0; for (const auto& w : words) sum += w.confidence;
+    q.meanConfidence = words.isEmpty() ? 0 : sum / words.size();
+    return q;
 }
 
 } // namespace folio::opt

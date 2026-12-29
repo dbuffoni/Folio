@@ -84,6 +84,7 @@ struct FieldSpec {
     QVector<Option> options;
     QString caption;                // push buttons
     QString exportValue;            // radio / checkbox on-state (default "Yes", radio "Choice1"...)
+    QString value;                  // text fields: filled in at creation (Auto-fill on flat pages); checkboxes: "On" ticks it
 };
 struct FieldPatch {
     std::optional<QString> tooltip;
@@ -108,6 +109,9 @@ QRectF rectFor(Tool t, const QPointF& a, const std::optional<QPointF>& b, const 
 qint64 createField(PdfDoc& d, const FieldSpec& s);
 /// Create several fields as one undo step (detected proposals). Returns the ids.
 QVector<qint64> createFields(PdfDoc& d, const QVector<FieldSpec>& specs, const QString& label);
+/// New fields (with their `value`) and values for existing fields as ONE undo step (Auto-fill: flat areas become real fields).
+/// Returns how many values were written (created fields with a value + changed existing fields).
+int createAndFill(PdfDoc& d, const QVector<FieldSpec>& specs, const QVector<Fill>& fills, const QString& label, QVector<qint64>* ids = nullptr);
 void updateField(PdfDoc& d, qint64 id, const FieldPatch& p);
 /// Rename the field (partial name of the widget's field; the full name must be free).
 bool renameField(PdfDoc& d, qint64 id, const QString& newName, QString* err);
