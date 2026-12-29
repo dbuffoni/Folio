@@ -40,6 +40,7 @@ set(FOLIO_FEATURES_FILLSIGN
   src/features/fill_form_overlay.cpp
   src/features/fill_author_tool.cpp
   src/features/fill_cover_tool.cpp
+  src/features/fill_pipeline.cpp
   src/features/sign_actions.cpp
   src/features/sign_cert.cpp
   src/features/smart_ai.cpp
@@ -89,4 +90,5 @@ set(FOLIO_GUI_TESTS
   tests/gui/test_release035.cpp
   tests/gui/test_release036.cpp
   tests/gui/test_release037.cpp
+  tests/gui/test_release038.cpp
 )

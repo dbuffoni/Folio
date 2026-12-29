@@ -3,6 +3,7 @@
 #include "features/annotate_ctrl.h"
 #include "core/smartfill.h"
 #include "features/sign_cert.h"
+#include "features/fill_pipeline.h"
 #include "ui/settings.h"
 #include "ui/perf.h"
 #include <QBuffer>
@@ -38,7 +39,8 @@ QString nearestLabel(PdfDoc& d, int page, const QRectF& r) {
 }
 } // namespace
 
-AuthorTool::AuthorTool(DocumentPage* p) : Overlay(p), m_page(p), m_view(p->view()) {
+AuthorTool::AuthorTool(DocumentPage* p, AreaCache* cache) : Overlay(p), m_page(p), m_view(p->view()), m_areas(cache) {
+    connect(m_areas, &AreaCache::warmed, this, [this] { if (m_view->tool() == this && m_op == Op::Snap) m_view->update(); });
     connect(m_page->doc(), &PdfDoc::changed, this, [this] { QTimer::singleShot(0, this, [this] { refreshPanel(); }); });
 }
 AuthorTool::~AuthorTool() = default;
@@ -165,121 +167,42 @@ void AuthorTool::detect() {
     for (int page : pages) if (fill::isPictureOnly(*d, page)) { picture = true; break; }
     const auto why = fill::aiReasonForAreas(picture, m_props);            // scan, little found, or only pieces: the AI is worth offering
     m_suggestAi = why != fill::AiReason::None;
-    switch (why) {
-    case fill::AiReason::Scanned: m_aiReason = tr("This page looks like a scan or a photo, so the local detection may miss fields."); break;
-    case fill::AiReason::Few: m_aiReason = tr("Only a few fields were found on this page."); break;
-    case fill::AiReason::Fragmented: m_aiReason = tr("The fields found are small pieces or very many, so the result is uncertain."); break;
-    default: m_aiReason.clear();
-    }
+    m_aiReason = fillsign::aiReasonText(AiStep::DetectFields, why);
+    if (c) { if (m_suggestAi) c->ai->fail(AiStep::DetectFields, m_aiReason, m_view->currentPage()); else c->ai->clear(AiStep::DetectFields); }
     emit proposalsChanged();
     m_view->update();
-    // The local proposals are on screen first; only then, if the result is poor, the user is asked whether the AI may look at the page.
-    if (m_suggestAi) QTimer::singleShot(0, this, [this] { findWithAi(); });
+    // The local proposals are on screen first. A poor result is only OFFERED (notice + button, never opened by itself, cards 333/336/342).
 }
 bool AuthorTool::aiReady() const { return smartfill::loadConfig().configured(); }
-
-namespace {
-// What the model costs per page, as measured in our own tests (0 = unknown model).
-double costPerPage(const QString& model) {
-    const QString m = model.toLower();
-    if (m.contains("haiku")) return 0.0008;
-    if (m.contains("sonnet")) return 0.01;
-    return 0;
-}
-}
 
 void AuthorTool::findWithAi() {
     if (m_busy) return;
     MainWindow& w = *m_page->window();
-    smartfill::AiConfig cfg = smartfill::loadConfig();
-    if (!cfg.configured()) {
-        const QString why = m_suggestAi && !m_aiReason.isEmpty() ? m_aiReason + " " : QString();
-        if (!w.confirm(tr("Find fields with AI"), why + tr("No AI service is set up yet. Open the AI settings to add one?"), tr("Open AI settings"))) return;
-        showAiSettings(w); cfg = smartfill::loadConfig(); if (!cfg.configured()) return;
-    }
     PdfDoc* d = m_page->doc();
     QList<int> pages{m_view->currentPage()};
     if (m_allPages) { pages.clear(); for (int i = 0; i < d->pageCount(); ++i) pages << i; }
-    // what leaves the computer is shown first, and the server is approved once
-    const QString mode = cfg.baseUrl + "|" + cfg.model + "|locate";
-    auto& st = settings::store();
-    if (st.value("ai/preflightOk").toString() != mode) {
-        const double per = costPerPage(cfg.model);
-        const QString estimate = per > 0 ? tr("About %1 USD for %n page(s), going by our tests with this model.", "", int(pages.size())).arg(per * pages.size(), 0, 'f', 4)
-                                         : tr("The cost depends on your service and model.");
-        const QVariantMap res = w.execDialog("fillsign/FillSmartPreflight",
-            {{"host", QUrl(cfg.baseUrl).host()}, {"model", cfg.model}, {"local", cfg.local()}, {"labels", QStringList{}}, {"keys", QStringList{}}, {"image", true}, {"count", 0}, {"locate", true},
-             {"pages", int(pages.size())}, {"estimate", estimate}, {"reason", m_suggestAi ? m_aiReason : QString()}});
-        if (!res.value("accepted").toBool()) return;
-        if (res.value("remember").toBool()) { st.setValue("ai/preflightOk", mode); st.sync(); }
-    }
-    if (!ensureHostsApproved(w, {cfg.endpoint()}, pages.size() > 1 ? tr("ask your AI service to find the fields on the pages of this document") : tr("ask your AI service to find the fields on this page"))) return;
-
-    ProgressTask* task = w.beginProgress(tr("Find fields with AI"), tr("Asking %1…").arg(QUrl(cfg.baseUrl).host()), true);
-    task->setObjectName("smartfill-progress");
-    auto cancelled = std::make_shared<std::atomic<bool>>(false);
-    QObject::connect(task, &ProgressTask::cancelRequested, task, [cancelled] { cancelled->store(true); });
-    m_busy = true; emit busyChanged();
+    AiPlan plan; plan.steps = {AiStep::DetectFields}; plan.pages = int(pages.size()); plan.image = true; plan.reason = m_suggestAi ? m_aiReason : QString();
+    smartfill::AiConfig cfg;
+    if (!aiAuthorize(w, plan, &cfg)) return;           // the one permission dialog and the host approval: nothing is sent before them
     auto* c = controller(m_page);
-    QVector<fill::Area> found;
-    QString firstError;
-    int done = 0;
-    for (int page : pages) {
-        if (cancelled->load()) break;
-        if (pages.size() > 1) { task->setText(tr("Page %1 of %2 · asking %3…").arg(done + 1).arg(pages.size()).arg(QUrl(cfg.baseUrl).host())); task->setValue(double(done) / pages.size()); }
-        const QSizeF ps = d->pageSize(page);
-        RenderOptions ro; ro.scale = std::min(150.0 / 72.0, 1700.0 / std::max(ps.width(), ps.height())); ro.annotations = false;
-        const QImage im = d->render(page, ro);
-        QByteArray png; { QBuffer b(&png); b.open(QIODevice::WriteOnly); im.save(&b, "PNG"); }
-        auto out = std::make_shared<smartfill::Located>();
-        const QSize px = im.size();
-        QThread* th = QThread::create([=] { *out = smartfill::locateFields(cfg, png, px, ps); });
-        QEventLoop loop;
-        QObject::connect(th, &QThread::finished, &loop, &QEventLoop::quit);
-        QObject::connect(task, &ProgressTask::cancelRequested, &loop, &QEventLoop::quit);
-        th->start();
-        loop.exec();
-        if (cancelled->load()) { QObject::connect(th, &QThread::finished, th, &QObject::deleteLater); break; }   // the request ends on its own; its answer is dropped
-        th->wait(); delete th;
-        if (!out->error.isEmpty()) { firstError = out->error; break; }
-        ++done;
-        const QVector<TextLine> lines = d->textLines(page);
-        QVector<fill::Area> local;                                          // what the local detector finds, to snap the model's thin boxes onto whole lines
-        try { local = fill::detectPage(*d, page); } catch (...) {}
-        QVector<fill::Area> mine;
-        int n = 0;
-        for (const auto& f : out->fields) {
-            fill::Area a;
-            if (f.kind == "line" || f.kind == "dots") {
-                a = fill::areaFromLine(page, QRectF(f.box.left(), f.box.center().y(), f.box.width(), 0), f.kind == "dots", lines);
-            } else {
-                a.page = page; a.rect = f.box; a.kind = f.kind == "checkbox" ? fill::AreaKind::Checkbox : fill::AreaKind::Text; a.lineY = f.box.bottom();
-            }
-            if (!f.label.isEmpty()) a.label = f.label;                      // the model read the whole label; the OCR may not have
-            a.confidence = 0.65;
-            a.id = QStringLiteral("p%1-ai%2").arg(page + 1).arg(++n);
-            fill::snapToWholeCandidate(a, local);                           // whole local line near the model's box: its geometry; else the model's box as drawn
-            bool covered = false;
-            if (c) for (const auto& ef : c->form->pageFields(page)) if (ef.rect.intersects(a.rect)) { covered = true; break; }
-            if (!covered) mine << a;
-        }
-        fill::uniformFieldHeight(mine, lines);                              // the model gives thin bands: same height and font as local findings
-        fill::cleanLabels(mine, lines);
-        found += mine;
-    }
+    m_busy = true; emit busyChanged();
+    const AiLocateResult r = aiLocate(w, *d, pages, cfg, [c](int page, const QRectF& rect) {
+        if (c) for (const auto& ef : c->form->pageFields(page)) if (ef.rect.intersects(rect)) return true;
+        return false;
+    });
     m_busy = false; emit busyChanged();
-    w.endProgress(task);
-    if (cancelled->load()) return;
-    if (!firstError.isEmpty()) {
-        setError(firstError);
-        w.error(done > 0 ? tr("The AI answered for %n page(s) and then stopped.", "", done) : tr("The AI could not find the fields."), firstError);
-        if (done == 0) return;
+    if (r.cancelled) return;
+    if (!r.error.isEmpty()) {
+        setError(r.error);
+        w.error(r.done > 0 ? tr("The AI answered for %n page(s) and then stopped.", "", r.done) : tr("The AI could not find the fields."), r.error);
+        if (r.done == 0) return;
     } else setError({});
-    if (found.isEmpty() && m_detected) { m_suggestAi = false; emit proposalsChanged(); return; }   // nothing new from the model: the local proposals stay
-    m_props = found;
+    if (r.areas.isEmpty() && m_detected) { m_suggestAi = false; emit proposalsChanged(); return; }   // nothing new from the model: the local proposals stay
+    m_props = r.areas;
     m_propChecked.clear();
-    for (const auto& a : m_props) m_propChecked << true;
+    for (int i = 0; i < m_props.size(); ++i) m_propChecked << true;
     m_detected = true; m_suggestAi = false;
+    if (c) c->ai->clear(AiStep::DetectFields);
     emit proposalsChanged();
     m_view->update();
 }
@@ -297,8 +220,8 @@ void AuthorTool::setProposalLabel(int i, const QString& text) {
     if (i < 0 || i >= m_props.size()) return;
     m_props[i].label = text.simplified();
 }
-AuthorTool::Sized AuthorTool::sizedProposal(int i) const {
-    const auto& a = m_props[i];
+AuthorTool::Sized AuthorTool::sizedProposal(int i) const { return sizedFor(m_props[i], m_props); }
+AuthorTool::Sized AuthorTool::sizedFor(const fill::Area& a, const QVector<fill::Area>& siblings) const {
     Sized z{a.rect, a.fontSize};
     if (fieldSize() == 0) return z;
     if ((a.kind == fill::AreaKind::Text || a.kind == fill::AreaKind::Comb) && a.lineY > 0) {   // type size up, the box rises over the free space above its line
@@ -310,8 +233,8 @@ AuthorTool::Sized AuthorTool::sizedProposal(int i) const {
         const double side = std::max(a.rect.width(), fieldSize() == 1 ? 11.0 : 14.0);
         QRectF r(0, 0, side, side); r.moveCenter(a.rect.center());
         bool free = true;
-        for (int j = 0; j < m_props.size() && free; ++j) if (j != i && m_props[j].page == a.page && m_props[j].rect.intersects(r)) free = false;
-        if (auto* c = controller(m_page)) for (const auto& f : c->form->pageFields(a.page)) if (f.rect.intersects(r)) { free = false; break; }
+        for (const auto& o : siblings) if (o.id != a.id && o.page == a.page && o.rect.intersects(r)) { free = false; break; }
+        if (free) if (auto* c = controller(m_page)) for (const auto& f : c->form->pageFields(a.page)) if (f.rect.intersects(r)) { free = false; break; }
         if (free) z.rect = r;
     }
     return z;
@@ -345,16 +268,8 @@ void AuthorTool::createProposals(const QList<int>& idx) {
     QVector<fill::FieldSpec> specs;
     for (int i : idx) {
         if (i < 0 || i >= m_props.size()) continue;
-        const auto& a = m_props[i];
-        fill::FieldSpec s; s.page = a.page;
         const Sized z = sizedProposal(i);
-        s.rect = z.rect; s.fontSize = z.fontSize;
-        s.tool = a.kind == fill::AreaKind::Checkbox ? Tool::Checkbox : Tool::Text;
-        if (a.kind == fill::AreaKind::Comb) { s.comb = true; s.maxLen = a.cells; }
-        s.name = fill::autoName(s.tool, a.label, taken);
-        taken.insert(s.name);
-        if (!a.label.isEmpty()) s.tooltip = a.label;
-        specs << s;
+        specs << fieldSpec(m_props[i], z.rect, z.fontSize, taken);          // the one area -> field conversion (card 342)
     }
     if (specs.isEmpty()) return;
     try { fill::createFields(*d, specs, tr("Create %n field(s)", "", int(specs.size()))); }
@@ -366,33 +281,14 @@ void AuthorTool::createProposals(const QList<int>& idx) {
 
 // ---------------------------------------------------------------- Cover and type (339)
 // Cached geometry only: the detector never runs inside a mouse handler (same rule as the Fill & Sign tool).
-void AuthorTool::warmSnap(int page) {
-    PdfDoc* d = m_page->doc();
-    auto it = m_snapCache.find(page);
-    if ((it != m_snapCache.end() && it->gen == d->generation()) || m_snapPending.contains(page)) return;
-    m_snapPending << page;
-    QTimer::singleShot(0, this, [this, page] {
-        m_snapPending.remove(page);
-        if (m_view->tool() != this || m_op != Op::Snap) return;
-        PdfDoc* d = m_page->doc();
-        SnapCache c; c.gen = d->generation();
-        try {
-            c.lines = d->textLines(page);
-            c.areas = fill::detectAreas(page, fill::pagePaths(*d, page), c.lines);
-            if (fill::isPictureOnly(*d, page)) c.areas = fill::detectScan(*d, page, c.lines);
-        } catch (...) {}
-        m_snapCache.insert(page, c);
-        m_view->update();
-    });
-}
+void AuthorTool::warmSnap(int page) { m_areas->warm(page); }
 
 AuthorTool::SnapResult AuthorTool::snapAt(int page, const QPointF& pt) {
     SnapResult r;
     PdfDoc* d = m_page->doc();
     auto* c = controller(m_page);
     QVector<fill::Area> text; QVector<TextLine> lines;
-    auto it = m_snapCache.find(page);
-    if (it != m_snapCache.end() && it->gen == d->generation()) {
+    if (const AreaCache::Entry* it = m_areas->cached(page)) {            // cached geometry only: the detector never runs in a mouse handler
         lines = it->lines;
         for (const auto& a : it->areas) if (a.kind == fill::AreaKind::Text || a.kind == fill::AreaKind::Comb) text << a;
     }
@@ -420,34 +316,48 @@ AuthorTool::SnapResult AuthorTool::snapAt(int page, const QPointF& pt) {
 
 bool AuthorTool::snapClick(int page, const QPointF& pt, bool keepTool) {
     PdfDoc* d = m_page->doc();
+    auto* ctl = controller(m_page);
+    // One tool, two entry points (card 340): Edit form (the field is selected, handles) and Fill & Sign (the field is typed in at once)
+    const bool fillMode = m_page->mode() == Mode::FillSign;
+    auto release = [&] {
+        m_snapBox = {}; m_snapTaken = true;
+        if (fillMode) { if (ctl) ctl->stopTools(); }
+        else { m_op = Op::Select; emit toolChanged(); if (auto* a = m_page->window()->action("author.select")) a->setChecked(true); }
+        m_view->update();
+    };
     // a stamp or placed text under the click is selected, never covered
     if (auto* ac = annot::AnnotController::of(m_page)) {
         const annot::Ref r = ac->hit(page, pt, 4.0 / m_view->pageScale());
         annot::Spec sp;
         if (r.objNum && ac->find(r, &sp) && (sp.type == annot::Type::Stamp || sp.type == annot::Type::FreeText)) {
+            release();
             ac->setSelection({r});
-            m_op = Op::Select; emit toolChanged();
-            if (auto* a = m_page->window()->action("author.select")) a->setChecked(true);
             return true;
         }
     }
     const SnapResult r = snapAt(page, pt);
-    if (r.taken) {
-        if (r.existing) select(r.existing);
-        m_op = Op::Select; emit toolChanged();
-        if (auto* a = m_page->window()->action("author.select")) a->setChecked(true);
+    if (r.taken) {                                            // a taken spot is never filled twice: the existing item is selected or opened
+        release();
+        if (r.existing) { if (fillMode && ctl) ctl->form->focusField(r.existing); else select(r.existing); }
         return true;
     }
-    fill::FieldSpec s; s.page = page; s.rect = r.rect; s.fontSize = r.fontSize; s.tool = Tool::Text;
-    s.name = fill::autoName(Tool::Text, r.label, fill::takenNames(*d));
-    if (!r.label.isEmpty()) s.tooltip = r.label;
+    fill::Area a; a.page = page; a.rect = r.rect; a.label = r.label; a.kind = fill::AreaKind::Text; a.fontSize = r.fontSize;
+    QSet<QString> taken = fill::takenNames(*d);
+    const fill::FieldSpec s = fieldSpec(a, r.rect, r.fontSize, taken);    // the same area -> field conversion as Detect and Auto-fill
     qint64 id = 0;
     try { const auto ids = fill::createFields(*d, {s}, tr("Add text field")); if (!ids.isEmpty()) id = ids.first(); }
     catch (const std::exception& e) { m_page->window()->error(tr("The field could not be created."), e.what()); return true; }
-    if (auto* c = controller(m_page)) c->form->refreshNow();
+    if (ctl) ctl->form->refreshNow();
+    if (fillMode) {
+        m_snapBox = {}; m_snapTaken = true;
+        if (!keepTool && ctl) ctl->stopTools();               // the tool is released after one placement; Shift+click keeps it
+        if (ctl) ctl->form->focusField(id);                   // the caret is already in the new field: no extra click, no change of mode
+        m_view->update();
+        return true;
+    }
     select(id);
     m_snapBox = {}; m_snapTaken = true;
-    if (!keepTool) { m_op = Op::Select; emit toolChanged(); if (auto* a = m_page->window()->action("author.select")) a->setChecked(true); }
+    if (!keepTool) { m_op = Op::Select; emit toolChanged(); if (auto* a2 = m_page->window()->action("author.select")) a2->setChecked(true); }
     m_view->update();
     return true;
 }
@@ -477,8 +387,7 @@ void AuthorTool::paintPage(QPainter& p, DocView& v, int page) {
         QPen pen(hi, 0); pen.setStyle(Qt::DotLine); p.setPen(pen); p.drawRect(r);
     }
     if (m_op == Op::Snap) {
-        auto it = m_snapCache.find(page);
-        if (it == m_snapCache.end() || it->gen != m_page->doc()->generation()) warmSnap(page);
+        if (!m_areas->cached(page)) warmSnap(page);
         if (m_snapPage == page && !m_snapTaken && !m_snapBox.rect.isEmpty()) {
             QColor f = hi; f.setAlpha(36); p.fillRect(m_snapBox.rect, f);
             p.setPen(QPen(hi, 0)); p.setBrush(Qt::NoBrush); p.drawRect(m_snapBox.rect);
@@ -589,6 +498,7 @@ bool AuthorTool::mouseRelease(DocView&, const PageHit& h, QMouseEvent*) {
 bool AuthorTool::keyPress(DocView&, QKeyEvent* e) {
     if (m_view->tool() != this) return false;
     perf::LatencyMeter::instance().begin("key");
+    if (e->key() == Qt::Key_Escape && m_page->mode() == Mode::FillSign) { if (auto* c = controller(m_page)) c->stopTools(); return true; }
     if (e->key() == Qt::Key_Escape) { if (m_sel) select(0); else if (m_op != Op::Select) { m_op = Op::Select; emit toolChanged(); if (auto* a = m_page->window()->action("author.select")) a->setChecked(true); } return true; }
     if (!m_sel) return false;
     if (e->key() == Qt::Key_Delete || e->key() == Qt::Key_Backspace) { deleteSelected(); return true; }

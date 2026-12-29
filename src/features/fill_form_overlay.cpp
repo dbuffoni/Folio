@@ -53,7 +53,7 @@ FormOverlay::FormOverlay(DocumentPage* p) : Overlay(p), m_page(p), m_view(p->vie
     for (auto sig : {&DocView::viewChanged, &DocView::scrolled, &DocView::layoutChanged})
         connect(m_view, sig, this, [this] { positionEditor(); });
     connect(m_view, &DocView::zoomChanged, this, [this] { positionEditor(); });
-    connect(m_page, &DocumentPage::modeChanged, this, [this] { closeEditor(true); updateBanner(); m_view->update(); });
+    connect(m_page, &DocumentPage::modeChanged, this, [this] { closeEditor(true); m_view->update(); });
     QTimer::singleShot(0, this, [this] { scheduleRefresh({}); });
 }
 FormOverlay::~FormOverlay() = default;
@@ -74,11 +74,9 @@ bool FormOverlay::tinted() const {
 void FormOverlay::setAuthoring(bool on) {
     closeEditor(true);
     m_authoring = on;
-    updateBanner();
     emit authoringChanged();
     m_view->update();
 }
-void FormOverlay::setBannerVisible(bool v) { m_bannerDismissed = !v; updateBanner(); }
 
 QVector<FormField> FormOverlay::allFields() const { return m_all; }
 const QVector<FormField>& FormOverlay::pageFields(int page) const {
@@ -96,7 +94,6 @@ void FormOverlay::publishFields() {
     m_all.clear();
     for (auto& pf : m_pages) m_all += pf;
     m_model->setFields(m_all);
-    updateBanner();
     m_view->update();
     emit fieldsChanged();
 }
@@ -131,16 +128,6 @@ void FormOverlay::refreshNow() {
     m_dirtyPages.clear();
     if (d->info().hasForm) for (int p = 0; p < d->pageCount(); ++p) m_pages[p] = fill::listPageFields(*d, p);
     publishFields();
-}
-
-void FormOverlay::updateBanner() {
-    m_xfa = m_page->doc()->info().hasXfa;
-    const bool mode = m_page->mode() == Mode::FillSign;
-    int fillable = 0;                         // a signature box alone is not a form worth announcing
-    for (const auto& f : m_all) if (f.fillable()) ++fillable;
-    m_bannerShown = mode && !m_authoring && !m_bannerDismissed && (m_xfa || fillable > 0);
-    m_bannerText = m_xfa ? tr("This dynamic XFA form can't be edited.") : tr("This form has %n field(s).", "", fill::fieldCount(m_all));
-    emit bannerChanged();
 }
 
 std::optional<FormField> FormOverlay::fieldAt(int page, const QPointF& pt) const {

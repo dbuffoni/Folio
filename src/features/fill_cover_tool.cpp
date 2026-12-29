@@ -10,8 +10,8 @@ namespace folio::fillsign {
 using fill::Area;
 using fill::AreaKind;
 
-CoverTool::CoverTool(DocumentPage* p) : Overlay(p), m_page(p), m_view(p->view()) {
-    connect(p->doc(), &PdfDoc::changed, this, [this] { m_cache.clear(); });
+CoverTool::CoverTool(DocumentPage* p, AreaCache* cache) : Overlay(p), m_page(p), m_view(p->view()), m_areas(cache) {
+    connect(m_areas, &AreaCache::warmed, this, [this] { if (m_view->tool() == this) m_view->update(); });
     connect(m_view, &DocView::scrolled, this, [this] { positionEditor(); });
     connect(m_view, &DocView::zoomChanged, this, [this] { positionEditor(); });
     connect(m_view, &DocView::layoutChanged, this, [this] { positionEditor(); });
@@ -23,41 +23,16 @@ void CoverTool::toolActivated() {
     scheduleAreas(m_view->currentPage());
     m_view->update();
 }
-// detection runs once per page and document state, right after the event that needed it (never inside a paint or mouse handler)
-void CoverTool::scheduleAreas(int page) {
-    if (m_pendingAreas.contains(page)) return;
-    auto it = m_cache.find(page);
-    if (it != m_cache.end() && it->gen == m_page->doc()->generation()) return;
-    m_pendingAreas << page;
-    QTimer::singleShot(0, this, [this, page] {
-        m_pendingAreas.remove(page);
-        if (m_view->tool() != this) return;
-        ensureAreas(page);
-        m_view->update();
-    });
-}
-
-void CoverTool::ensureAreas(int page) {
-    PdfDoc* d = m_page->doc();
-    auto it = m_cache.find(page);
-    if (it != m_cache.end() && it->gen == d->generation()) return;
-    Cache c; c.gen = d->generation();
-    try {
-        c.lines = d->textLines(page);
-        c.areas = fill::detectAreas(page, fill::pagePaths(*d, page), c.lines);
-        if (fill::isPictureOnly(*d, page)) c.areas = fill::detectScan(*d, page, c.lines);   // scans: only the recognised labels to go on
-    } catch (...) {}
-    // areas that already hold a real form field are not offered again
-    m_cache.insert(page, c);
-}
-const QVector<Area>& CoverTool::areas(int page) { ensureAreas(page); return m_cache[page].areas; }
+// detection runs once per page and document state (shared cache, card 342), right after the event that needed it (never inside a paint or mouse handler)
+void CoverTool::scheduleAreas(int page) { m_areas->warm(page); }
+const QVector<Area>& CoverTool::areas(int page) { return m_areas->get(page).areas; }
 
 void CoverTool::paintPage(QPainter& p, DocView& v, int page) {
     if (v.tool() != this) return;
-    auto it = m_cache.find(page);
+    const AreaCache::Entry* it = m_areas->cached(page);
     QColor hi = accentColor();
-    if (it == m_cache.end() || it->gen != m_page->doc()->generation()) scheduleAreas(page);
-    if (it != m_cache.end()) {
+    if (!it) scheduleAreas(page);
+    if (it) {
         for (const auto& a : it->areas) {
             QColor f = hi; f.setAlpha(a.kind == AreaKind::Checkbox ? 70 : 40);
             p.fillRect(a.rect, f);
@@ -86,11 +61,10 @@ bool CoverTool::mouseMove(DocView&, const PageHit& h, QMouseEvent*) {
     m_hoverPage = h.page;
     m_hover = h.pt;
     // cached geometry only (detection never runs in a mouse handler): until it arrives, a default box
-    auto it = m_cache.find(h.page);
-    if (it != m_cache.end()) m_hoverBox = fill::boxAt(h.pt, it->areas, it->lines);
+    if (const AreaCache::Entry* it = m_areas->cached(h.page)) m_hoverBox = fill::boxAt(h.pt, it->areas, it->lines);
     else {
         m_hoverBox = fill::boxAt(h.pt, {}, {});
-        QTimer::singleShot(0, this, [this, pg = h.page] { if (m_view->tool() == this) { ensureAreas(pg); m_view->update(); } });
+        m_areas->warm(h.page);
     }
     m_view->update();
     return false;
@@ -108,10 +82,9 @@ bool CoverTool::mousePress(DocView&, const PageHit& h, QMouseEvent* e) {
     if (pickPlaced(h.page, h.pt)) return true;                // something placed earlier is under the click: select / edit it, no overlap
     if (m_mode == Mode::Text) { typeAt(h.page, h.pt); return true; }
     PdfDoc* d = m_page->doc();
-    ensureAreas(h.page);
     // marks go into a checkbox-like area when one is under the click, else are centred on the click
     QPointF c = h.pt; double size = 14;
-    for (const auto& a : m_cache[h.page].areas) if (a.kind == AreaKind::Checkbox && a.rect.adjusted(-2, -2, 2, 2).contains(h.pt)) { c = a.rect.center(); size = std::max(8.0, a.rect.height() * 0.9); }
+    for (const auto& a : m_areas->get(h.page).areas) if (a.kind == AreaKind::Checkbox && a.rect.adjusted(-2, -2, 2, 2).contains(h.pt)) { c = a.rect.center(); size = std::max(8.0, a.rect.height() * 0.9); }
     sign::Art art = sign::mark(m_mode == Mode::Check ? "check" : "cross", QColor(17, 17, 17), size);
     sign::Place pl; pl.page = h.page; pl.rect = QRectF(c.x() - size / 2, c.y() - size / 2, size, size);
     try { sign::placeStamp(*d, art, pl, m_mode == Mode::Check ? "Check" : "Cross", m_mode == Mode::Check ? "Check mark" : "Cross mark", tr("Add mark")); }
@@ -141,8 +114,7 @@ bool CoverTool::pickPlaced(int page, const QPointF& pt) {
 
 void CoverTool::typeAt(int page, const QPointF& pt) {
     commit();
-    ensureAreas(page);
-    const auto& c = m_cache[page];
+    const auto& c = m_areas->get(page);
     m_box = fill::boxAt(pt, c.areas, c.lines);
     m_editPage = page;
     m_text.clear();

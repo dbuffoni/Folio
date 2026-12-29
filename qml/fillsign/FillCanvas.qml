@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Folio.Ui
 
-// Everything Fill & Sign floats over the page canvas: the form banner, in-place field editors (text, multi-line, choice
+// Everything Fill & Sign floats over the page canvas: in-place field editors (text, multi-line, choice
 // popup), the cover-and-type editor, field tooltips and the placement bar of signatures/stamps.
 // `controller` is the FillController of the document; geometry is computed in C++ (viewport coordinates).
 Item {
@@ -15,40 +15,6 @@ Item {
     readonly property var cover: controller ? controller.cover : null
     readonly property var place: controller ? controller.place : null
     readonly property bool fillMode: shell.mode === 3
-
-    // ---- banner ----
-    Rectangle {
-        id: banner
-        objectName: "fill-banner"
-        visible: root.form !== null && root.form.bannerVisible
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: Theme.s2
-        width: Math.min(parent.width - 2 * Theme.s3, bannerRow.implicitWidth + 2 * Theme.s3)
-        height: 38
-        radius: Theme.radius
-        color: Theme.surface
-        border.width: 1; border.color: Theme.border
-        RowLayout {
-            id: bannerRow
-            anchors.fill: parent
-            anchors.leftMargin: Theme.s3; anchors.rightMargin: Theme.s1
-            spacing: Theme.s3
-            Icon { name: "form-input"; color: Theme.accent }
-            Text {
-                objectName: "fill-banner-text"
-                Layout.fillWidth: true
-                text: root.form ? root.form.bannerText : ""
-                color: Theme.text; font.pixelSize: Theme.fontSize
-                elide: Text.ElideRight
-            }
-            FButton {
-                objectName: "fill-banner-dismiss"
-                iconName: "x"; iconSize: 14; implicitWidth: 28; implicitHeight: 28
-                text: qsTr("Dismiss"); showText: false; tip: qsTr("Dismiss")
-                onClicked: root.form.dismissBanner()
-            }
-        }
-    }
 
     // ---- field tooltip ----
     ToolTip {
@@ -226,7 +192,7 @@ Item {
         visible: root.place !== null && root.place.barVisible
         anchors.horizontalCenter: parent.horizontalCenter
         // top of the canvas (below the banner): signatures usually go near the bottom of a page, where a bottom bar would cover them
-        y: (banner.visible ? banner.y + banner.height : 0) + Theme.s2
+        y: (root.controller && root.controller.guide && root.controller.guide.shown ? 96 : 0) + Theme.s2
         width: Math.min(parent.width - 2 * Theme.s3, 720)
         height: barCol.implicitHeight + 2 * Theme.s3
         radius: Theme.radius

@@ -3,12 +3,12 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Folio.Ui
 
-// Auto-fill from the default profile: the local match runs by itself; the AI is offered, never started, when the result is poor.
+// Auto-fill from the default profile: the local match runs only when Auto-fill is pressed (never on opening the panel); the AI is
+// offered, never started, when the result is poor.
 FPanel {
     id: root
-    // controller: AutofillCtl (a list model); the local match runs when the panel opens
+    // controller: AutofillCtl (a list model)
     readonly property var ctl: controller
-    onCtlChanged: if (ctl) ctl.scan()      // the Loader hands the controller over after creation
 
     FSection {
         title: qsTr("Profile")
@@ -37,6 +37,21 @@ FPanel {
                 ToolTip.visible: hovered; ToolTip.text: qsTr("Edit profile\u2026")
                 onClicked: root.ctl.editProfile()
             }
+        }
+        FCheckBox {
+            objectName: "autofill-all-pages"
+            visible: root.ctl && root.ctl.hasProfile && root.ctl.pageCount > 1
+            text: qsTr("All %1 pages").arg(root.ctl ? root.ctl.pageCount : 0)
+            checked: root.ctl && root.ctl.allPages
+            onToggled: root.ctl.allPages = checked
+        }
+        FButton {
+            objectName: "autofill-run"; Layout.fillWidth: true
+            visible: root.ctl && root.ctl.hasProfile
+            enabled: root.ctl && !root.ctl.busy
+            text: qsTr("Auto-fill"); iconName: "sparkles"; primary: list.count === 0
+            outlined: list.count > 0
+            onClicked: root.ctl.run()
         }
         Text {
             objectName: "autofill-status"
@@ -73,7 +88,7 @@ FPanel {
                 enabled: root.ctl && !root.ctl.busy
                 Accessible.name: qsTr("Auto-fill again")
                 ToolTip.visible: hovered; ToolTip.text: qsTr("Auto-fill again")
-                onClicked: root.ctl.scan()
+                onClicked: root.ctl.run()
             }
         }
         FButton { objectName: "autofill-reanalyse"; Layout.fillWidth: true; visible: root.ctl && root.ctl.source === "remembered"; text: qsTr("Re-analyse"); iconName: "refresh-cw"; outlined: true; onClicked: root.ctl.reanalyse() }
@@ -152,7 +167,7 @@ FPanel {
             objectName: "autofill-empty"
             visible: list.count === 0
             Layout.fillWidth: true
-            text: qsTr("Nothing to fill yet. Auto-fill matches your profile to the fields of this document.")
+            text: qsTr("Nothing to fill yet. Press Auto-fill to match your profile to the fields of this document.")
             color: Theme.textMuted; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
         }
         FButton {

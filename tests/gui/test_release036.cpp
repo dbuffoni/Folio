@@ -199,14 +199,17 @@ private slots:
         QElapsedTimer t; t.start();
         x.c->author->detect();
         QVERIFY2(t.elapsed() < 2000, "the local step returns before the prompt");
-        QCOMPARE(prompts, 0);                                                 // asked on the next turn of the event loop, not inside detect()
-        QTRY_COMPARE(prompts, 1);
+        QTest::qWait(100);
+        QCOMPARE(prompts, 0);                                                 // the AI is only OFFERED after a poor Detect, never opened by itself (card 342)
+        QCOMPARE(calls, 0);
+        x.c->author->findWithAi();                                            // the person presses "Detect fields with AI"
+        QCOMPARE(prompts, 1);
         QVERIFY(localFirst);
         QVERIFY2(seen.value("reason").toString().contains("scan", Qt::CaseInsensitive), qPrintable(seen.value("reason").toString()));
         QVERIFY(!seen.value("host").toString().isEmpty());
         QVERIFY(!seen.value("estimate").toString().isEmpty());
-        QTRY_COMPARE(calls, 1);
-        QTRY_VERIFY(x.c->author->proposalList().size() >= 1);
+        QCOMPARE(calls, 1);
+        QVERIFY(x.c->author->proposalList().size() >= 1);
     }
     void declineKeepsLocalAndSendsNothing_333() {
         configureAi();
@@ -214,9 +217,11 @@ private slots:
         int calls = 0; fakeAiFields(&calls); int prompts = 0;
         MainWindow::setDialogHook([&](const QString& n, const QVariantMap&, QVariantMap& res) { if (n == "fillsign/FillSmartPreflight") { ++prompts; res["accepted"] = false; return true; } return false; });
         x.c->author->detect();
-        QTRY_COMPARE(prompts, 1);
         QTest::qWait(100);
-        QCOMPARE(calls, 0);
+        QCOMPARE(prompts, 0);
+        x.c->author->findWithAi();
+        QCOMPARE(prompts, 1);
+        QCOMPARE(calls, 0);                                                   // declined: nothing sent
         QVERIFY(x.c->author->detected());
     }
     void noAiConfiguredOffersSettings_333() {
@@ -229,7 +234,10 @@ private slots:
             return false;
         });
         x.c->author->detect();
-        QTRY_VERIFY(!text.isEmpty());
+        QTest::qWait(100);
+        QVERIFY(text.isEmpty());                                              // offered, not opened by itself
+        x.c->author->findWithAi();
+        QVERIFY(!text.isEmpty());
         QVERIFY2(text.contains("scan", Qt::CaseInsensitive) && text.contains("AI"), qPrintable(text));
         QCOMPARE(opened, 0);                                                  // declined: no settings, nothing sent
         QVERIFY(x.c->author->detected());

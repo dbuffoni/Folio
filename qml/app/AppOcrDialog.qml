@@ -2,14 +2,14 @@ import QtQuick
 import QtQuick.Layouts
 import Folio.Ui
 
-// Tools > Recognise text (OCR). Props: languages [{code, label, checked}]. Result: langs, scope (0 current, 1 all, 2 without text), dpi.
+// Tools > Read text (OCR). Props: languages [{code, label, checked}]. Result: langs, scope (0 current, 1 all, 2 without text), dpi.
 FDialog {
     id: root
     objectName: "ocr-dialog"
     property var languages: []
     property var selected: []
-    title: qsTr("Recognise text (OCR)")
-    acceptText: qsTr("Recognise")
+    title: qsTr("Read text (OCR)")
+    acceptText: qsTr("Read text")
     dialogWidth: 460
     acceptEnabled: selected.length >= 1 && selected.length <= 3
     result: ({ langs: selected, scope: scope.currentIndex, dpi: dpi.currentIndex === 0 ? 200 : 300 })

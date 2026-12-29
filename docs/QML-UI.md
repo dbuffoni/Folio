@@ -95,3 +95,10 @@ Six modes: View, Organise, Annotate, Fill & Sign, Edit document, Edit form (`Mod
 below 900 px the modes collapse into one menu button. Field authoring (`AuthorTool`, `FormOverlay::authoring`) exists exactly while the mode is Edit form
 (`FillController::syncMode`); the Fill & Sign pointer is the Annotate select tool restricted to placed items (`AnnotTool::setPlacedOnly`), and
 Add text / Check mark / Cross mark release after one placement unless Shift is held (`CoverTool::placed`).
+
+
+## Release 0.3.8: pipeline, banner, Cover and type
+* `src/features/fill_pipeline.{h,cpp}`: `AreaCache` (one per document, per page and generation; use `cached()`/`warm()` in mouse and paint handlers, `get()` elsewhere), `fieldSpec()` (area to real field), the AI service (`aiAuthorize` = ONE dialog and ONE cost for a list of `AiStep`s, `aiLocate`, `aiReadText`, `AiOffer`), `PipeState`.
+* The one banner is `GuideController` (objectName `fill-guide`, `qml/fillsign/FillGuideBanner.qml`) in every mode; the old `fill-banner` and `ocr-banner` are gone. Kinds: `fillable`, `flat`, `scanned`, `ai`, `blocked`, `scan` (other modes).
+* Auto-fill: `AutofillCtl::run()` (OCR if needed, detect, match), `scan()` (local detect + match), `runAi(steps)`; the panel never scans by itself.
+* Cover and type in Fill & Sign: action `fill.cover.snap`, `AuthorTool::Op::Snap`; in Fill & Sign `snapClick` opens the new field's editor instead of selecting it.

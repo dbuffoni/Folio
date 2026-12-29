@@ -31,7 +31,7 @@ FPanel {
         title: qsTr("Detect fields")
         Text {
             Layout.fillWidth: true
-            text: qsTr("Suggest fields for this page from lines, boxes and underscores. If the result is poor, you are asked whether an AI model may help.")
+            text: qsTr("Suggest fields for this page from lines, boxes and underscores. If the result is poor, an AI model can be offered; nothing is sent unless you agree.")
             color: Theme.textMuted; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
         }
         FCheckBox {
@@ -46,6 +46,24 @@ FPanel {
             enabled: root.author && !root.author.busy
             text: qsTr("Detect fields"); iconName: "wand-sparkles"; outlined: true
             onClicked: root.author.detect()
+        }
+        Rectangle {
+            objectName: "fill-detect-ai-notice"
+            visible: root.author && root.author.detected && root.author.suggestAi
+            Layout.fillWidth: true
+            implicitHeight: aiCol.implicitHeight + 2 * Theme.s2
+            radius: Theme.radiusSmall; color: Theme.surfaceAlt; border.width: 1; border.color: Theme.border
+            ColumnLayout {
+                id: aiCol
+                anchors.fill: parent; anchors.margins: Theme.s2; spacing: Theme.s2
+                FNote { Layout.fillWidth: true; text: root.author ? root.author.aiReasonText : ""; pixelSize: Theme.fontSmall; iconName: "info" }
+                FButton {
+                    objectName: "fill-detect-ai"; Layout.fillWidth: true
+                    enabled: root.author && !root.author.busy
+                    text: qsTr("Detect fields with AI\u2026"); iconName: "sparkles"; outlined: true
+                    onClicked: root.author.findWithAi()
+                }
+            }
         }
         Text {
             objectName: "fill-ai-busy"

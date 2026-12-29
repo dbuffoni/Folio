@@ -12,6 +12,7 @@
 #include "features/app_settings.h"
 #include "features/opt_feature.h"
 #include "features/opt_ocr_ui.h"
+#include "features/fill_guide.h"
 #include "core/pades.h"
 #include "core/secrets.h"
 #include "features/fill_ctl.h"
@@ -646,9 +647,11 @@ private slots:
         MainWindow w; w.resize(1000, 700); w.show();
         auto* pg = w.openFile(path, true);
         QVERIFY(pg && edit::looksScanned(*pg->doc(), 0));
-        auto* banner = pg->findChild<opt::OcrBannerController*>("ocr-banner");
+        auto* banner = pg->findChild<fillsign::GuideController*>("fill-guide");      // the one banner (card 343): other modes offer "Read text (OCR)"
         QVERIFY(banner);
         QTRY_VERIFY_WITH_TIMEOUT(banner->shown(), 3000);
+        QCOMPARE(banner->kind(), QString("scan"));
+        QCOMPARE(banner->actionText(), QString("Read text (OCR)"));
         banner->dismiss(); QVERIFY(!banner->shown());
         const QImage orig = pg->doc()->render(0, RenderOptions{1.0});
         const int steps = pg->doc()->historyPosition();
